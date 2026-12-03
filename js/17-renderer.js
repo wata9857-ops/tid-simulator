@@ -244,6 +244,8 @@ class Renderer {
             cy = tY["Tozai_Down"] + totalHeight / 2 + 30;
         } else if (dep.line === "Fukuchi") {
             cy = tY["Fukuchi_Down"] + totalHeight / 2 + 30;
+        } else if (dep.line === "Kosei") {
+            cy = tY["Kosei_Down"] + totalHeight / 2 + 30;
         }
         return { cx: cx, cy: cy, totalHeight: totalHeight, startY: cy - totalHeight / 2 + boxH / 2 };
     }

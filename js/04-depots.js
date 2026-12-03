@@ -75,7 +75,14 @@ const DEPOTS = {
               plateName: "奈良支所 (佐保)",
               line: "Tozai", turnbackFirst: true, beyond: "奈良" },
     // ★追加: JR宝塚線の始発を受け持つ新三田の電留線
-    "新三田": { capacity: 6, trains: [], drawOffset: { x: -0.5, y: 0 }, display: "新三田〜広野間", line: "Fukuchi" }
+    "新三田": { capacity: 6, trains: [], drawOffset: { x: -0.5, y: 0 }, display: "新三田〜広野間", line: "Fukuchi" },
+    /* ★湖西線の近江今津の電留線 (利用者の指摘 2026-12)。京都支所の 221系・223系が夜を明かし、
+         朝の京都方面の始発を受け持つ。編成の在庫 (js/06-fleet.js の FLEET_BASES) はあったが、
+         線路図の留置場が無かったので、出区・入区ができなかった。 */
+    "近江今津": { capacity: 4, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "近江今津 電留線", line: "Kosei" },
+    /* ★北陸線の敦賀の留置線 (利用者の指摘 2026-12)。網干の 223系・225系 (新快速・普通) が夜を明かし、
+         朝の米原・京都方面の始発を受け持つ。 */
+    "敦賀": { capacity: 4, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "敦賀 留置線" }
 };
 
 /* 留置場の在線リスト (DEPOTS[x].trains) の管理。
@@ -647,6 +654,38 @@ const DEPOT_LAYOUTS = {
             ]},
             { name: "洗浄線", tracks: [
                 { label: "洗浄", cars: 8, kind: "wash" }
+            ]}
+        ]
+    },
+
+    "近江今津": {
+        title: "近江今津 電留線 (吹田総合車両所京都支所)",
+        owner: "吹田総合車両所京都支所",
+        leftLabel: "近江高島・京都方",
+        rightLabel: "近江中庄・永原方",
+        note: "近江今津駅の構内に並ぶ電留線。湖西線の普通 (京都支所の221系・223系) が夜を明かし、朝の京都方面の始発になる。",
+        groups: [
+            { name: "電留線", tracks: [
+                { label: "電1", cars: 8, kind: "stabling" },
+                { label: "電2", cars: 8, kind: "stabling" },
+                { label: "電3", cars: 4, kind: "stabling" },
+                { label: "電4", cars: 4, kind: "stabling" }
+            ]}
+        ]
+    },
+
+    "敦賀": {
+        title: "敦賀 留置線",
+        owner: "網干総合車両所",
+        leftLabel: "新疋田・近江塩津方",
+        rightLabel: "南今庄方 (線路図の外)",
+        note: "敦賀駅の構内の留置線。琵琶湖線・北陸線の新快速・普通 (網干の223系・225系) が夜を明かし、朝の米原・京都方面の始発になる。",
+        groups: [
+            { name: "留置線", tracks: [
+                { label: "留1", cars: 12, kind: "stabling" },
+                { label: "留2", cars: 12, kind: "stabling" },
+                { label: "留3", cars: 8, kind: "stabling" },
+                { label: "留4", cars: 4, kind: "stabling" }
             ]}
         ]
     },

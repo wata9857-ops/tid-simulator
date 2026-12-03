@@ -158,6 +158,14 @@ const DEPOT_DUTIES = [
         { h: [9.0, 16.0], every: 1500, dir: 1, via: "新三田", as: "普通", dest: ["尼崎", "四条畷", "大阪"], ratio: 0.9 },
         { h: [16.0, 22.0], every: 2100, dir: 1, via: "新三田", as: "普通", dest: ["尼崎", "大阪"], ratio: 0.9 }
     ]},
+    // --- 近江今津の電留線 (湖西線の朝の京都方面の始発。京都支所の221系・223系)
+    { depot: "近江今津", windows: [
+        { h: [4.8, 8.5],  every: 2400, dir: -1, via: "近江今津", as: "普通", dest: ["京都"], ratio: 1.0, kosei: true }
+    ]},
+    // --- 敦賀の留置線 (北陸線の朝の米原・京都方面の始発)
+    { depot: "敦賀", windows: [
+        { h: [5.0, 8.5],  every: 3000, dir: -1, via: "敦賀", as: "普通", dest: ["米原", "長浜"], ratio: 0.9 }
+    ]},
     // --- 米原派出所
     { depot: "米原", windows: [
         { h: [4.5, 9.0],  every: 2400, dir: -1, via: "米原", as: "普通", dest: ["野洲", "京都"], ratio: 0.9 },
@@ -214,6 +222,7 @@ const ORIGIN_BACKING = {
 function dutyLineOf(depotName, w) {
     if (w && w.kosei) return "kosei";
     if (depotName === "新三田") return "fukuchi";
+    if (depotName === "近江今津") return "kosei";
     if (depotName === "放出") return "tozai";
     if (typeof DEPOTS !== "undefined" && DEPOTS[depotName] && DEPOTS[depotName].line === "Tozai") return "tozai";
     const dests = Array.isArray(w && w.dest) ? w.dest : [(w && w.dest) || ""];
@@ -893,7 +902,7 @@ class OperationsManager {
                 /* 尼崎の電留線は JR東西線の車両 (明石の207系・321系) の滞泊地でもある。
                    東西線の穴埋めに使うときは東西線の目安で見る。 */
                 const dLine = (dname === "放出" || (dname === "尼崎" && scLine === "tozai")) ? "tozai"
-                            : (dname === "新三田") ? "fukuchi" : "main";
+                            : (dname === "新三田") ? "fukuchi" : (dname === "近江今津") ? "kosei" : "main";
                 if (dLine === "main" && ttOverBudget(this.game, "main", "普通")) continue;
                 let dest = sc.dest;
                 /* ★JR京都線・JR神戸線の上りの穴が高槻より手前なら高槻行きで埋める。
