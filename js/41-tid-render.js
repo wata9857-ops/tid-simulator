@@ -1009,6 +1009,11 @@ class TidRenderer {
             let y;
             if (dep.line === "Tozai") y = this.trackY["Tozai_Up"] + 30;
             else if (dep.line === "Fukuchi") y = this.trackY["Fukuchi_Up"] + 30;
+            else if (dep.line === "Kosei") {
+                // 湖西線の留置場 (近江今津)。湖西線を表示していなければ出さない
+                if (this.trackY["Kosei_Up"] === undefined) continue;
+                y = this.trackY["Kosei_Up"] + 30;
+            }
             else if (name === "宮原操") {
                 // 宮原操の構内 (drawHoppoFeatures) の上に出す。北方貨物線を表示していなければ出さない
                 if (this.trackY["Down_Hoppo"] === undefined) continue;
