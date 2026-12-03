@@ -10,6 +10,7 @@ class GameSystem {
         this.currentTime = 4.0 * 3600;
         this.isEmergency = false;
         this.radioTimer = 0;
+        this.radioZone = null;   // 防護無線の受信範囲 (setRadioZone)。null なら全線
         this.emergencyState = { type: "none", timer: 0 };
         // 人身事故・沿線異常の発生間隔を延長 (約5〜9時間に1回)
         this.nextEmergencyTime = this.currentTime + (Math.random() * 14400 + 18000);
@@ -333,14 +334,62 @@ class GameSystem {
         this.radioTimer -= CONFIG.TICK_SEC;
         if (this.radioTimer <= 0) {
             this.isEmergency = false;
+            this.radioZone = null;
             const el = document.getElementById("emg-control");
             if (el) el.style.display = "none";
             const eb = document.getElementById("emergency-banner");
             if (eb) eb.style.display = "none";
             this.ui.updateBanner(
-                "【防護無線解除】周辺の安全が確認されたため、当該区間以外は運転を再開します。" +
+                "【防護無線解除】発報地点周辺の安全が確認されたため、当該区間以外は運転を再開します。" +
                 "（当該区間は引き続き運転を見合わせます）", "banner-orange");
         }
+    }
+
+    /**
+     * 防護無線の発報。止まるのは発報地点の周辺 (前後おおむね2駅) を走る、
+     * 同じ線群 (本線の4線・湖西線の上下など) の列車だけにする。
+     * ★以前は1回の発報で線路図の全列車が3分間止まっていた。実際の防護無線は
+     *   受信できる範囲 (約1〜2km) の列車しか止めず、離れた線区は止まらない。
+     * trackId を省くと全線 (指令の手動発報で場所が決まらないとき)。
+     */
+    setRadioZone(trackId, index, sec) {
+        this.isEmergency = true;
+        this.radioTimer = Math.max(this.radioTimer || 0, sec || 180);
+        this.radioZone = null;
+        const blks = trackId ? this.trackMgr.blocks[trackId] : null;
+        if (blks && blks[index]) {
+            // 発報地点から前後に2駅ぶんの駅ブロックまでの x の範囲
+            const edge = (dir) => {
+                let seen = 0, x = blks[index].x;
+                for (let i = index + dir; i >= 0 && i < blks.length; i += dir) {
+                    const b = blks[i];
+                    if (b.x === -1000) break;
+                    x = b.x;
+                    if (isRealStationBlock(b) && ++seen >= 2) break;
+                }
+                return x;
+            };
+            const a = edge(-1), z = edge(1);
+            this.radioZone = { tracks: parallelTracks(trackId), x0: Math.min(a, z), x1: Math.max(a, z) };
+        }
+        const el = (typeof document !== "undefined") ? document.getElementById("emg-control") : null;
+        if (el) el.style.display = "block";
+    }
+
+    /** そのブロックが防護無線の受信範囲か */
+    radioCovers(trackId, idx) {
+        if (!this.isEmergency) return false;
+        const z = this.radioZone;
+        if (!z) return true;
+        if (z.tracks.indexOf(trackId) < 0) return false;
+        const blks = this.trackMgr.blocks[trackId];
+        const b = blks ? blks[idx] : null;
+        return !!b && b.x >= z.x0 && b.x <= z.x1;
+    }
+
+    /** その列車が防護無線で止められているか */
+    radioStops(t) {
+        return this.radioCovers(t.trackId, t.currBlockIndex);
     }
 
     /** 指令パッドなどから任意の輸送障害を起こす (検証・訓練用) */
@@ -367,6 +416,7 @@ class GameSystem {
             !confirm("安全確認未了です。防護無線及び見合わせ区間を強制解除しますか？")) return;
         this.isEmergency = false;
         this.radioTimer = 0;
+        this.radioZone = null;
         this.emergencyState = { type: "none", timer: 0 };
         this.incidents.clearAll("指令による強制解除");
         const hide = (id) => { const e = document.getElementById(id); if (e) e.style.display = "none"; };

@@ -342,7 +342,7 @@ class Train {
     recoverDelay() {
         if (this.delayTime <= 0) return;
         if (this.stuckTime > 0 || this.minorTrouble) return;
-        if (this.isManuallySuspended || this.game.isEmergency) return;
+        if (this.isManuallySuspended || this.game.radioStops(this)) return;
         if (this.game.trackMgr.speedFactor(this.trackId, this.currBlockIndex) > 1) return;
         this.delayTime = Math.max(0, this.delayTime - 3);   // 1ブロックあたり3秒
     }
@@ -509,7 +509,7 @@ class Train {
             }
         }
 
-        if (this.game.isEmergency || this.isManuallySuspended) { 
+        if (this.game.radioStops(this) || this.isManuallySuspended) { 
             // ★追加: 抑止時間計測と乗務員からの連絡
             if (this.isManuallySuspended) {
                 this.manualSuspendTimer += CONFIG.TICK_SEC;

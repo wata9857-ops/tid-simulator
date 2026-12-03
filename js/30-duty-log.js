@@ -402,7 +402,7 @@ function dutyHoldReason(game, t) {
     if (t.recoveryHold) return "運転再開の順番待ち (抑止)";
     if (t.commIncident) return "指令連絡の応答待ち (抑止)";
     if (t.isManuallySuspended) return "指令の抑止";
-    if (game.isEmergency) return "防護無線による一斉停止";
+    if (game.radioStops(t)) return "防護無線による停止 (発報地点の周辺)";
     const ahead = t.turnbackTrack || t.trackId;
     const nextIdx = t.currBlockIndex + t.dir;
     if (game.trackMgr.isSuspended(ahead, nextIdx, t)) return "運転見合わせ区間の手前";

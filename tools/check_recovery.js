@@ -34,7 +34,8 @@ __run(5.5 * 3600);          // 朝ラッシュが終わるころまで走らせ�
 /** 障害を最後まで進め、計画ができるまで回す */
 function runUntilLift(inc, maxSec) {
     let t = 0;
-    while (game.incidents.active.indexOf(inc) >= 0 && t < (maxSec || 7200)) { __run(15); t += 15; }
+    // 大雨・大雪の見合わせは実際に合わせて最長4時間 (js/26-incidents.js の INCIDENT_REAL_MINUTES)
+    while (game.incidents.active.indexOf(inc) >= 0 && t < (maxSec || 15000)) { __run(15); t += 15; }
     return t;
 }
 const planOf = (inc) => game.recovery.plans.find(p => p.incId === inc.id);

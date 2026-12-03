@@ -198,6 +198,7 @@ class SimBus {
             time: g.currentTime,
             isEmergency: g.isEmergency,
             radioTimer: g.radioTimer,
+            radioZone: g.radioZone,
             emergencyState: g.emergencyState,
             trains: trains,
             depots: depots,
@@ -238,6 +239,7 @@ class SimBus {
         g.currentTime = s.time;
         g.isEmergency = s.isEmergency;
         g.radioTimer = s.radioTimer;
+        g.radioZone = s.radioZone || null;
         g.emergencyState = s.emergencyState || { type: "none", timer: 0 };
 
         // --- 線路の状態

@@ -684,7 +684,7 @@ class Renderer {
 
             let border = "#333", w = 1;
             const blink = Math.floor(Date.now() / 500) % 2 === 0;
-            if (t.isManuallySuspended || this.game.isEmergency) { border = blink ? "#f00" : "#ff0"; w = 3; }
+            if (t.isManuallySuspended || this.game.radioStops(t)) { border = blink ? "#f00" : "#ff0"; w = 3; }
             else if (t.minorTrouble) { border = "#800080"; w = 3; }
             ctx.strokeStyle = border; ctx.lineWidth = w;
             ctx.strokeRect(lx, ly - 8, bw, bh);

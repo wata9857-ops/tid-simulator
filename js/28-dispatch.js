@@ -437,10 +437,7 @@ const DISPATCH = {
     radio(game) {
         const inc = game.incidents.trigger("jinshin");
         if (!inc) {
-            game.isEmergency = true;
-            game.radioTimer = 180;
-            const el = (typeof document !== "undefined") ? document.getElementById("emg-control") : null;
-            if (el) el.style.display = "block";
+            game.setRadioZone(null);   // 場所が決まらないので全線
             game.ui.updateBanner(
                 "🚨【防護無線】指令により防護無線を発報しました。付近の列車は直ちに停車してください。",
                 "banner-red");

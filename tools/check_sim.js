@@ -136,7 +136,7 @@ function inspect(t) {
     //     決まりどおり「大阪方面へ直通する列車」だけを見る。宝塚線の中で折り返す普通
     //     (尼崎・塚口・宝塚〜新三田) には、JR東西線から来た 207系・321系も入る。
     const toOsakaSide = [t.startName, t.dest].some(n => MAINLINE_EAST_OF_AMAGASAKI.indexOf(n) >= 0);
-    if (isFukuchi && !isTozai && toOsakaSide) {
+    if (isFukuchi && !isTozai && toOsakaSide && t.type !== '回送') {   // 回送は車両所の縛りが無い (js/24-service-rules.js の deadhead)
         if (vs.some(v => !(VEH.is223(v) || VEH.is225(v)))) {
             violate('JR宝塚線(大阪方面)は223系/225系', t);
         }

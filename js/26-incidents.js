@@ -23,7 +23,53 @@
 */
 
 // 1件の輸送障害が線路を直接止められる上限 (ゲーム内時間)
-const INCIDENT_MAX_BLOCK_SEC = 3600;
+/* ★実際の人身事故 (駅間) は2時間を超えることもあるので、1時間 → 2時間30分に広げた (利用者の指摘 2026-12) */
+const INCIDENT_MAX_BLOCK_SEC = 9000;
+
+/* ★支障・見合わせの時間を実際の JR西日本の輸送障害に合わせる (利用者の指摘 2026-12)。
+     [最短, よくある長さ, 最長] (分)。三角分布で選ぶ。
+     根拠: 国交省「鉄軌道輸送の安全に関わる情報 (令和6年度)」、JR西日本「事故などの発生状況」、
+           人身事故の運転再開まで 平均 約66分 (±25分)。ホーム上 30〜60分、駅間 60〜120分が目安。
+     起きやすさ (発生の間隔・系統の重み) は変えない (利用者の指定)。
+     ここに無い種類は、定義の hold / suspend のまま。 */
+const INCIDENT_REAL_MINUTES = {
+    jinshin: [45, 70, 130], jinshin_home: [30, 45, 80], sessoku: [15, 25, 45],
+    tachiiri: [10, 20, 45], doubutsu: [10, 20, 45], shishobutsu: [15, 25, 50], toboku: [30, 60, 120],
+    fumikiri: [10, 18, 50], fumikiri_car: [15, 25, 50], shadankan: [10, 18, 40], chokuzen: [3, 6, 12],
+    shingo: [25, 50, 120], kidokairo: [25, 45, 100], ats: [20, 35, 80],
+    tentetsu: [25, 45, 100], tentetsu_ibutsu: [15, 25, 50],
+    kasen: [30, 60, 150], pantograph: [30, 50, 100], teiden: [30, 60, 150],
+    syaryo: [20, 35, 70], brake: [20, 35, 70], daisha: [20, 40, 80], ibuon: [5, 10, 20],
+    door: [5, 12, 25], tobasami: [1, 1.5, 3], homesaku: [3, 6, 15],
+    kyubyonin: [3, 6, 15], shanai_trouble: [5, 10, 25], fushinbutsu: [10, 15, 30],
+    kikikosho: [3, 6, 12], kucho: [3, 6, 12], tsuho: [2, 4, 10],
+    heavy_rain: [60, 120, 240], heavy_snow: [60, 120, 240]
+};
+/** 三角分布 [a, m, b] (分) → 秒 */
+function incidentTriSec(r) {
+    const a = r[0], m = r[1], b = r[2], u = Math.random(), f = (m - a) / (b - a);
+    const x = u < f ? a + Math.sqrt(u * (b - a) * (m - a)) : b - Math.sqrt((1 - u) * (b - a) * (b - m));
+    return x * 60;
+}
+/** 種類 (場面を当てたもの) の実際の支障時間 (秒)。表に無ければ null */
+function incidentRealSec(type) {
+    const base = type.base || type;
+    const r = INCIDENT_REAL_MINUTES[base.id];
+    if (!r) return null;
+    // 場面の重さの倍率 (js/33-incident-scenarios.js) はそのまま掛ける
+    const a = type.suspend || type.hold, b = base.suspend || base.hold;
+    const k = (a && b && b[0] > 0) ? a[0] / b[0] : 1;
+    return incidentTriSec(r) * k;
+}
+/** 公表している再開見込みまでの秒数 (指令が判断に使えるのはこれだけ) */
+function incidentKnownRemain(inc, now) {
+    // 見込みは実際より短めに出すので、ふつうは見込みのほうが短い。指令が早めに解いたときだけ残り時間のほうが短い
+    return inc.announcedAt ? Math.min(inc.announcedAt - now, inc.timer || 0) : (inc.timer || 0);
+}
+/** 公表する再開見込み。実際より短めに出し、5分単位に丸める (超えたら見込みを変更する) */
+function incidentAnnounceSec(sec) {
+    return Math.max(600, Math.round(sec * (0.75 + Math.random() * 0.25) / 300) * 300);
+}
 
 /* 輸送障害の種類。
      id        … 識別子
@@ -935,8 +981,9 @@ class IncidentSystem {
         if (loc.train && !trainCarriesPassengers(loc.train)) type = incidentWithoutPassengers(type);
 
         const rnd = (a) => a[0] + Math.random() * (a[1] - a[0]);
-        const suspendSec = type.suspend ? Math.min(INCIDENT_MAX_BLOCK_SEC, rnd(type.suspend)) : 0;
-        const holdSec = type.hold ? Math.min(INCIDENT_MAX_BLOCK_SEC, rnd(type.hold)) : 0;
+        const real = incidentRealSec(type);
+        const suspendSec = type.suspend ? Math.min(INCIDENT_MAX_BLOCK_SEC, real || rnd(type.suspend)) : 0;
+        const holdSec = type.hold ? Math.min(INCIDENT_MAX_BLOCK_SEC, real || rnd(type.hold)) : 0;
 
         const inc = {
             id: "inc_" + (++INCIDENT_SEQ),
@@ -946,8 +993,9 @@ class IncidentSystem {
             train: loc.train,
             place: this.placeName(loc.trackId, loc.index),
             startedAt: this.game.currentTime,
-            totalSec: Math.max(suspendSec, holdSec, 300),
-            timer: Math.max(suspendSec, holdSec, 300),
+            totalSec: Math.max(suspendSec, holdSec, 60),
+            timer: Math.max(suspendSec, holdSec, 60),
+            announcedAt: this.game.currentTime + incidentAnnounceSec(Math.max(suspendSec, holdSec, 60)),
             phase: -1,
             suspensions: [],
             faults: [],
@@ -959,13 +1007,8 @@ class IncidentSystem {
             staged: (type.family === "jinshin") && Math.random() < JINSHIN_STAGED_RATIO
         };
 
-        // --- 防護無線の発報 (全線一時停止。既存の仕組みをそのまま使う)
-        if (type.radio) {
-            this.game.isEmergency = true;
-            this.game.radioTimer = 180;
-            const el = (typeof document !== "undefined") ? document.getElementById("emg-control") : null;
-            if (el) el.style.display = "block";
-        }
+        // --- 防護無線の発報 (発報地点の周辺の列車だけを止める。GameSystem.setRadioZone)
+        if (type.radio) this.game.setRadioZone(loc.trackId, loc.index, 180);
 
         // --- 区間の運転見合わせ / 信号の障害
         if (type.block) {
@@ -1058,11 +1101,18 @@ class IncidentSystem {
             for (let k = 0; k < inc.type.phases.length; k++) {
                 if (ratio >= inc.type.phases[k][0]) ph = k;
             }
+            // 公表した再開見込みを過ぎても終わらないときは、見込みを変更する (実際の運行情報と同じ)
+            if (inc.announcedAt && now >= inc.announcedAt && inc.timer > 60) {
+                inc.announcedAt = now + Math.max(300, Math.ceil(inc.timer / 300) * 300);
+                this.game.ui.updateBanner(
+                    `🚧【${inc.type.name}】${inc.place} - 復旧作業が長引いているため、再開見込みを変更します。` +
+                    ` (再開見込:約${Math.round((inc.announcedAt - now) / 60)}分)`, "banner-red");
+            }
             if (ph !== inc.phase) {
                 inc.phase = ph;
                 inc.stage = inc.type.phases[ph][1];
                 if (this.game.records) this.game.records.incidentPhase(inc, ph);
-                const rem = Math.max(1, Math.ceil(inc.timer / 60));
+                const rem = Math.max(1, Math.ceil(((inc.announcedAt || (now + inc.timer)) - now) / 60));
                 this.game.ui.updateBanner(
                     `🚧【${inc.type.name}】${inc.place} - ${inc.type.phases[ph][2]} (再開見込:約${rem}分)`,
                     "banner-red");
@@ -1258,7 +1308,7 @@ const MAJOR_INCIDENT_TYPES = [
         id: "heavy_rain", family: "major", name: "大雨 (雨量計の規制値超過)", weight: 0,
         area: "rain", needTrain: false, radio: false,
         cat: "外部要因", depts: ["保線区", "施設指令", "駅"],
-        suspend: [3000, 4800], maxBlockSec: 5400,
+        suspend: [3000, 4800], maxBlockSec: 14400,
         slow: { sec: 1800, factor: 1.6 },
         after: null, cause: "大雨",
         causeText: "沿線の雨量計が運転規制値 (時雨量・連続雨量) を超過。規制値を下回ったあと、" +
@@ -1281,7 +1331,7 @@ const MAJOR_INCIDENT_TYPES = [
         id: "heavy_snow", family: "major", name: "大雪 (着雪・分岐器の不転換)", weight: 0,
         area: "snow", needTrain: false, radio: false,
         cat: "外部要因", depts: ["保線区", "信号通信区", "電力区", "駅"],
-        suspend: [3000, 5400], maxBlockSec: 5400,
+        suspend: [3000, 5400], maxBlockSec: 14400,
         slow: { sec: 2400, factor: 1.8 },
         after: null, cause: "大雪",
         causeText: "降雪により分岐器に着雪し不転換が多発、架線への着雪も発生。" +
@@ -1755,12 +1805,14 @@ IncidentSystem.prototype.triggerArea = function (type, area) {
     if (!a || !z) return null;
     const lo = Math.min(a.index, z.index), hi = Math.max(a.index, z.index);
     const rnd = (r) => r[0] + Math.random() * (r[1] - r[0]);
-    const suspendSec = Math.min(type.maxBlockSec || INCIDENT_MAX_BLOCK_SEC, rnd(type.suspend));
+    const real = incidentRealSec(type);
+    const suspendSec = Math.min(type.maxBlockSec || INCIDENT_MAX_BLOCK_SEC, real || rnd(type.suspend));
     const mid = Math.round((lo + hi) / 2);
     const inc = {
         id: "inc_" + (++INCIDENT_SEQ), type: type, trackId: tid0, index: mid, train: null,
         place: `${area.line} ${area.from}〜${area.to}間`, area: area,
         startedAt: g.currentTime, totalSec: suspendSec, timer: suspendSec,
+        announcedAt: g.currentTime + incidentAnnounceSec(suspendSec),
         phase: -1, suspensions: [], faults: [], stage: "支障中", trainNo: "", staged: true
     };
     area.tracks.forEach(tid => {

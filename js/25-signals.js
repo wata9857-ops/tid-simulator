@@ -100,8 +100,8 @@ class SignalSystem {
      * (idx はこれから入ろうとするブロック)
      */
     aspectFor(trackId, idx, dir) {
-        // 防護無線の発報中は全線停止現示
-        if (this.game.isEmergency) return "R";
+        // 防護無線の受信範囲は停止現示 (範囲の外は通常どおり)
+        if (this.game.radioCovers(trackId, idx) || this.game.radioCovers(trackId, idx - dir)) return "R";
         const blks = this.game.trackMgr.blocks[trackId];
         if (!blks) return "R";
         if (this.isBlocked(trackId, idx)) return "R";
@@ -145,7 +145,7 @@ class SignalSystem {
         const blks = this.game.trackMgr.blocks[train.trackId];
         if (!blks) return out;
         // 停車中・抑止中で発車できない列車には進路が開通していない
-        if (train.isManuallySuspended || this.game.isEmergency) return out;
+        if (train.isManuallySuspended || this.game.radioStops(train)) return out;
         for (let k = 1; k <= maxLen; k++) {
             const j = train.currBlockIndex + train.dir * k;
             if (j < 0 || j >= blks.length) break;

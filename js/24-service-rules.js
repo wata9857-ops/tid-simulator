@@ -393,8 +393,8 @@ const SERVICE_RULES = [
     },
     {
         id: "fukuchiyama",
-        label: "JR宝塚線 (223系/225系)",
-        /* JR宝塚線を走る列車は宮原・網干の223系/225系。
+        label: "JR宝塚線 (宮原の223系/225系6000番台・明石の207系/321系)",
+        /* JR宝塚線を走る列車は宮原の223系/225系6000番台。
            大阪方面へ直通する丹波路快速もここに含まれる。
            (東西線から直通してくる207系/321系は、上の東西線の規則で
             先に判定されるのでここへは来ない) */
@@ -409,14 +409,17 @@ const SERVICE_RULES = [
         /* 尼崎も含める: JR東西線から直通してきた 207系・321系を、運転整理で尼崎止まりにしたり
            塚口止まりの快速にしたりすることがある (実物も同じ編成で折り返す)。 */
         /* 快速には入れない (「新快速・快速に 207系・321系は使わない」という決まり。JR東西線の中は別の規則) */
+        /* ★JR宝塚線に入るのは、宮原支所の 223系/225系6000番台 と 明石支所の 207系・321系 だけ。
+             網干本所の 223系/225系 (新快速・快速用の W/V/J/I/U/L 編成) は定期では入線しない (利用者の指摘 2026-12)。
+             以前は groups に ABOSHI があったので、網干の編成が丹波路快速や宝塚線の普通に入っていた。 */
         profile: (c) => (c.type === "普通" &&
                          (FUKUCHI_PLACES.indexOf(c.startName) >= 0 || c.startName === "尼崎") &&
                          (FUKUCHI_PLACES.indexOf(c.dest) >= 0 || c.dest === "尼崎"))
-            ? { groups: ["MIYAHARA", "ABOSHI", "AKASHI"],   // 223系・225系を先に。207系・321系は来た編成をそのまま使うときだけ
-                pred: (v) => VEH.is207(v) || VEH.is321(v) || VEH.is223(v) || VEH.is225(v),
+            ? { groups: ["MIYAHARA", "AKASHI"],   // 宮原の223系・225系を先に。207系・321系は来た編成をそのまま使うときだけ
+                pred: (v) => VEH.isMiyahara(v) || (VEH.isAkashi(v) && (VEH.is207(v) || VEH.is321(v))),
                 minCars: 6, label: "宝塚線普通" }
-            : { groups: ["MIYAHARA", "ABOSHI"],
-                pred: (v) => VEH.is223(v) || VEH.is225(v),
+            : { groups: ["MIYAHARA"],
+                pred: (v) => VEH.isMiyahara(v) && (VEH.is223(v) || VEH.is225(v)),
                 minCars: 6, label: "宝塚線" }
     },
     {

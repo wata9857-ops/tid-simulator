@@ -69,7 +69,7 @@ Spawner.prototype.releaseVehicles = function (nearName, vehicles) {
 };
 
 Spawner.prototype.update = function (currentTime) {
-        if (this.game.isEmergency) return;
+        // 防護無線は発報地点の周辺の列車だけを止める (GameSystem.radioStops)。列車の生成は止めない
         const H = 3600;
         
         // 24時間経過判定とタイマーの翌日基準リセット

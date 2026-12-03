@@ -1461,7 +1461,7 @@ OperationsManager.prototype.watchdog = function (ct) {
             continue;
         }
         // 輸送障害・抑止・指令連絡の応答待ちで止められている列車はそのまま
-        if (t.minorTrouble || t.isManuallySuspended || t.commIncident || g.isEmergency) continue;
+        if (t.minorTrouble || t.isManuallySuspended || t.commIncident || g.radioStops(t)) continue;
 
         // 2. 線区の端で進めない
         if (t.lineEndAhead() && !t.isFinalStop && t.state !== "turning_back" && t.stuckTime >= 300) {
@@ -1813,6 +1813,8 @@ const SHORT_TURN_SCAN = 10;          // 折り返し駅を探す範囲 (駅数)
 const SHORT_TURN_MIN_SEC = 900;      // これより早く解ける見込みなら折り返さない
 const SHORT_TURN_TURN_SEC = 300;     // 折り返し駅での折り返しにかかる時間 (降車・方転)
 const SHORT_TURN_UNKNOWN = 3 * 3600; // 見込みの分からない支障 (指令の手動の見合わせなど)
+const SHORT_TURN_HORIZON = 1800;     // 折り返し駅にこれより遅く着く列車は、まだ行先を変えない (近づいてから決める)
+const SHORT_TURN_PER_STATION = 2;    // 1つの折り返し駅で折り返させる本数の上限 (超えたら手前の駅へ)
 
 /** 解けるまでの見込みの秒数に応じて、折り返し駅より先に残す本数 */
 function shortTurnKeep(remain) {
@@ -1828,13 +1830,15 @@ OperationsManager.prototype.shortTurnRemain = function (owner, train) {
     if (owner === "comm") return 300;
     if (owner) {
         const inc = incs.find(i => i.id === owner);
-        if (inc) return Math.max(0, inc.timer || 0) + (inc.staged ? 900 : 300);   // 解いたあとの順次解除・段階開通のぶん
+        /* ★指令が判断に使えるのは公表している再開見込み (announcedAt) だけ。本当の残り時間 (timer) は
+             誰にも分からない (利用者の指摘 2026-12)。見込みが延びれば、そのとき改めて折り返しを増やす。 */
+        if (inc) return Math.max(0, incidentKnownRemain(inc, g.currentTime)) + (inc.staged ? 900 : 300);   // 解いたあとの順次解除・段階開通のぶん
     }
     if (train) {
         const ti = train.troubleInfo;
         if (ti && ti.incidentId) {
             const inc = incs.find(i => i.id === ti.incidentId);
-            if (inc) return Math.max(0, inc.timer || 0) + 300;
+            if (inc) return Math.max(0, incidentKnownRemain(inc, g.currentTime)) + 300;
         }
         if (train.minorTrouble) return Math.max(0, train.minorTroubleTimer || 0, (ti && ti.timer) || 0) + 120;
     }
@@ -1894,14 +1898,15 @@ OperationsManager.prototype.checkShortTurns = function (ct) {
     const zones = this.shortTurnZones();
     const zoneByKey = {};
     zones.forEach(z => { zoneByKey[z.key] = z; });
-    // 解けた支障・すぐ解ける支障のために折り返す予定だった列車は、元の行先へ戻す
+    /* ★行先を変えた列車は、支障が解けても元の行先に戻さない (利用者の指摘 2026-12)。
+         実際も、案内した「○○行きに変更」を取り消すとお客様が混乱するので、変更後の行先のまま運転する。
+         そのかわり、変えすぎないように
+           ・再開見込みまで15分を切ったら新しく変えない (SHORT_TURN_MIN_SEC)
+           ・折り返し駅に30分以内に着く列車だけを変える (SHORT_TURN_HORIZON)
+         とする。支障が解けたら、折り返しの手配の印 (shortTurnKey) だけを外す。 */
     for (const t of g.trains) {
         if (!t.shortTurnKey || t.state === "finished" || t.state === "in_depot") continue;
-        const z = zoneByKey[t.shortTurnKey];
-        if (!z) { this.shortTurnRestore(t, "支障が解けた"); continue; }
-        const tb = stationBlockOn(g, t.trackId, t.shortTurnAt);
-        if (z.remain < SHORT_TURN_MIN_SEC ||
-            (tb && shortTurnEta(t, tb.index) > z.remain + 300)) this.shortTurnRestore(t, "折り返し駅に着くころには運転を再開できる見込みの");
+        if (!zoneByKey[t.shortTurnKey]) t.shortTurnKey = null;
     }
     if (!zones.length) return;
     const h = (ct / 3600) % 24;
@@ -1912,18 +1917,22 @@ OperationsManager.prototype.checkShortTurns = function (ct) {
         if (!blks) continue;
         for (const dir of [1, -1]) {
             const edge = dir === 1 ? z.start : z.end;          // 支障の手前の端
-            // 折り返し駅: 支障の手前で、その向きに着いて折り返せるいちばん近い駅
-            let tb = null;
-            for (let k = 1; k <= UNITS_PER_STATION * SHORT_TURN_SCAN; k++) {
+            // 折り返し駅: 支障の手前で、その向きに着いて折り返せる駅 (近い順に3駅まで)
+            const tbs = [];
+            for (let k = 1; k <= UNITS_PER_STATION * SHORT_TURN_SCAN && tbs.length < 3; k++) {
                 const b = blks[edge - dir * k];
                 if (!b) break;
                 if (b.x === -1000 || !isRealStationBlock(b)) continue;
                 if (g.trackMgr.isSuspended(z.trackId, b.index)) continue;
                 const nm = blockStationName(b);
-                if (canReverseAtDir(nm, dir)) { tb = b; break; }
+                if (canReverseAtDir(nm, dir)) tbs.push(b);
             }
-            if (!tb) continue;
-            const tbName = blockStationName(tb);
+            if (!tbs.length) continue;
+            const tb = tbs[0];
+            /* ★同じ駅で折り返す列車が集中しないよう、1駅あたり SHORT_TURN_PER_STATION 本を超えたら
+                 手前の折り返し駅に振り分ける (利用者の指摘 2026-12)。番線が埋まって後続が駅間に並ぶのを防ぐ */
+            const load = {};
+            g.trains.forEach(x => { if (x.shortTurnAt && x.dest === x.shortTurnAt && x.dir === dir && x.trackId === z.trackId && x.state !== "finished") load[x.shortTurnAt] = (load[x.shortTurnAt] || 0) + 1; });
             // その線路を同じ向きに走る列車 (支障に近い順)
             const list = g.trains.filter(t => t !== z.by && t.trackId === z.trackId && t.dir === dir &&
                 t.state !== "finished" && t.state !== "in_depot" && !t.overnightStable &&
@@ -1937,13 +1946,19 @@ OperationsManager.prototype.checkShortTurns = function (ct) {
                     if (!t.shortTurnAt) kept++;
                     continue;
                 }
-                if (t.shortTurnAt === tbName || t.dest === tbName) continue;
+                if ((t.shortTurnAt && t.dest === t.shortTurnAt) || tbs.some(b => t.dest === blockStationName(b))) continue;
                 // 行先が折り返し駅より手前なら、もともと支障まで行かない
                 const db = stationBlockOn(g, t.trackId, t.dest);
                 if (db && (db.index - tb.index) * dir <= 0) continue;
                 if (kept < keep) { kept++; continue; }
                 // 折り返し駅に着くころには解けている見込みなら、そのまま先へ行かせる (これより後ろの列車も同じ)
                 if (shortTurnEta(t, tb.index) > z.remain) break;
+                // 遠くの列車は、近づいてから決める (変えすぎない)
+                if (shortTurnEta(t, tb.index) > SHORT_TURN_HORIZON) break;
+                // 空きのある折り返し駅 (まだ通り過ぎていない駅) を近い順に選ぶ
+                const pick = tbs.find(b => (b.index - t.currBlockIndex) * dir > 0 && (load[blockStationName(b)] || 0) < SHORT_TURN_PER_STATION);
+                if (!pick) continue;
+                const tbName = blockStationName(pick);
                 if (changed >= 3) break;
                 if (["普通", "快速", "新快速"].indexOf(t.type) < 0 || t.specialEvent || t.serviceChange) continue;
                 if (t.isManuallySuspended || t.commIncident || t.state === "turning_back") continue;
@@ -1958,6 +1973,7 @@ OperationsManager.prototype.checkShortTurns = function (ct) {
                 t.shortTurnAt = tbName;
                 t.shortTurnKey = z.key;
                 changed++;
+                load[tbName] = (load[tbName] || 0) + 1;
                 this.stats.shortTurn = (this.stats.shortTurn || 0) + 1;
                 const remTxt = z.remain >= SHORT_TURN_UNKNOWN ? "再開見込み未定" : `再開見込み 約${Math.ceil(z.remain / 60)}分後`;
                 g.ui.updateBanner(`【運転整理】${z.why} (${remTxt}) のため、${t.trainNo} (${oldDest}行き) は ${tbName}駅止まりとし、` +
