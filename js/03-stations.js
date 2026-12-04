@@ -577,18 +577,11 @@ const timeToSec = (h, m, s) => h*3600 + m*60 + s;
 /* ★試6780M/6781M・試9161M/9160M は、決まった筋の組 (js/38b-night-work.js の WORK_PATTERNS) へ移した。 */
 const EXTRA_TRAINS = [
     { name: "8862レ", start: "吹田貨", dest: "京都", time: timeToSec(5,8,0), type: "臨時", dir: 1, hoppo: true, work: { loco: "freight" } },
-    // --- 工臨 (EF65・DD51 が工事用貨車を引く)。朝に保守基地へ出て、昼に戻る
-    { name: "工9384レ", start: "網干", dest: "向日町操", time: timeToSec(4,23,0), type: "臨時", dir: 1, hoppo: false, work: { loco: "ef65", cars: "chiki" } },
-    { name: "工9385レ", start: "向日町操", dest: "網干", time: timeToSec(12,40,0), type: "臨時", dir: -1, hoppo: false, work: { loco: "ef65", cars: "chiki" } },
-    { name: "工9752レ", start: "宮原操", dest: "向日町操", time: timeToSec(4,32,0), type: "臨時", dir: 1, hoppo: false, work: { loco: "dd51", cars: "hoki" } },
-    { name: "工9753レ", start: "向日町操", dest: "宮原操", time: timeToSec(10,10,0), type: "臨時", dir: -1, hoppo: false, work: { loco: "dd51", cars: "hoki" } },
-    { name: "工9896", start: "宮原操", dest: "姫路", time: timeToSec(4,52,0), type: "臨時", dir: -1, hoppo: false, work: { loco: "ef65", cars: "hoki" } },
-    { name: "工9897", start: "姫路", dest: "宮原操", time: timeToSec(13,5,0), type: "臨時", dir: 1, hoppo: false, work: { loco: "ef65", cars: "hoki" } },
+    /* ★工臨 (工9384レ〜工9897) と DD51 の単機 (単9401/9402) は消した。工臨は夜間作業の計画から毎日組む
+         (js/38h-kourin.js。向日町操発・返空・宮原との単機回送)。 */
     // --- 単機回送
     { name: "単9160", start: "吹田貨", dest: "西大路", time: timeToSec(6,8,30), type: "臨時", dir: 1, hoppo: true, work: { loco: "freight" } },
     { name: "単9974レ", start: "吹田貨", dest: "西大路", time: timeToSec(6,15,0), type: "臨時", dir: 1, hoppo: true, work: { loco: "freight" } },
-    { name: "単9401", start: "宮原操", dest: "姫路", time: timeToSec(5,39,0), type: "臨時", dir: -1, hoppo: true, work: { loco: "dd51" } },
-    { name: "単9402", start: "姫路", dest: "宮原操", time: timeToSec(14,20,0), type: "臨時", dir: 1, hoppo: false, work: { loco: "dd51" } },
     // EF65 の下関との行き来 (線路図の西の端 上郡を通る)
     { name: "単9391", start: "上郡", dest: "網干", time: timeToSec(15,20,0), type: "臨時", dir: 1, hoppo: false, work: { loco: "ef65" } },
     { name: "単9390", start: "網干", dest: "上郡", time: timeToSec(21,10,0), type: "臨時", dir: -1, hoppo: false, work: { loco: "ef65" } },
