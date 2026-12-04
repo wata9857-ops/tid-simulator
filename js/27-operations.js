@@ -1105,6 +1105,22 @@ OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDi
         train.lane = blk.lanes.indexOf(train);
         return true;
     }
+    /* ★反対側の番線へ瞬間移動させない (利用者の指摘 2026-12)。
+         渡り線で反対方向の線路につながる番線なら、いまの番線のまま向きだけ変え、
+         発車のときに渡り線を通って反対方向の線路へ出る (turnbackTrack。js/12-train-move.js)。
+         つながっていなければ移さない (false)。呼び出し側が待つ・入区する・前方へ向かわせる。
+         車両基地の構内 (向日町操・貨物ターミナル) だけは構内の入換として移す。 */
+    const yard = (STATION_PLATFORM_RULES[stName] || {}).type === "yard" || !!blk.freightTerminal ||
+                 (typeof FREIGHT_TERMINALS !== "undefined" && !!FREIGHT_TERMINALS[stName]);
+    if (!yard) {
+        if (!oppositeTrackLinked(stName, train.trackId, train.lane, newTrackId, blk.lanes, newB.lanes)) {
+            if (SIDINGS[stName] && !isSidingTrack(train.trackId)) train.turnbackAt = stName;
+            return false;
+        }
+        train.dir = newDir;
+        train.turnbackTrack = newTrackId;
+        return true;
+    }
     const lane = train.findFreeLane(newB, newTrackId);
     if (lane === -1) return false;
 
@@ -1210,7 +1226,7 @@ OperationsManager.prototype.preferTurnback = function (train, stName) {
        車両所へ回送するか、運用を終える。 */
     if (!canReverseAtDir(stName, train.dir)) return false;
 
-    const inPlace = !globalThis.__TB_OFF &&
+    let inPlace = !globalThis.__TB_OFF &&
                     canTurnBackOnPlatform(stName, train.trackId, train.lane, newTrackId) &&
                     /* ★その番線から折り返した先の線路へ出られること。
                        尼崎のように上り側と下り側で着発線が別になっている駅では、
@@ -1228,6 +1244,12 @@ OperationsManager.prototype.preferTurnback = function (train, stName) {
     if (sharedHere && STATION_SHARED_LANES[stName] === "all") {
         const allowed = stationRouteLanes(stName, newTrackId, "depart");
         if (allowed && allowed.indexOf(lane) < 0) return false;
+    }
+    /* ★渡り線でつながらない反対側の番線へは移さない (瞬間移動になる。利用者の指摘 2026-12)。
+         つながっていればホームのまま向きを変える (inPlace と同じ)。 */
+    if (!inPlace && !sharedHere && (STATION_PLATFORM_RULES[stName] || {}).type !== "yard") {
+        if (!oppositeTrackLinked(stName, train.trackId, train.lane, newTrackId, blk.lanes, newB.lanes)) return false;
+        inPlace = true;
     }
     if (!inPlace && !sharedHere) {
         lane = train.findFreeLane(newB, newTrackId);

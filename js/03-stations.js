@@ -1662,6 +1662,35 @@ function canTurnBackOnPlatform(stName, trackId, lane, toTrackId) {
 }
 
 
+/**
+ * その駅のその番線から、反対方向の線路 (toTrackId) へ配線の上で出られるか。
+ * ★折り返しで列車を反対側の番線へ「瞬間移動」させないための判定 (利用者の指摘 2026-12)。
+ *   以前は、ホームで向きを変えられないと決まった列車を、反対方向の線路の空いた番線へ
+ *   その場で移していた。渡り線の無い駅で急に反対側のホームへ移る・発車の瞬間だけ
+ *   反対側のホームに現れる、というありえない動きの元になっていた。
+ *   出られるのは
+ *     ・上下で番線を共有する駅 (単線の駅・線区の端) … 同じ番線のまま
+ *     ・上下をつなぐ渡り線 (STATION_REVERSE_BY_CROSSOVER) が、その線路どうしをつないでいる
+ *       (内側線⇔外側線の渡り線もある駅 = SWITCHABLE_STATIONS では、内外を問わず上下の渡り線でつながる)
+ *     ・進路の表 (STATION_ROUTES) で、その番線から toTrackId へ出られる
+ *   引上線・車両基地を通る折り返しは、それぞれの仕組み (js/35-sidings.js・入区) が線路をたどって行う。 */
+function oppositeTrackLinked(stName, fromTrackId, lane, toTrackId, fromLanes, toLanes) {
+    if (!stName || !fromTrackId || !toTrackId) return false;
+    if (fromTrackId === toTrackId) return true;
+    if (fromLanes && toLanes && fromLanes === toLanes) return canDepartTo(stName, fromTrackId, lane, toTrackId);
+    if (typeof STATION_REVERSE_SINGLE_LINE !== "undefined" && STATION_REVERSE_SINGLE_LINE[stName]) return true;
+    if (!canDepartTo(stName, fromTrackId, lane, toTrackId)) return false;
+    const pairs = STATION_REVERSE_BY_CROSSOVER[stName] || [];
+    const sideless = (tid) => tid.replace(/_(In|Out)$/, "");
+    const sw = typeof SWITCHABLE_STATIONS !== "undefined" && SWITCHABLE_STATIONS.indexOf(stName) >= 0;
+    return pairs.some(c => {
+        if ((c[0] === fromTrackId && c[1] === toTrackId) || (c[1] === fromTrackId && c[0] === toTrackId)) return true;
+        if (!sw) return false;
+        const a = sideless(c[0]), b = sideless(c[1]), f = sideless(fromTrackId), t = sideless(toTrackId);
+        return (a === f && b === t) || (a === t && b === f);
+    });
+}
+
 /* ------------------------------------------------------------------ 方転できる駅
 
    「その駅で列車の向きを物理的に変えられるか」の表。

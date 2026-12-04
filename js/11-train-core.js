@@ -1116,6 +1116,18 @@ class Train {
                 return true;
             }
         }
+        /* ★外側線⇔内側線 (同じ向き) は、内外をつなぐ渡り線のある駅 (SWITCHABLE_STATIONS) の構内でだけ移る。
+             駅間や渡り線の無い駅で横へ移ると、線路の無い所をワープすることになる
+             (利用者の指摘 2026-12: 西明石派出から須磨への回送が外側線から急に内側線へ移っていた)。
+             移れないときは、次の渡り線のある駅で移る。上り⇔下りの線路へ横に移ることもしない。 */
+        if (/^(Up|Down)_(In|Out)$/.test(this.trackId) && /^(Up|Down)_(In|Out)$/.test(targetId)) {
+            const sameDir = trackDirOf(this.trackId) === trackDirOf(targetId);
+            const stN = isRealStationBlock(curB) ? blockStationName(curB) : null;
+            if (!sameDir || !stN || SWITCHABLE_STATIONS.indexOf(stN) < 0) {
+                if (!soft) { this.state = "holding"; this.timer = 5; }
+                return false;
+            }
+        }
         // ★修正: 0番レーン固定をやめ、全レーンから空きを探す
         /* 移った先の線路から出られる番線を選ぶ。
            ★ここで移る先を渡していなかったため、尼崎のように線路ごとに

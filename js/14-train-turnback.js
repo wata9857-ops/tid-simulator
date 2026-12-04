@@ -639,7 +639,9 @@ Train.prototype.executeTurnBack = function () {
         const canTurnInPlace = !globalThis.__TB_OFF &&
                                (SWITCHABLE_STATIONS.indexOf(stName) >= 0 ||
                                 OVERTAKE_STATIONS.indexOf(stName) >= 0 ||
-                                !!STATION_STUB_LANES[stName]) &&         // 折返線のある駅 (甲子園口)
+                                !!STATION_STUB_LANES[stName] ||          // 折返線のある駅 (甲子園口)
+                                // ★渡り線で反対方向の線路につながる番線なら、どの駅でもホームのまま向きを変える
+                                (!!newB && oppositeTrackLinked(stName, this.trackId, this.lane, newTrackId, blk.lanes, newB.lanes))) &&
                                newTrackId !== this.trackId &&
                                !!this.game.trackMgr.blocks[newTrackId] &&
                                /* ★その駅・その番線で、ホームのまま折り返せるか。
@@ -706,6 +708,23 @@ Train.prototype.executeTurnBack = function () {
                 this.hasNotifiedSuspendLong = false;
                 this.nextAction = "turnback";
                 this.game.ui.updateBanner(`【指令】${this.trainNo} は ${stName}駅にて折り返し、同じ番線で抑止手配されました。`, "banner-orange");
+            }
+            return;
+        }
+        /* ★渡り線でつながっていない番線から、反対側の番線へ瞬間移動させない (利用者の指摘 2026-12)。
+             同じ番線のまま折り返せる (上下で番線を共有する) とき・車両基地の構内 (向日町操) のときだけ下へ進む。
+             それ以外は、引上線 (js/35-sidings.js) で向きを変えるか、つながる番線が空くのを待つ。
+             待っても変わらなければ、番線を空ける処置 (resolveStall) に切り替える。 */
+        const yardHere = (STATION_PLATFORM_RULES[stName] || {}).type === "yard" || stName === "向日町操" ||
+                         this.startName === "向日町操" || blk.hoppoStationName === "向日町操";
+        if (newB && !sameSpot && !yardHere) {
+            if (SIDINGS[stName] && !isSidingTrack(this.trackId)) this.turnbackAt = stName;
+            this.timer = 30;
+            this.turnbackStall = (this.turnbackStall || 0) + 2;
+            this.noLinkTurnback = (this.noLinkTurnback || 0) + 1;
+            if (this.turnbackStall * 15 >= 600) {
+                this.turnbackStall = 0;
+                this.resolveStall(stName, "折り返し先の線路へつながる渡り線が無い番線");
             }
             return;
         }
