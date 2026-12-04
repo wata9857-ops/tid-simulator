@@ -82,7 +82,10 @@ const DEPOTS = {
     "近江今津": { capacity: 4, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "近江今津 電留線", line: "Kosei" },
     /* ★北陸線の敦賀の留置線 (利用者の指摘 2026-12)。網干の 223系・225系 (新快速・普通) が夜を明かし、
          朝の米原・京都方面の始発を受け持つ。 */
-    "敦賀": { capacity: 4, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "敦賀 留置線" }
+    /* ★drawOffset.x は線路の端の内側 (新疋田方) に向ける (-0.5)。敦賀は線路図のいちばん端の駅で、
+         +0.5 だと Super-TID では画面の左の外 (負の座標)、旅客向けの線路図では右端の外に描いていて、
+         スクロールしても見えなかった (利用者の指摘 2026-12)。 */
+    "敦賀": { capacity: 4, trains: [], drawOffset: { x: -0.5, y: 0 }, display: "敦賀 留置線" }
 };
 
 /* 留置場の在線リスト (DEPOTS[x].trains) の管理。
@@ -180,6 +183,32 @@ function depotHasRoom(name, limit) {
         empty.remove();
     }
     return dep.trains.length < cap;
+}
+
+/**
+ * 留置場に置いてある特急編成・機関車 (通勤形の在庫 game.fleet.pools とは別の在庫)。表示用。
+ * ★以前は構内図・在線の一覧に通勤形しか出ず、向日町操で夜を明かす 683系・281系や、
+ *   宮原操の DD51 が見えなかった (利用者の指摘 2026-12)。
+ *   特急編成は ExpressFleetPool、工臨の機関車・貨車は WorkLocoPool が「いまどこに居るか (at)」を持つ
+ *   (js/24-service-rules.js)。列車に入っている間は在庫に居ないので、ここには出ない。
+ */
+function depotExtraStock(name) {
+    const key = depotKeyOf(name), out = [];
+    if (typeof ServiceRules === "undefined") return out;
+    const ep = ServiceRules.expressPool;
+    if (ep) {
+        for (const k in ep.pools) {
+            ep.pools[k].concat(ep.addons[k] || []).forEach(v => { if (v.at === key) out.push(v); });
+        }
+    }
+    const wp = ServiceRules.workPool;
+    if (wp) wp.locos.concat(wp.cars).forEach(v => { if (v.at === key) out.push(v); });
+    return out;
+}
+
+/** 留置場の待機編成の数 (通勤形＋特急編成・機関車)。表示用。 */
+function depotIdleCount(game, name) {
+    return (game && game.fleet ? game.fleet.poolAt(name).length : 0) + depotExtraStock(name).length;
 }
 
 /** 消滅済み・すでに本線へ出た列車を在線リストから取り除く。毎Tick呼ぶ。 */

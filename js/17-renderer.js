@@ -488,7 +488,7 @@ class Renderer {
 
             ctx.fillStyle = "#88ccff";
             ctx.font = "10px 'Meiryo UI', sans-serif";
-            const queueLen = this.game.fleet.poolAt(stName).length;
+            const queueLen = depotIdleCount(this.game, stName);
             ctx.fillText("▶ 待機車両: " + queueLen + "編成 (タップで詳細)", g.cx, g.startY - boxH / 2 - 8);
 
             for (let i = 0; i < dep.capacity; i++) {

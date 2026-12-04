@@ -655,7 +655,7 @@ class FleetManager {
         // --- 特急: 列車名ごとに決まった専用編成を在庫から借りる。
         //     (「はるか」は日根野の281系 HA601〜、のようにデータで縛られている)
         if (prof.express) {
-            const set = ServiceRules.takeExpress(prof.express, trainNo);
+            const set = ServiceRules.takeExpress(prof.express, trainNo, startName);
             if (!set) return null;             // 在庫切れ = その特急は運休
             return set;
         }

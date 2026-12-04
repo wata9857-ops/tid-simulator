@@ -85,6 +85,43 @@ const EXPRESS_FLEET = {
     }
 };
 
+/* ------------------------------------------------------------------ 特急編成の居場所 (留置場)
+
+   ■ 何を直したか (利用者の指摘 2026-12)
+     留置場の構内図・在線の一覧には通勤形の編成しか出ず、夜に車両所で休んでいるはずの
+     特急編成 (683系・281系・キハ189系 など) と機関車が見えなかった。
+     特急編成の在庫は「どこに居るか」を持っていなかったため。
+   ■ いまの形
+     特急編成も工臨の機関車 (WORK_LOCO_FLEET の at) と同じように「いまどこに居るか (at)」を持つ。
+       * 線路図の留置場に居るときは、その留置場の構内図・在線の一覧に出る (js/04-depots.js の depotExtraStock)。
+       * 線路図の外 (日根野・金沢方面・福知山・浜坂・智頭) に居るときは away の名前を持つ (どの留置場にも出ない)。
+     列車を終えて返した駅 → 夜を明かす場所 は map と depots で決める
+     (京都で終わる特急は向日町操 (吹田総合車両所京都支所) へ入る、など)。
+     出すときは、その列車の始発駅から近い場所に居る編成を優先して使う。
+   home の数は起動時に置いておく本数 (残りは away)。 */
+const EXPRESS_STABLE = {
+    haruka:      { depots: ["向日町操"], map: { "京都": "向日町操", "新大阪": "日根野", "大阪": "日根野" },
+                   start: { "向日町操": 3 }, away: "日根野" },
+    thunderbird: { depots: ["向日町操", "宮原操", "敦賀"], map: { "京都": "向日町操", "大阪": "宮原操", "新大阪": "宮原操" },
+                   start: { "向日町操": 6, "宮原操": 3, "敦賀": 3 }, away: "金沢" },
+    kounotori:   { depots: ["向日町操", "宮原操"], map: { "大阪": "宮原操", "新大阪": "宮原操" },
+                   start: { "向日町操": 3, "宮原操": 2 }, away: "福知山" },
+    hamakaze:    { depots: ["向日町操"], map: { "京都": "向日町操" },
+                   start: { "向日町操": 3 }, away: "浜坂" },
+    hakuto:      { depots: ["向日町操"], map: { "京都": "向日町操" },
+                   start: { "向日町操": 2 }, away: "智頭" }
+};
+
+/** その駅で列車を終えた (またはその駅から出る) 特急編成が居る場所 */
+function expressStableAt(key, name) {
+    const s = EXPRESS_STABLE[key];
+    if (!s) return null;
+    if (!name) return s.away;
+    if (s.map && s.map[name] !== undefined) return s.map[name];
+    const d = (typeof depotKeyOf === "function") ? depotKeyOf(name) : name;
+    return s.depots.indexOf(d) >= 0 ? d : s.away;
+}
+
 /* 特急名が判定できなかったときの受け皿。
    本来ここへ落ちてはいけないので、落ちた場合は警告を出して
    いちばん無難な編成 (287系) を充てる。 */
@@ -561,25 +598,43 @@ class ExpressFleetPool {
                 });
             }
             this.shortage[key] = 0;
+            // 起動時の居場所 (EXPRESS_STABLE.start の本数を留置場に、残りは線路図の外に)
+            const st = EXPRESS_STABLE[key];
+            if (st) {
+                const slots = [];
+                for (const at in st.start) for (let i = 0; i < st.start[at]; i++) slots.push(at);
+                this.pools[key].forEach((v, i) => { v.at = slots[i] || st.away; });
+                this.addons[key].forEach((v, i) => { v.at = slots[i] || st.away; });
+            }
         }
     }
 
-    /** 1本貸し出す。在庫が無ければ null。 */
-    take(key, wantAddon) {
+    /** 1本貸し出す。在庫が無ければ null。
+        startName … 始発駅。そこから近い場所 (expressStableAt) に居る編成を優先する。 */
+    take(key, wantAddon, startName) {
         const pool = wantAddon ? this.addons[key] : this.pools[key];
         if (!pool || pool.length === 0) {
             if (!wantAddon) this.shortage[key] = (this.shortage[key] || 0) + 1;
             return null;
         }
-        const at = Math.floor(Math.random() * pool.length);
+        let cand = [];
+        if (startName && EXPRESS_STABLE[key]) {
+            const want = expressStableAt(key, startName);
+            pool.forEach((v, i) => { if (v.at === want) cand.push(i); });
+            // 始発の近くに居なければ、線路図の外に居る編成 (留置場の在線を減らさない)
+            if (!cand.length) pool.forEach((v, i) => { if (v.at === EXPRESS_STABLE[key].away) cand.push(i); });
+        }
+        if (!cand.length) cand = pool.map((v, i) => i);
+        const at = cand[Math.floor(Math.random() * cand.length)];
         return pool.splice(at, 1)[0];
     }
 
-    /** 返却する */
-    give(veh) {
+    /** 返却する。at … 列車を終えた駅 (夜を明かす場所に直して持つ) */
+    give(veh, at) {
         if (!veh || !veh.expressKey) return false;
         const pool = veh.isAddon ? this.addons[veh.expressKey] : this.pools[veh.expressKey];
         if (!pool) return false;
+        if (at) veh.at = expressStableAt(veh.expressKey, at) || veh.at;
         if (pool.indexOf(veh) < 0) pool.push(veh);
         return true;
     }
@@ -684,16 +739,16 @@ const ServiceRules = {
     },
 
     /** 特急編成を借りる。戻り値は Vehicle[]。在庫が無ければ null。 */
-    takeExpress(key, trainNo) {
+    takeExpress(key, trainNo, startName) {
         if (!this.expressPool) this.init();
         const spec = EXPRESS_FLEET[key];
         if (!spec) return null;
-        const base = this.expressPool.take(key, false);
+        const base = this.expressPool.take(key, false, startName);
         if (!base) return null;
         const out = [base];
         // 多客期(朝夕)の増結。サンダーバード・こうのとりのみ。
         if (spec.addon && Math.random() < 0.25) {
-            const add = this.expressPool.take(key, true);
+            const add = this.expressPool.take(key, true, startName);
             if (add) out.push(add);
         }
         return out;
@@ -710,7 +765,7 @@ const ServiceRules = {
     giveBack(veh, at) {
         if (!veh) return false;
         if (veh.workKey) return this.workPool ? this.workPool.give(veh, at) : false;
-        if (veh.expressKey) return this.expressPool ? this.expressPool.give(veh) : false;
+        if (veh.expressKey) return this.expressPool ? this.expressPool.give(veh, at) : false;
         if (veh.freightKey) return this.freightPool ? this.freightPool.give(veh) : false;
         return false;
     },
