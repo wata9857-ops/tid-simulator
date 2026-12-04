@@ -1512,6 +1512,14 @@ const PLATFORM_OUTSIDE_LANE_DATA = { "山科": ["Up_Out", "Down_Out", "Kosei_Up"
                 return -1;
             }
         }
+        /* 停まらない列車は、空いていれば通過線 (番線名が「上通」「下通」の線) を通る。
+           芦屋の特急・貨物が 1番のりば (ホームの線) を通り抜け、新快速の着く線をふさいでいた。 */
+        if (lane >= 0 && laneHasPlatform(stName, tid, lane) && !this.passengerStopsAt(stName) && this.dest !== stName) {
+            for (let l = 0; l < block.lanes.length; l++) {
+                if (block.lanes[l] !== null || laneHasPlatform(stName, tid, l)) continue;
+                if (/通$/.test(platformLabelOf(stName, tid, l) || "")) return l;
+            }
+        }
         if (lane < 0 || laneHasPlatform(stName, tid, lane)) return lane;
         if (!this.passengerStopsAt(stName)) return lane;              // 通過なら通過線でよい
         /* その駅での客扱いを済ませて、同じ駅の中で隣の線路へ移って発車するとき

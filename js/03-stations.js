@@ -68,7 +68,7 @@ const STATION_PLATFORM_RULES = {
     "須磨海浜公園": { labels:["上外","2","1","下外"], lanes:[false,true,true,false] }, "鷹取": { labels:["上外","2","1","下外"], lanes:[false,true,true,false] }, "新長田": { labels:["上外","2","1","下外"], lanes:[false,true,true,false] }, "兵庫": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
     "神戸": { labels:["1","2","3","4","5"], lanes:[true,true,true,true,true] }, "元町": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "三ノ宮": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "摩耶": { labels:["上待","上外","2","1","下外"], lanes:[false,false,true,true,false] },
     "灘": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "六甲道": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "住吉": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "摂津本山": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "甲南山手": { labels:["上外","2","1","下外"], lanes:[false,true,true,false] },
-    "芦屋": { labels:["上通","4","3","2","1","下通"], lanes:[false,true,true,true,true,false] }, "さくら夙川": { labels:["上外","2","1","下外"], lanes:[false,true,true,false] }, "西宮": { labels:["上待","4","3","2","1","下待"], lanes:[false,true,true,true,true,false] }, "甲子園口": { labels:["4","3","1","2","下外"], lanes:[true,true,true,true,false] },
+    "芦屋": { labels:["上通","4","上内待","3","2","下内待","1","下通"], lanes:[false,true,true,true,true,true,true,false] }, "さくら夙川": { labels:["上外","2","1","下外"], lanes:[false,true,true,false] }, "西宮": { labels:["上待","4","3","2","1","下待"], lanes:[false,true,true,true,true,false] }, "甲子園口": { labels:["4","3","1","2","下外"], lanes:[true,true,true,true,false] },
     "立花": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "尼崎": { labels:["9","8","7","6","5","4","3","2","1"], lanes:[false,true,true,true,true,true,true,true,true] }, "塚本": { labels:["1","2","3","4"], lanes:[true,true,true,true] }, "大阪": { labels:["8","9","10","11","7","6","5","4","3"], lanes:[true,true,true,true,true,true,true,true,true] },
     "新大阪": { labels:["上通","10","9","8","7","6","5","4","3","2","1"], lanes:[false,true,true,true,true,true,true,true,true,true,true] }, "東淀川": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "吹田": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "岸辺": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
     "千里丘": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "茨木": { labels:["上待","4","3","2","1","下待"], lanes:[false,true,true,true,true,false] }, "JR総持寺": { labels:["上外","2","1","下外"], lanes:[false,true,true,false] }, "摂津富田": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
@@ -678,6 +678,13 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
     else if (stationName === "西宮" || stationName === "茨木") {
         yPositions = [upOutY - 28, upOutY, upInY, downInY, downOutY, downOutY + 28];
     }
+    /* ★芦屋 — 島式2面4線。外側線 (4番・1番) にもホームがあり、その外側に通過線 (上通・下通) がある。
+         新快速・快速 (外側線) は 4番・1番に停まり、停まらない列車 (特急・貨物) は通過線を通る。
+         以前は外側線を通過線1本だけにしていたので、外側線の新快速がすべて芦屋を通過していた (利用者の指摘 2026-12)。
+         内側線には、快速が普通を追い越すための2本目の線 (上内待・下内待) を残す (以前からの待避の仕組み)。 */
+    else if (stationName === "芦屋") {
+        yPositions = [upOutY - 28, upOutY, upInY - 28, upInY, downInY, downInY + 28, downOutY, downOutY + 28];
+    }
     else if (stationName === "摩耶") {
         yPositions = [upOutY - 28, upOutY, upInY, downInY, downOutY];
     }
@@ -780,7 +787,7 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
                       downInY - 26, downInY, downInY + 26,
                       downOutY - 13, downOutY + 13];
     }
-    else if (["舞子","垂水","須磨","芦屋","甲南山手","さくら夙川","西宮","摩耶","朝霧","須磨海浜公園","新長田","JR総持寺","島本","桂川","東姫路","御着","塩屋"].includes(stationName)) {
+    else if (["舞子","垂水","須磨","甲南山手","さくら夙川","西宮","摩耶","朝霧","須磨海浜公園","新長田","JR総持寺","島本","桂川","東姫路","御着","塩屋"].includes(stationName)) {
         if (rule.lanes.length === 6) { 
          yPositions = [upOutY, upInY-28, upInY, downInY, downInY+28, downOutY];
         } else if (rule.lanes.length === 4) {
@@ -1009,7 +1016,8 @@ function stationMainLaneCount(stName, trackId) {
     if (STATION_LANES_2.indexOf(stName) >= 0) return 2;
     if (stName === "能登川" && trackId.indexOf("Up") === 0) return 2;
     if (stName === "近江八幡" && trackId.indexOf("Down") === 0) return 2;
-    if (["芦屋", "須磨"].indexOf(stName) >= 0 && isInner) return 2;
+    if (stName === "芦屋") return 2;                                       // 外側線 = 通過線＋ホームの線 / 内側線 = ホームの線＋待避
+    if (stName === "須磨" && isInner) return 2;
     if (stName === "大久保") return 2;
     /* ★ひめじ別所・鷹取・西大路の外側線の2本目 (貨物の待避線) はやめた。
          姫路貨物駅・神戸貨物ターミナル・京都貨物駅は、旅客駅とは別の
