@@ -305,46 +305,74 @@ function nwAttachDetail(g, w) {
 }
 
 /* ------------------------------------------------------------------ 工臨 (レール・バラストの輸送) */
-/* 機関車の居る場所と、そこから出る線路。dir … その向きに出る (1 上り = 東 / -1 下り = 西) */
-const NW_RAIL_BASES = [
-    { at: "向日町操", loco: "de10", dir: -1, track: "Down_Out" },
-    { at: "向日町操", loco: "de10", dir: 1,  track: "Up_Out" },
-    { at: "宮原操",   loco: "dd51", dir: -1, track: "Down_Out" },
-    { at: "宮原操",   loco: "ef65", dir: -1, track: "Down_Out" },
-    { at: "網干",     loco: "ef65", dir: 1,  track: "Up_Out" }
-];
-/** 工臨の段取りを決める (計画のとき)。外側線・複線の本線の作業だけ (内側線・分岐線は保守用車で運ぶ) */
+/* ★工臨は向日町操 (吹田総合車両所京都支所の構内。ロングレールの溶接基地があり、チキが置いてある) から
+     出して、作業のあと向日町操へ帰る (利用者の指摘 2026-12)。以前は宮原操・網干からも出していた。
+     機関車は宮原支所の DD51。宮原操との行き来は単機回送 (js/38h-kourin.js)。
+     その夜の作業へ運ぶ工臨は 23時ごろ (KOURIN_CONFIG.nightDepart) に出す。
+     向日町操から向きを変えずに区間を作業の向きに通れる線路だけ (通れなければ保守基地のレール運搬車で運ぶ)。 */
 function nwPlanRailTrain(g, w) {
     const d = NW_KIND_DETAIL[w.kind.kind] || {};
     if (!d.rail && !d.ballast) return null;
     if (globalThis.__NO_NW_RAIL_TRAIN) return null;
-    const tid = w.site.tracks[0];
-    if (!/^(Up|Down)_Out$/.test(tid)) return null;
-    const dir = trackDirOf(tid);
-    const a = stationBlockOn(g, tid, w.site.from), b = stationBlockOn(g, tid, w.site.to);
-    if (!a || !b) return null;
-    const entry = (a.index - b.index) * dir < 0 ? a : b, exit = entry === a ? b : a;
-    const entryName = blockStationName(entry), exitName = blockStationName(exit);
-    // 待機駅: 区間の手前で、2線以上ある駅 (最終列車の邪魔にならない)
-    const blks = g.trackMgr.blocks[tid];
-    let wait = null;
-    for (let k = 0; k <= UNITS_PER_STATION * 6; k++) {
-        const x = blks[entry.index - dir * k];
-        if (!x || x.x === -1000) break;
-        if (isRealStationBlock(x) && x.lanes.length >= 2) { wait = x; break; }
+    const base = KOURIN_CONFIG.base;
+    for (const tid of w.site.tracks) {
+        /* 内側線 (電車線)・北方貨物線は、向日町操から外側線を出た工臨が入れない (転線しない) ので除く */
+        if (/_In$|Hoppo/.test(tid)) continue;
+        const dir = trackDirOf(tid);
+        const a = stationBlockOn(g, tid, w.site.from), b = stationBlockOn(g, tid, w.site.to);
+        if (!a || !b) continue;
+        const entry = (a.index - b.index) * dir < 0 ? a : b, exit = entry === a ? b : a;
+        const entryName = blockStationName(entry), exitName = blockStationName(exit);
+        if (routeDirection(base, entryName) !== dir) continue;
+        // 待機駅: 区間の手前で、2線以上ある駅 (最終列車の邪魔にならない)
+        const blks = g.trackMgr.blocks[tid];
+        let wait = null;
+        for (let k = 0; k <= UNITS_PER_STATION * 6; k++) {
+            const x = blks[entry.index - dir * k];
+            if (!x || x.x === -1000) break;
+            if (isRealStationBlock(x) && x.lanes.length >= 2) { wait = x; break; }
+        }
+        if (!wait) continue;
+        // 行き: 区間を抜けた先の駅まで (分岐線は、そこへ入る行先として扱える駅にする)
+        const dest = kourinDestOf(exitName, dir);
+        if (!dest || routeDirection(base, dest) !== dir) continue;
+        const back = kourinLegs(dest, base);
+        if (!back) continue;
+        const runSec = kourinRunSec(base, blockStationName(wait)) + 900;
+        return { base: base, loco: "dd51", cars: d.ballast ? "hoki" : "chiki", dir: dir, track: tid,
+                 spawnTrack: kourinTrackOf(base, dir), waitAt: blockStationName(wait), entry: entryName,
+                 exit: exitName, dest: dest, runSec: runSec };
     }
-    if (!wait) return null;
-    // 機関車の居る場所: 待機駅より手前 (進む向きの後ろ) にあって、同じ線路でつながる所
-    const cands = NW_RAIL_BASES.filter(B => B.dir === dir && (B.track === tid)).map(B => {
-        const bi = fleetIndexOf(B.at);
-        const dist = bi === null ? null : (wait.index / UNITS_PER_STATION - bi) * dir;
-        return { B: B, dist: dist };
-    }).filter(x => x.dist !== null && x.dist > 0).sort((p, q) => p.dist - q.dist);
-    if (!cands.length) return null;
-    const B = cands[0].B;
-    const runSec = (cands[0].dist * UNITS_PER_STATION) * (BLOCK_RUN_SEC["臨時"] || BLOCK_RUN_SEC["回送"] || 45) * 1.3 + 900;
-    return { base: B.at, loco: B.loco, cars: d.ballast ? "hoki" : "chiki", dir: dir, track: tid,
-             waitAt: blockStationName(wait), entry: entryName, exit: exitName, runSec: runSec };
+    return null;
+}
+/** 工臨の段取りの説明 (報告書) */
+function nwRailTrainText(rt) {
+    return `工臨 (DD51形 + ${rt.cars === "hoki" ? "ホキ800形 バラスト散布" : "チキ5500形 ロングレール輸送"}) ${rt.base}発 ` +
+        `${stabledClock((rt.depart / 3600) % 24)} → ${rt.waitAt}で承認待ち → 作業後 ${rt.dest}で折り返し ${rt.base}へ (返空)`;
+}
+
+/** 作業1件に、報告の材料と工臨の段取りを付ける (計画のとき1回。js/38h-kourin.js からも呼ぶ) */
+function nwPrepareWork(g, w) {
+    nwAttachDetail(g, w);
+    /* レールの作業は 1:00〜1:30 に始める (工臨を 23時ごろに出して間に合わせる)。
+       貨物列車の走る区間は 38b の決めた時刻 (貨物列車の合間) のまま */
+    const d = NW_KIND_DETAIL[w.kind.kind] || {};
+    if ((d.rail || d.ballast) && !w.freight) w.from = w.base + (1.0 + Math.random() * 0.5) * 3600;
+    const rt = nwPlanRailTrain(g, w);
+    if (rt) {
+        w.railTrain = rt;
+        rt.depart = w.base - (24 - KOURIN_CONFIG.nightDepart) * 3600;
+        w.detail.railTrainText = nwRailTrainText(rt);
+        w.detail.vehicles = w.detail.vehicles.filter(v => v !== "レール運搬車");
+        w.vehKinds = w.vehKinds.filter(v => v !== "railcart");
+    }
+}
+/** 工臨をやめて保守基地のレール運搬車で運ぶ (一晩に出せる工臨の数を超えたとき) */
+function nwDropRailTrain(w) {
+    if (!w.railTrain) return;
+    w.railTrain = null;
+    if (w.detail) { w.detail.railTrainText = ""; if (w.detail.vehicles.indexOf("レール運搬車") < 0) w.detail.vehicles.unshift("レール運搬車"); }
+    if (w.vehKinds && w.vehKinds.indexOf("railcart") < 0) w.vehKinds.unshift("railcart");
 }
 
 /* ------------------------------------------------------------------ 計画 (planNightWorks に重ねる) */
@@ -353,23 +381,7 @@ function nwPlanRailTrain(g, w) {
     OperationsManager.prototype.planNightWorks = function (ct) {
         const out = basePlan.call(this, ct);
         const g = this.game;
-        for (const w of out) {
-            nwAttachDetail(g, w);
-            /* レールの作業は 1:00〜1:30 に始める (工臨を 23時台に出して間に合わせる)。
-               貨物列車の走る区間は 38b の決めた時刻 (貨物列車の合間) のまま */
-            const d = NW_KIND_DETAIL[w.kind.kind] || {};
-            if ((d.rail || d.ballast) && !w.freight) w.from = w.base + (1.0 + Math.random() * 0.5) * 3600;
-            const rt = nwPlanRailTrain(g, w);
-            if (rt) {
-                w.railTrain = rt;
-                rt.depart = Math.max(w.base - 70 * 60, w.from - rt.runSec);          // 早くても 22:50
-                w.detail.railTrainText = `工臨 (${rt.loco === "de10" ? "DE10形" : rt.loco === "dd51" ? "DD51形" : "EF65形"} + ` +
-                    `${rt.cars === "hoki" ? "ホキ800形 バラスト散布" : "チキ5500形 ロングレール輸送"}) ${rt.base}発 ` +
-                    `${stabledClock((rt.depart / 3600) % 24)} → ${rt.waitAt}で承認待ち → 作業後 ${rt.exit}で折り返し ${rt.base}へ`;
-                w.detail.vehicles = w.detail.vehicles.filter(v => v !== "レール運搬車");
-                w.vehKinds = w.vehKinds.filter(v => v !== "railcart");
-            }
-        }
+        for (const w of out) nwPrepareWork(g, w);
         return out;
     };
 })();
@@ -388,7 +400,7 @@ function nwPushRun(g, w, role, pt, legs, times) {
 /** 区間の入口・出口と、作業の場所 (ブロック) */
 function nwGeometry(g, w) {
     if (w.geo) return w.geo;
-    const tid = w.site.tracks[0];
+    const tid = (w.railTrain && w.railTrain.track) || w.site.tracks[0];     // 工臨は自分の通る線路で
     const a = stationBlockOn(g, tid, w.site.from), b = stationBlockOn(g, tid, w.site.to);
     if (!a || !b) return null;
     const dir = trackDirOf(tid);
@@ -418,18 +430,19 @@ function nwSpawnConfirm(g, w) {
     nwPushRun(g, w, "confirm", { id: "nwck", name: `確認車 (${w.kind.kind}のあとの線路の確認)`, stock: "confirm" },
         [{ no: no, from: geo.entry, dest: geo.exit, dir: geo.dir, track: geo.tid }], [g.currentTime]);
 }
-/** 工臨の仕業 (行き: 車両所 → 区間 → 出口の駅 / 帰り: 出口の駅 → 車両所) */
+/** 工臨の仕業 (行き: 向日町操 → 区間 → 先の駅 / 帰り (返空): 先の駅 → 向日町操) */
 function nwSpawnRailTrain(g, w) {
     const rt = w.railTrain;
     const sp = g.spawner;
     const no1 = sp.allocTrainNo("工", 9, [4, 5, 6], "", rt.dir === -1 ? 1 : 0);
-    const no2 = sp.allocTrainNo("工", 9, [4, 5, 6], "", rt.dir === -1 ? 0 : 1);
-    const back = w.base + NW_END_CAP * 3600 + 600;                           // 閉鎖の明けを待って帰る
-    nwPushRun(g, w, "rail", { id: "nwrail", name: `工臨 (${w.kind.kind}・${w.site.line} ${w.site.from}〜${w.site.to})`,
-                              loco: rt.loco, cars: rt.cars },
-        [{ no: no1, from: rt.base, dest: rt.exit, dir: rt.dir, track: rt.track },
-         { no: no2, from: rt.exit, dest: rt.base, dir: -rt.dir }],
-        [rt.depart, back]);
+    const go = [{ no: no1, from: rt.base, dest: rt.dest, dir: rt.dir, track: rt.spawnTrack }];
+    const back = kourinLegs(rt.dest, rt.base).map(L => Object.assign(L, {
+        no: sp.allocTrainNo("工", 9, [4, 5, 6], "", L.dir === -1 ? 1 : 0), empty: true }));
+    const t0 = w.base + NW_END_CAP * 3600 + 600;                             // 閉鎖の明けを待って帰る
+    const times = [rt.depart].concat(back.map((L, i) => t0 + i * 900));
+    const run = nwPushRun(g, w, "rail", { id: "nwrail", name: `工臨 (${w.kind.kind}・${w.site.line} ${w.site.from}〜${w.site.to})`,
+                              loco: rt.loco, cars: rt.cars }, go.concat(back), times);
+    run.kr = { kind: "night", work: w };
     w.railSpawned = true;
 }
 
@@ -669,6 +682,7 @@ function nwReportRows(g, w) {
         ["き電停止", d.feed ? "あり (作業区間の架線を停電させる)" : "なし"]
     ];
     if (d.rail) rows.splice(2, 0, ["レール", `${d.rail.type} (${d.rail.weight})`], ["レール長", `${d.rail.len}m … ${d.rail.note}`]);
+    if (d.rail || d.preDeliveryText) rows.push(["レールの事前輸送 (昼の工臨)", d.preDeliveryText || "なし (保守基地の在庫を使う)"]);
     rows.push(["工臨", d.railTrainText || "なし"]);
     rows.push(["保守用車", d.vehicles && d.vehicles.length ? d.vehicles.join("・") : "なし (徒歩・人力)"]);
     const live = (w.runs || []).filter(r => r.train && r.train.state !== "finished").map(r => r.train.trainNo + " " +

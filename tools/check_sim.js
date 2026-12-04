@@ -127,7 +127,8 @@ function inspect(t) {
         violate('京都支所の車両を本線運用に使っていない', t);
     }
     // (5) JR東西線内は 207系/321系 のみ
-    if (isTozai) {
+    //     ★機関車の列車 (工臨・単機。学研都市線へレールを運ぶ DD51) は電車の規則の対象外
+    if (isTozai && !vs.every(v => v.workKey)) {
         if (vs.some(v => !(VEH.is207(v) || VEH.is321(v)))) {
             violate('JR東西線は207系/321系のみ', t);
         }
