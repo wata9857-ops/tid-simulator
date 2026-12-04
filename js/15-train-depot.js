@@ -180,7 +180,8 @@ Train.prototype.tryDepotOut = function (depotName, force = false, prepSec = 0) {
         /* ★出区する線路は留置場が面している線区から決める (js/04-depots.js)。
            放出のように本線以外に面した留置場があるため、
            一律に本線を使うと出区できずに列車が消えてしまう。 */
-        let targetTrackId = depotTrackId(actualStart, this.depotOutConfig.dir, this.depotOutConfig.type);
+        let targetTrackId = depotTrackId(actualStart, this.depotOutConfig.dir, this.depotOutConfig.type,
+                                         this.depotOutConfig.dest || this.dest);
 
         /* ★いつもの線路の番線が塞がっているときは、同じ駅の
            内側線・外側線のもう一方から出す。
