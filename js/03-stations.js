@@ -1680,6 +1680,9 @@ function oppositeTrackLinked(stName, fromTrackId, lane, toTrackId, fromLanes, to
     if (fromLanes && toLanes && fromLanes === toLanes) return canDepartTo(stName, fromTrackId, lane, toTrackId);
     if (typeof STATION_REVERSE_SINGLE_LINE !== "undefined" && STATION_REVERSE_SINGLE_LINE[stName]) return true;
     if (!canDepartTo(stName, fromTrackId, lane, toTrackId)) return false;
+    // 折返線でしか上下がつながらない駅 (甲子園口) は、その折返線に居るときだけ
+    const stubDef = STATION_STUB_LANES[stName];
+    if (stubDef && stubDef.exitTo && !isStubLane(stName, fromTrackId, lane)) return false;
     const pairs = STATION_REVERSE_BY_CROSSOVER[stName] || [];
     const sideless = (tid) => tid.replace(/_(In|Out)$/, "");
     const sw = typeof SWITCHABLE_STATIONS !== "undefined" && SWITCHABLE_STATIONS.indexOf(stName) >= 0;
