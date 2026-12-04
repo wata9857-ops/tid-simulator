@@ -187,7 +187,7 @@ class TidUI {
         if (!sel) return;
         const html = '<option value="">留置場を選択</option>' +
             Object.keys(DEPOTS).map(n =>
-                `<option value="${n}">${n} (出区待ち ${DEPOTS[n].trains.length}/${DEPOTS[n].capacity} ・ 留置 ${this.game.fleet.poolAt(n).length})</option>`
+                `<option value="${n}">${n} (出区待ち ${DEPOTS[n].trains.length}/${DEPOTS[n].capacity} ・ 留置 ${depotIdleCount(this.game, n)})</option>`
             ).join("");
         this.writeSelect("tid-depot", html, sel.value);
         this.refreshDepotTrains();

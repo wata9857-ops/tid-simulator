@@ -74,8 +74,33 @@ function collectDepotItems(depotName) {
         });
     });
 
+    /* 特急編成・機関車 (js/04-depots.js の depotExtraStock)。色を分けて出す */
+    if (typeof depotExtraStock === "function") depotExtraStock(depotName).forEach(v => {
+        const loco = !!v.isLoco, wcar = !!v.isWorkCar;
+        const spec = v.expressKey && typeof EXPRESS_FLEET !== "undefined" ? EXPRESS_FLEET[v.expressKey] : null;
+        items.push({
+            key: v.fullId || v.id,
+            cars: v.cars,
+            kind: "idle",
+            extra: loco ? "loco" : wcar ? "workcar" : "express",
+            type: "留置",
+            label: v.fullId || v.id,
+            sub: loco ? `${v.type} 機関車 (${v.base})`
+               : wcar ? `${v.type} ${v.cars}両 (${v.notes})`
+               : `${v.type} ${v.cars}両 (${spec ? spec.label : "特急"}${v.isAddon ? " 増結" : ""} / ${v.base})`,
+            veh: v
+        });
+    });
+
     return items;
 }
+
+/* 特急編成・機関車の在線の色 (通勤形の待機編成は #37474f) */
+const DEPOT_EXTRA_COLORS = {
+    express: { bg: "#AB83B2", fg: "#ffffff" },
+    loco:    { bg: "#8D4A1F", fg: "#ffffff" },
+    workcar: { bg: "#6D5D4B", fg: "#ffffff" }
+};
 
 /** 各留置線へ在線を割り付ける */
 function assignDepotSlots(layout, items) {
@@ -179,8 +204,9 @@ function depotSvg(layout, placed) {
         t.items.forEach(it => {
             const w = it.cars * D.carWidth - 4;
             const col = (CONFIG.colors[it.type] || CONFIG.colors["回送"]);
-            const bg = (it.kind === "idle") ? "#37474f" : col.bg;
-            const fg = (it.kind === "idle") ? "#ffffff" : col.text;
+            const ex = it.extra ? DEPOT_EXTRA_COLORS[it.extra] : null;
+            const bg = ex ? ex.bg : (it.kind === "idle") ? "#37474f" : col.bg;
+            const fg = ex ? ex.fg : (it.kind === "idle") ? "#ffffff" : col.text;
             svg += `<g class="dv-unit" data-key="${escapeLogHtml(it.key)}">`;
             svg += `<title>${escapeLogHtml(it.label)} ／ ${escapeLogHtml(it.sub)} ／ ${it.cars}両</title>`;
             svg += `<rect x="${cx}" y="${r.y - 9}" width="${w}" height="18" rx="3" fill="${bg}" stroke="${it.kind === "train" ? "#ffeb3b" : "#90a4ae"}" stroke-width="${it.kind === "train" ? 2 : 1}"/>`;
@@ -211,7 +237,7 @@ function depotDetailTable(placed, overflow) {
                 `<td class="dt-no">${escapeLogHtml(it.label)}</td>` +
                 `<td>${escapeLogHtml(form)}</td>` +
                 `<td class="dt-cars">${it.cars}両</td>` +
-                `<td class="dt-state">${it.kind === "train" ? '<span class="dt-badge dt-badge-out">出区待ち</span> ' : '<span class="dt-badge">留置</span> '}${escapeLogHtml(it.sub)}</td>` +
+                `<td class="dt-state">${it.kind === "train" ? '<span class="dt-badge dt-badge-out">出区待ち</span> ' : '<span class="dt-badge">' + (it.extra === "express" ? "特急留置" : it.extra ? "機関車留置" : "留置") + '</span> '}${escapeLogHtml(it.sub)}</td>` +
                 '</tr>';
         });
     });
@@ -282,6 +308,8 @@ function showDepotModal(stationName) {
             '<span><i class="dl-box" style="background:#0044FF"></i>新快速</span>' +
             '<span><i class="dl-box" style="background:#000"></i>回送</span>' +
             '<span><i class="dl-box" style="background:#37474f"></i>留置(待機編成)</span>' +
+            '<span><i class="dl-box" style="background:#AB83B2"></i>特急編成</span>' +
+            '<span><i class="dl-box" style="background:#8D4A1F"></i>機関車</span>' +
             '<span><i class="dl-line dl-shed"></i>検修庫</span>' +
             '<span><i class="dl-line dl-wash"></i>洗浄線</span>' +
             '<span><i class="dl-line dl-siding"></i>入出区・待避線</span>' +

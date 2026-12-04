@@ -1002,8 +1002,8 @@ class TidRenderer {
             if (dep.yardDraw && this.drawDepotYard(ctx, name, xMin, xMax)) continue;
             const idx = (name === "宮原操") ? STATION_MAP["新大阪"] : (name === "向日町操") ? STATION_MAP["向日町操"] : STATION_MAP[name];
             if (idx === undefined) continue;
-            const x = tidStationX(idx) -
-                      tidW(dep.drawOffset.x * BLOCK_WIDTH * UNITS_PER_STATION);
+            let x = tidStationX(idx) -
+                    tidW(dep.drawOffset.x * BLOCK_WIDTH * UNITS_PER_STATION);
             if (x < xMin - 200 || x > xMax + 200) continue;
 
             let y;
@@ -1021,11 +1021,13 @@ class TidRenderer {
             }
             else y = this.trackY["Up_Out"] + 30;
 
-            const idle = this.game.fleet.poolAt(name).length;
+            const idle = depotIdleCount(this.game, name);
             const wait = dep.trains.length;
             const text = "【留置】" + (dep.plateName || name) + "  在線" + (idle + wait) + "本";
             ctx.font = "bold 11px 'Meiryo UI', sans-serif";
             const w = ctx.measureText(text).width + 14;
+            // 線路図の左端 (敦賀) より外 (負の座標) に出さない
+            if (x - w / 2 < 4) x = 4 + w / 2;
             ctx.fillStyle = "#2B3550";
             ctx.fillRect(x - w / 2, y - 9, w, 18);
             ctx.strokeStyle = "#8FA0C8"; ctx.lineWidth = 1;
