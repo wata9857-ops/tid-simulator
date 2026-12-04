@@ -131,7 +131,7 @@ OperationsManager.prototype.checkRepairs = function (ct) {
             if (!dir) continue;
             if (DEPOTS[r.at] && !depotHasRoom(r.at)) continue;
             const no = this.deadheadNo("M", dir);
-            const cfg = { type: "回送", dir: dir, trackId: depotTrackId(r.at, dir, "回送"), dest: to, startName: r.at,
+            const cfg = { type: "回送", dir: dir, trackId: depotTrackId(r.at, dir, "回送", to), dest: to, startName: r.at,
                           name: no, dutyName: no, vehicles: vs.slice(), nextAction: "remove" };
             vs.forEach(v => { v.repair.state = "transfer"; v.repair.to = to; });
             if (!g.addTrain(cfg)) { vs.forEach(v => { v.repair.state = "wait"; v.repair.to = null; }); continue; }

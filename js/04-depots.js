@@ -107,17 +107,40 @@ const DEPOTS = {
  *   放出の電留線から出た列車が本線の摂津富田付近に置かれようとして失敗し、
  *   出区のたびに消滅していた。
  */
-function depotTrackId(depotName, dir, type) {
+/**
+ * 宮原から神戸・宝塚方 (尼崎より先) へ回送するとき、北方貨物線を通るか。
+ *
+ * ★実際の宮原支所は新大阪の西隣、北方貨物線 (吹田貨タ〜宮原操〜塚本信号場〜尼崎) の途中にある。
+ *   JR宝塚線・JR神戸線・JR東西線 (いずれも尼崎で分かれる) への入出区の回送は
+ *   北方貨物線を通って尼崎と行き来し、大阪駅は通らない
+ *   (Wikipedia「北方貨物線」: 定期旅客列車は無いが宮原支所へ入出庫する回送列車が走る)。
+ *   以前は宮原の回送がすべて新大阪から本線に出ていたので、
+ *   宝塚線・神戸線への送り込みまで 新大阪→大阪→塚本→尼崎 と大阪を通っていた (利用者の指摘)。
+ *   大阪・京都方 (新大阪より東) への回送は、いままでどおり新大阪の位置で本線に出入りする。
+ */
+function miyaharaViaHoppo(dest, type) {
+    if (type !== "回送" && type !== "臨時") return false;   // 客扱いをする列車は新大阪から出る
+    if (!dest || dest === "大阪" || dest === "宮原操") return false;
+    const name = dest;
+    if (Object.values(FUKUCHI_STATIONS_MAP).indexOf(name) >= 0) return true;
+    if (Object.values(TOZAI_STATIONS_MAP).indexOf(name) >= 0) return true;
+    const idx = (typeof fleetIndexOf === "function") ? fleetIndexOf(name) : STATION_MAP[name];
+    return idx !== undefined && idx !== null && idx <= STATION_MAP["尼崎"];
+}
+
+function depotTrackId(depotName, dir, type, dest) {
     const dep = DEPOTS[depotName];
     const line = dep && dep.line;
     if (line === "Tozai")   return (dir === 1) ? "Tozai_Up" : "Tozai_Down";
     if (line === "Fukuchi") return (dir === 1) ? "Fukuchi_Up" : "Fukuchi_Down";
     if (line === "Kosei")   return (dir === 1) ? "Kosei_Up" : "Kosei_Down";
-    /* 宮原操は北方貨物線に面しているが、旅客車の出入区は本線 (新大阪・大阪方) を通る。
-       北方貨物線は大阪駅を通らない貨物のバイパスなので、
-       旅客の回送をそこへ乗せると大阪・高槻へ出られなくなる。 */
+    /* 宮原操は北方貨物線の途中にあり、新大阪の西で本線ともつながっている。
+       ・大阪・京都方 (新大阪より東・大阪止まり) への出区 … 新大阪の位置で本線へ出る
+       ・神戸・宝塚・東西線方 (尼崎より先) への回送   … 北方貨物線を下って尼崎へ (大阪を通らない)
+       行先が分からないときは、いままでどおり本線から出す。 */
     if (depotName === "宮原操") {
         if (type === "貨物") return (dir === 1) ? "Up_Hoppo" : "Down_Hoppo";
+        if (dir === -1 && miyaharaViaHoppo(dest, type)) return "Down_Hoppo";
         return (dir === 1) ? "Up_Out" : "Down_Out";
     }
 

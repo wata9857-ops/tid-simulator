@@ -945,6 +945,13 @@ class Train {
                 /* ★下りが列車線から貨物線 (北方貨物線) へ入るのは茨木 (千里丘方) だけ (配線略図 695/696)。
                      以前は吹田でも入れていたが、吹田では本線と貨物線はつながっていない。 */
                 if (this.dir===-1 && this.trackId==="Down_Out" && blk.stationIdx === W(44)) this.attemptTrackSwitch("Down_Hoppo", 200);
+            } else if (this.dest === "宮原操" && this.dir === 1 && this.trackId === "Up_Out" &&
+                       blk.stationIdx >= W(36) && blk.stationIdx <= W(37)) {
+                /* ★神戸・宝塚方から宮原へ入る回送は、尼崎から北方貨物線 (塚本信号場) を通って宮原に入る。
+                     大阪を通って新大阪の位置から入るのは、大阪で折り返して引き上げる列車と京都方からの列車だけ
+                     (js/04-depots.js の miyaharaViaHoppo)。
+                     尼崎で北方貨物線が塞がっていれば、塚本 (塚本信号場の手前) で空くのを待つ。 */
+                this.attemptTrackSwitch("Up_Hoppo", 200, blk.stationIdx < W(37));
             }
             // 北方貨物線は idx36-44 のみ実体ブロックを持ち、その先はプレースホルダ(x:-1000)。
             // 端で本線へ復帰させないと不可視区間へ進入し、列車が消滅していた。両端で本線へ戻す。（既に北方貨物線にいる列車が対象）

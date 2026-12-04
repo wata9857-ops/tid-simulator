@@ -473,7 +473,7 @@ class OperationsManager {
             }
             const rcfg = {
                 type: "回送", dir: dir,
-                trackId: depotTrackId(from.name, dir, "回送"),
+                trackId: depotTrackId(from.name, dir, "回送", to.name),
                 dest: to.name, startName: from.name,
                 name: no, dutyName: no, vehicles: vs, nextAction: "depot"
             };
@@ -604,11 +604,11 @@ class OperationsManager {
             (fleetIndexOf(via) !== null && fleetIndexOf(via) === fleetIndexOf(depotName));
         let cfg;
         if (sameSpot) {
-            cfg = { type: w.as, dir: w.dir, trackId: depotTrackId(depotName, w.dir, w.as),
+            cfg = { type: w.as, dir: w.dir, trackId: depotTrackId(depotName, w.dir, w.as, dest),
                     dest: dest, startName: depotName, name: serviceNo, nextAction: "turnback" };
         } else {
             const ddir = this.dirFromTo(depotName, via);
-            cfg = { type: "回送", dir: ddir, trackId: depotTrackId(depotName, ddir, "回送"),
+            cfg = { type: "回送", dir: ddir, trackId: depotTrackId(depotName, ddir, "回送", via),
                     dest: via, startName: depotName, name: this.deadheadNo("M", ddir),
                     dutyName: serviceNo,
                     serviceChange: { at: via, type: w.as, dest: dest, name: serviceNo } };
@@ -705,7 +705,7 @@ class OperationsManager {
 
         const bcfg = {
             type: "回送", dir: dir,
-            trackId: depotTrackId(fromName, dir, "回送"),
+            trackId: depotTrackId(fromName, dir, "回送", config.startName),
             dest: config.startName, startName: fromName,
             name: this.deadheadNo("M", dir), dutyName: serviceNo,
             vehicles: vs,
@@ -769,7 +769,7 @@ class OperationsManager {
 
         const scfg = {
             type: "回送", dir: dir,
-            trackId: depotTrackId(from, dir, "回送"),
+            trackId: depotTrackId(from, dir, "回送", startName),
             dest: startName, startName: from,
             name: this.deadheadNo("M", dir), dutyName: serviceNo,
             vehicles: vs,
