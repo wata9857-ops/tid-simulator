@@ -577,8 +577,13 @@ class FleetManager {
         return names;
     }
 
-    /** pool から条件に合う編成を1本抜き取る。なければ null */
-    takeFrom(pool, pred, cars, exclude) {
+    /**
+     * pool から条件に合う編成を1本抜き取る。なければ null
+     * ★loc (留置場の名前) を渡すと、構内の並び (js/04-depots.js の DepotYard) を見て、
+     *   出口側に出られる編成を選ぶ。以前は乱数で選んでいたので、行き止まりの線の奥の編成が
+     *   手前の編成を飛び越えて出区していた。奥の編成しか無いときは入換をしたものとして記録する。
+     */
+    takeFrom(pool, pred, cars, exclude, loc) {
         const hits = [];
         for (let i = 0; i < pool.length; i++) {
             const v = pool[i];
@@ -588,6 +593,11 @@ class FleetManager {
             hits.push(i);
         }
         if (hits.length === 0) return null;
+        if (loc && typeof DepotYard !== "undefined" && DepotYard.has(loc)) {
+            const v = DepotYard.choose(loc, hits.map(i => pool[i]));
+            DepotYard.noteTake(loc, v);
+            return pool.splice(pool.indexOf(v), 1)[0];
+        }
         const at = hits[Math.floor(Math.random() * hits.length)];
         return pool.splice(at, 1)[0];
     }
@@ -612,7 +622,7 @@ class FleetManager {
             const pred = this.groupPred(prof, prof.groups[gi]);
             for (let oi = 0; oi < limit; oi++) {
                 const loc = order[oi];
-                const v = this.takeFrom(this.pools[loc], pred, cars, taken);
+                const v = this.takeFrom(this.pools[loc], pred, cars, taken, loc);
                 if (v) {
                     if (oi > 0) this.borrowCount++;
                     return [v, loc];
