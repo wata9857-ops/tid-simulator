@@ -37,8 +37,9 @@ ok('予備車が留置場に置かれている',
 head('描画 (本物の Renderer)');
 tryRun('draw() が例外なく動く', () => game.renderer.draw());
 ok('留置場のヒットボックスが登録されている',
-   game.renderer.depotHitboxes.length === Object.keys(DEPOTS).length,
-   game.renderer.depotHitboxes.length + ' / ' + Object.keys(DEPOTS).length);
+   // 工場の枠 (js/38j-works.js。名前が "工場:" で始まる) は数えない
+   game.renderer.depotHitboxes.filter(h => !/^工場:/.test(h.name)).length === Object.keys(DEPOTS).length,
+   game.renderer.depotHitboxes.filter(h => !/^工場:/.test(h.name)).length + ' / ' + Object.keys(DEPOTS).length);
 
 head('1時間ぶん動かしながら毎分描画する');
 let drawErr = null;
