@@ -287,7 +287,7 @@ function routePosOf(name) {
     if (KATAMACHI_BEYOND.indexOf(name) >= 0) return TOZAI_EAST_IDX + 1;    // 木津より先
     if (["篠山口", "福知山", "豊岡", "城崎温泉"].indexOf(name) >= 0) return W(22);   // 新三田より先
     if (["日生", "長船"].indexOf(name) >= 0) return AKO_WEST_IDX - 1;           // 播州赤穂より先
-    if (["綾部", "東舞鶴", "天橋立"].indexOf(name) >= 0) return SAGANO_WEST_IDX - 1;   // 園部より先
+    if (["綾部", "東舞鶴", "天橋立", "宮津"].indexOf(name) >= 0) return SAGANO_WEST_IDX - 1;   // 園部より先
     if (["三石", "岡山", "鳥取"].indexOf(name) >= 0) return STATION_MAP["上郡"] - 1; // 上郡より先
     const i = fleetIndexOf(name);
     return (i === null || i === undefined) ? null : i;

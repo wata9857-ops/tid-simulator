@@ -300,8 +300,11 @@ Spawner.prototype.spawnTokkyu = function (dirName, forcedType = null) {
                 t = {type:"特急", dir:1, trackId:"Up_Out", dest:"敦賀", startName:"大阪", name:`サンダーバード${num}号`, nextAction: "depot"};
             } else { 
                 // ★はるか追加
+                /* はるかは京都の嵯峨野線側の 30番に着く (梅小路方の渡り線で上り外側線から入る)。
+                   30番で折り返して下りのはるかになる (js/38l-sagano.js の saganoNext.haruka) */
                 num = this.tokkyuNext("はるか", "up");
-                t = {type:"特急", dir:1, trackId:"Up_Out", dest:"京都", startName:"新大阪", name:`はるか${num}号`, nextAction: "depot"};
+                t = {type:"特急", dir:1, trackId:"Up_Out", dest:"京都", startName:"新大阪", name:`はるか${num}号`, nextAction: "depot",
+                     saganoVia: true, saganoNext: { haruka: true }};
             }
         } else { 
             let r = Math.random();
@@ -327,8 +330,13 @@ Spawner.prototype.spawnTokkyu = function (dirName, forcedType = null) {
                     t = {type:"特急", dir:-1, trackId:"Down_Out", dest:"大阪", startName:"敦賀", name:`サンダーバード${num}号`, nextAction: "depot"};
                 } else {
                     // ★はるか追加
-                    num = this.tokkyuNext("はるか", "down");
-                    t = {type:"特急", dir:-1, trackId:"Down_Out", dest:"新大阪", startName:"京都", name:`はるか${num}号`, nextAction: "depot"};
+                    /* 京都 30番 (嵯峨野線側) から出て、梅小路方の渡り線で下り外側線へ入る。
+                       少し前に上りのはるかが30番で折り返していれば、それが下りになるので出さない */
+                    if (this.game.currentTime - (this.harukaTurnAt || -1e9) >= 4500) {
+                        num = this.tokkyuNext("はるか", "down");
+                        t = {type:"特急", dir:-1, trackId:"Sagano_Down", dest:"新大阪", startName:"京都", name:`はるか${num}号`, nextAction: "depot",
+                             toMainline: true};
+                    }
                 }
             }
         }
