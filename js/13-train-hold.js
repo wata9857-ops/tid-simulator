@@ -1705,3 +1705,118 @@ function trainRouteAhead(game, t, maxN) {
     }
     return out;
 }
+
+/* ================================================================== 山崎の下り待避線 (下待) (利用者の指摘 2026-12)
+
+   ■ 配線
+     山崎の下り外側線は 1番 (ホームのある線) の外側に、ホームの無い待避線「下待」を持つ
+     (js/03-stations.js の STATION_PLATFORM_RULES・stationLaneBaseYs、js/40-tid-theme.js の ★山崎)。
+     以前は 回送・貨物 も 1番 を選び (findFreeLane の「0番レーンから」)、下待は一日じゅう使われていなかった。
+   ■ 決まり
+     ・下り外側線を走る足の遅い列車 (回送 ― はまかぜ・こうのとり の送り込み回送を含む ―・貨物・臨時・工臨 など
+       お客様の乗る優等列車でないもの) は、後ろから速い列車 (快速・新快速・特急) が迫っていて、
+       次の待避できる駅に入る前に追いつかれる見込みなら、下待に入って先に通す。
+     ・下待に入った列車は、その速い列車が山崎を過ぎるまで待ってから出る (待ちの上限 YMZ_REFUGE.maxWait)。
+     ・山崎に停まる旅客列車は下待に入らない (ホームが無い。上の「ホームのある線」の決まりのとおり)。
+   ■ 詰まらないように
+     速い列車の入る線 (下待以外の線) が空いていないときは待たない (互いに待ち合う形にしない)。
+     止まっている速い列車 (60秒以上動けていない) は待たない。
+   ★山崎は OVERTAKE_STATIONS / PASSING_STATIONS には入れない。それらは内側線・上りの待避や
+     折り返し・転線の判定にも使うので、下り外側線の下待だけをここで扱う。 */
+const YMZ_REFUGE = { st: "山崎", track: "Down_Out", label: "下待", lookBlocks: UNITS_PER_STATION * 4, maxEta: 360, maxWait: 360 };
+const YMZ_FAST_TYPES = ["快速", "新快速", "特急"];
+
+/** 山崎の下待を使ってよい (足の遅い) 列車か */
+function ymzSlowTrain(t) {
+    if (!t || t.overnightStable || t.type === "留置") return false;
+    return PASSENGER_TYPES.indexOf(t.type) < 0;
+}
+
+/** その駅のブロックの下待のレーン番号 (無ければ -1) */
+function ymzRefugeLane(block) {
+    if (!block || block.trackId !== YMZ_REFUGE.track || !isRealStationBlock(block) ||
+        blockStationName(block) !== YMZ_REFUGE.st) return -1;
+    for (let l = 0; l < block.lanes.length; l++) {
+        if (platformLabelOf(YMZ_REFUGE.st, YMZ_REFUGE.track, l) === YMZ_REFUGE.label) return l;
+    }
+    return -1;
+}
+
+/**
+ * 山崎 (block) で t を追い抜かせるべき、後ろの速い列車を返す (無ければ null)。
+ * overtakeWorthWaiting と同じ考え方で、t が次の待避できる駅 (または行先) に入る前に
+ * 速い列車が2閉塞の内まで迫る見込みなら待つ。
+ */
+function ymzOvertaker(t, block) {
+    const blks = t.game.trackMgr.blocks[YMZ_REFUGE.track];
+    if (!blks || t.dir !== -1) return null;
+    const here = block.index;
+    const runMe = BLOCK_RUN_SEC[t.type] || BLOCK_RUN_SEC["普通"];
+    // t が山崎から次の待避できる駅 (または行先) に入るまで
+    let tMe = 0;
+    const ahead = [];
+    for (let j = 1; j <= UNITS_PER_STATION * 10; j++) {
+        const c = blks[here + t.dir * j];
+        if (!c || c.x === -1000) break;
+        tMe += runMe;
+        ahead.push(c);
+        if (isRealStationBlock(c)) {
+            const n = blockStationName(c);
+            if (n === t.dest || (c.lanes.length >= 2 && (PASSING_STATIONS.indexOf(n) >= 0 || !!FREIGHT_TERMINALS[n]))) break;
+        }
+    }
+    const dwellOf = (f, c) => (isRealStationBlock(c) && f.passengerStopsAt(blockStationName(c)))
+        ? ((STATIONS[c.stationIdx] && STATIONS[c.stationIdx].stopTime) || 60) : 0;
+    for (let k = 0; k <= YMZ_REFUGE.lookBlocks; k++) {
+        const b = blks[here - t.dir * k];
+        if (!b || b.x === -1000) break;
+        for (const f of b.lanes) {
+            if (!f || f === t || f.dir !== t.dir || YMZ_FAST_TYPES.indexOf(f.type) < 0) continue;
+            if (f.state === "finished" || f.state === "in_depot" || f.stuckTime > 60) continue;
+            if (k === 0) return f;                                  // もう山崎に居る (まもなく追い抜く)
+            const runF = BLOCK_RUN_SEC[f.type] || BLOCK_RUN_SEC["普通"];
+            // 速い列車が山崎に着くまで
+            let tF = (["stopped", "holding", "waiting_start"].indexOf(f.state) >= 0) ? Math.max(0, f.timer || 0) : 0;
+            for (let m = k - 1; m >= 0; m--) {
+                tF += runF;
+                if (m > 0) tF += dwellOf(f, blks[here - t.dir * m]);
+            }
+            if (tF > YMZ_REFUGE.maxEta || f.dest === YMZ_REFUGE.st) continue;
+            // そこから t の次の待避駅の手前まで
+            tF += dwellOf(f, block);
+            ahead.forEach((c, i) => { tF += runF; if (i < ahead.length - 1) tF += dwellOf(f, c); });
+            if (tF < tMe + 2 * runF) return f;
+        }
+    }
+    return null;
+}
+
+(function () {
+    /* 着発番線: 速い列車に追いつかれる足の遅い列車は下待へ */
+    const base = Train.prototype.findFreeLane;
+    Train.prototype.findFreeLane = function (block, toTrack) {
+        const lane = base.call(this, block, toTrack);
+        const rl = ymzRefugeLane(block);
+        if (rl < 0 || lane === rl || block.lanes[rl] !== null) return lane;
+        if (!ymzSlowTrain(this) || this.dest === YMZ_REFUGE.st || this.passengerStopsAt(YMZ_REFUGE.st)) return lane;
+        if (toTrack && toTrack !== YMZ_REFUGE.track) return lane;
+        return ymzOvertaker(this, block) ? rl : lane;
+    };
+
+    /* 下待に居るあいだは、速い列車が山崎を過ぎるまで待つ */
+    const baseHold = Train.prototype.checkHold;
+    Train.prototype.checkHold = function (isStarting) {
+        if (baseHold.call(this, isStarting)) return true;
+        if (this.trackId !== YMZ_REFUGE.track || this.forceStart || !ymzSlowTrain(this)) return false;
+        const b = (this.game.trackMgr.blocks[this.trackId] || [])[this.currBlockIndex];
+        const rl = ymzRefugeLane(b);
+        if (rl < 0 || this.lane !== rl || (this.stuckTime || 0) >= YMZ_REFUGE.maxWait) return false;
+        const f = ymzOvertaker(this, b);
+        if (!f) return false;
+        // 速い列車の入る線が空いていなければ待たない (互いに待ち合わない)
+        if (f.currBlockIndex !== b.index && !b.lanes.some((x, l) => l !== rl && x === null)) return false;
+        this._routineHold = true;
+        this.ymzRefugeBy = f.trainNo;                                  // 検証用 (tools/check_yamazaki.js)
+        return true;
+    };
+})();
