@@ -519,3 +519,26 @@ body.tid-dock-tall .tid-grow { background: #0E58C8; color: #fff; }
 .rj-tid .rj-table th { background: #3A4560; font-size: 10px; padding: 3px 4px; }
 .rj-tid .rj-table td { padding: 3px 4px; border-bottom-color: #D6DCEA; }
 .rj-tid .rj-group td { background: #DCE4F5; color: #0E2A66; border-top-color: #0E58C8; font-size: 11px; }
+
+/* ------------------------------------------------------------------ 編成検索の強化 (js/44-tid-duty.js) */
+.tid-duty-search select { font-size: 12px; }
+.tid-duty-st { border-radius: 3px; padding: 0 5px; font-size: 11px; color: #fff; background: #8A93A8; white-space: nowrap; }
+.tid-duty-st-run { background: #1E7A3A; }
+.tid-duty-st-deadhead { background: #5B6578; }
+.tid-duty-st-depot { background: #3D6FA5; }
+.tid-duty-st-works { background: #C77700; }
+.tid-duty-table tr.is-plan td { color: #6A7388; font-style: italic; background: #F4F6FA; }
+.tid-duty-fl { padding: 0 6px; font-size: 12px; }
+.tid-duty.is-compact .tid-table td, .tid-duty.is-compact .tid-table th { padding: 1px 3px; font-size: 10px; }
+.tid-duty.is-compact .rd-line { font-size: 10px; margin: 0; }
+.tid-duty.is-compact .tid-kv { margin: 0; font-size: 11px; }
+@media print {
+    /* 行路表だけを印刷する (#tid-duty は線路図の枠の中にあるので、見えなくするのは visibility で) */
+    body * { visibility: hidden !important; }
+    #tid-duty, #tid-duty * { visibility: visible !important; }
+    #tid-duty { display: block !important; position: absolute !important; left: 0 !important; top: 0 !important;
+                width: 100% !important; height: auto !important; max-height: none !important; overflow: visible !important;
+                box-shadow: none !important; background: #fff !important; }
+    #tid-duty .tid-duty-pick, #tid-duty .tid-duty-search, #tid-duty button.tid-btn, #tid-duty .tid-x { display: none !important; }
+    #tid-duty .tid-duty-body { max-height: none !important; overflow: visible !important; }
+}

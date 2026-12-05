@@ -99,6 +99,25 @@
             <button id="tid-duty-cur" class="tid-btn" type="button"
                     title="線路図で選んでいる列車の編成を引きます">選択中の列車から</button>
         </div>
+        <!-- 検索の種類と状態の絞り込み (js/44-tid-duty.js / js/30-duty-log.js の dutySearch) -->
+        <div class="tid-duty-search">
+            <select id="tid-duty-mode" title="何で探すか">
+                <option value="fleet">編成番号・形式・所属</option>
+                <option value="train">列車番号</option>
+                <option value="station">現在駅・留置場</option>
+                <option value="note">車両番号・備考</option>
+            </select>
+            <select id="tid-duty-state" title="状態で絞り込む">
+                <option value="">状態: すべて</option>
+                <option value="run">運用中</option>
+                <option value="deadhead">回送</option>
+                <option value="depot">留置中</option>
+                <option value="works">工場入場中</option>
+            </select>
+            <button id="tid-duty-list" class="tid-btn" type="button" title="当てはまる編成を状態つきで一覧にします">一覧</button>
+            <button id="tid-duty-compact" class="tid-btn" type="button" title="行間を詰めて印刷しやすくします">簡易表示</button>
+            <button id="tid-duty-print" class="tid-btn" type="button">印刷</button>
+        </div>
         <div id="tid-duty-body" class="tid-duty-body">
             <p class="tid-empty">上の一覧から編成を選んでください。（絞り込み欄に W / 223系 / 網干 などを入れると一覧が短くなります）</p>
         </div>
@@ -374,6 +393,7 @@
 <script src="js/30-duty-log.js?v=49de9d49"></script>
 <script src="js/31-comms.js?v=49de9d49"></script>
 <script src="js/32-records.js?v=49de9d49"></script>
+<script src="js/32b-train-radio.js?v=49de9d49"></script>
 <script src="js/33-incident-scenarios.js?v=49de9d49"></script>
 <script src="js/34-freight-terminals.js?v=49de9d49"></script>
 <script src="js/35-sidings.js?v=49de9d49"></script>

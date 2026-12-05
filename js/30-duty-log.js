@@ -424,3 +424,109 @@ DutyLog.prototype.trainRecord = function (no) {
         return baseUpdate.call(this);
     };
 })();
+
+/* ================================================================== 編成検索の強化 (2026-12)
+
+   ■ 引けるもの
+     編成番号・形式・所属 (これまでどおり) に加えて
+       列車番号 … いま走っている列車と、今日の行路に出てきた列車番号
+       現在駅   … いまその駅 (留置場を含む) に居る編成
+       車両番号・備考 … 在籍表の備考 (車両番号の書いてあるもの) を引く
+     ※ 在籍表には1両ずつの車両番号が無いので、備考に書いてあるぶんだけ引ける。
+   ■ 状態での絞り込み
+       運用中 (営業列車) / 回送 / 留置中 / 工場 (入場・検査・試運転・回送。js/38j-works.js)
+   ■ 作り話をしない
+     状態・場所はすべて、いまのシミュレーションの値から出す。 */
+
+/** 編成ごとの、いまの状態をまとめて調べる (1回の検索で列車を何度もなめないように) */
+function dutyFleetIndex(game) {
+    const idx = {};
+    const set = (id, o) => { if (id && !idx[id]) idx[id] = o; };
+    // 工場 (入場・検査・試運転) は列車に入っていても工場の状態を優先して出す
+    let works = [];
+    try { works = (typeof worksRowsOf === "function") ? worksRowsOf(game) : []; } catch (e) { works = []; }
+    works.forEach(r => String(r.ids || "").split("+").forEach(id => set(id, { state: "works", label: "工場 " + r.state, works: r })));
+    (game.trains || []).forEach(t => {
+        if (t.state === "finished") return;
+        (t.vehicles || []).forEach(v => {
+            const id = v.fullId || v.id;
+            if (t.state === "in_depot") set(id, { state: "depot", label: "留置中", where: t.startName || "", train: t });
+            else set(id, { state: t.type === "回送" ? "deadhead" : "run", label: t.type === "回送" ? "回送" : "運用中",
+                           where: dutyStationName(game, t), train: t });
+        });
+    });
+    const pools = (game.fleet && game.fleet.pools) || {};
+    for (const n in pools) pools[n].forEach(v => set(v.fullId || v.id, { state: "depot", label: "留置中", where: n }));
+    return idx;
+}
+
+/** 列車がいま居る駅 (駅間なら「○○〜次駅間」) */
+function dutyStationName(game, t) {
+    try { return (typeof commWhere === "function") ? commWhere(game, t).replace(/駅$/, "") : ""; } catch (e) { return ""; }
+}
+
+const DUTY_STATE_NAMES = { "": "すべて", run: "運用中", deadhead: "回送", depot: "留置中", works: "工場" };
+
+/**
+ * 編成を探す。
+ *   mode  … "fleet" (編成番号・形式・所属) / "train" (列車番号) / "station" (現在駅) / "note" (車両番号・備考)
+ *   state … "" / "run" / "deadhead" / "depot" / "works"
+ * 戻り値: [{ fullId, type, cars, base, notes, st:{state,label,where,train,works}, hit }] (最大 limit 件)
+ */
+function dutySearch(game, query, mode, state, limit) {
+    const q = String(query || "").trim();
+    const nq = dutyNormalizeId(q);
+    const idx = dutyFleetIndex(game);
+    const out = [];
+    for (const v of dutyKnownFleets(game)) {
+        const st = idx[v.fullId] || { state: "none", label: "在線なし", where: "" };
+        if (state && st.state !== state) continue;
+        let hit = "";
+        if (!q) hit = st.label;
+        else if (mode === "train") {
+            const t = st.train;
+            if (t && t.trainNo && dutyNormalizeId(t.trainNo).indexOf(nq) >= 0) hit = "運転中 " + t.trainNo;
+            else if (game.duty) {
+                const row = game.duty.rowsOf(v.fullId).find(r => r.no && dutyNormalizeId(r.no).indexOf(nq) >= 0);
+                if (row) hit = "本日 " + row.no + " (" + dutyTime(row.dep) + ")";
+            }
+        } else if (mode === "station") {
+            if (st.where && st.where.indexOf(q) >= 0) hit = st.where;
+        } else if (mode === "note") {
+            if ((v.notes || "").indexOf(q) >= 0 || dutyNormalizeId(v.notes || "").indexOf(nq) >= 0) hit = "備考";
+        } else {
+            const hitId = dutyNormalizeId(v.fullId).indexOf(nq) >= 0 || dutyNormalizeId(v.id).indexOf(nq) >= 0;
+            const hitText = (v.type || "").indexOf(q) >= 0 || (v.base || "").indexOf(q) >= 0;
+            if (hitId || hitText) hit = hitId ? "編成番号" : "形式・所属";
+        }
+        if (!hit) continue;
+        out.push({ fullId: v.fullId, type: v.type, cars: v.cars, base: v.base, notes: v.notes, st: st, hit: hit });
+        if (out.length >= (limit || 200)) break;
+    }
+    return out;
+}
+
+/** 留置場の中の位置 (DepotYard の並び。js/04-depots.js) — 読むだけで、並びは作らない */
+function dutyYardSpot(depotName, fullId) {
+    if (typeof DepotYard === "undefined" || !DepotYard.st) return null;
+    const s = DepotYard.st[depotName];
+    if (!s || !s.where) return null;
+    const tr = s.where[fullId];
+    if (!tr) return null;
+    const row = s.rows[tr] || [];
+    return { track: tr, pos: row.indexOf(fullId) + 1, of: row.length };
+}
+
+/** 検査の控え (js/38j-works.js)。控えが無い編成のぶんは作らない (乱数を使うため) */
+function dutyInspection(game, fullId) {
+    let v = null;
+    const look = (x) => { if (!v && x && (x.fullId || x.id) === fullId) v = x; };
+    ((game.fleet && game.fleet.all) || []).forEach(look);
+    (game.trains || []).forEach(t => (t.vehicles || []).forEach(look));
+    const out = { insp: v && v._insp ? v._insp : null, repair: !!(v && v.repair), works: null };
+    try {
+        const rows = (typeof worksRowsOf === "function") ? worksRowsOf(game) : [];
+        out.works = rows.find(r => String(r.ids || "").split("+").indexOf(fullId) >= 0) || null;
+    } catch (e) { out.works = null; }
+    return out;
+}

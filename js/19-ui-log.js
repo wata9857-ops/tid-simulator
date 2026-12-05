@@ -340,24 +340,16 @@ UIManager.prototype.renderRecordList = function (ul) {
     if (!R) { ul.innerHTML = '<li class="log-empty">記録の仕組みがありません。</li>'; return; }
     const esc = escapeLogHtml;
     if (view === "comm") {
-        if (!R.comms.length) { ul.innerHTML = '<li class="log-empty">指令連絡の記録はありません。</li>'; return; }
-        R.comms.slice(0, 150).forEach(r => {
-            const src = LOG_SOURCES[r.cat] || LOG_SOURCES.unten;
-            const li = document.createElement("li");
-            li.className = "log-row rec-li log-lv-" + (r.level === "critical" ? "critical" : r.level === "important" ? "warn" : "normal");
-            li.style.setProperty("--hue", src.hue);
-            li.innerHTML =
-                `<span class="log-time">${esc(recClock(r.at))}</span>` +
-                `<span class="log-chip" style="background:${src.hue}">${esc(r.levelLabel)}</span>` +
-                `<span class="log-text"><span class="log-src">${esc(r.from)}</span>` +
-                `<span class="log-head">${esc(r.title)}</span>` +
-                `<span class="log-body">${esc(r.text)}</span>` +
-                `<span class="rec-li-ans">${r.answer ? "→ 「" + esc(r.answer) + "」 " + esc(r.reply || "") : "応答待ち"}` +
-                ` <small>(${esc(r.answeredBy || r.status)}` +
-                `${r.responseSec !== null && r.responseSec !== undefined ? "・" + Math.round(r.responseSec) + "秒" : ""})</small></span>` +
-                `</span>`;
-            ul.appendChild(li);
-        });
+        /* 整理した指令連絡 (js/32b-train-radio.js の recCuratedComms)。
+           重要度で絞り、同じ用件をまとめ、輸送障害ごとに束ねる。押すと中身 (交信) を開く。 */
+        const f = this.commFilter || (this.commFilter = { level: "important", line: "", type: "" });
+        const cur = recCuratedComms(this.game, f);
+        if (bar) bar.innerHTML = recCommFilterHtml(f, cur, 'onchange="game.ui.setCommFilter(this)" data-rf');
+        if (!cur.groups.length) { ul.innerHTML = '<li class="log-empty">条件に当てはまる指令連絡はありません。（重要度を「すべて」にすると細かい連絡も出ます）</li>'; return; }
+        const open = this.openCommGroup || {};
+        ul.innerHTML = cur.groups.slice(0, 150).map(g =>
+            `<li class="log-row rec-li rec-g-li" onclick="game.ui.toggleCommGroup(event)">` +
+            recCommGroupHtml(g, !!open[g.key], "data-cg") + `</li>`).join("");
         return;
     }
     if (!R.incidents.length) { ul.innerHTML = '<li class="log-empty">輸送障害の記録はありません。</li>'; return; }
@@ -377,6 +369,25 @@ UIManager.prototype.renderRecordList = function (ul) {
             `</span>`;
         ul.appendChild(li);
     });
+};
+
+/** 指令連絡の絞り込みを変える (整理した一覧の上の欄) */
+UIManager.prototype.setCommFilter = function (sel) {
+    const k = sel && sel.getAttribute ? sel.getAttribute("data-rf") : null;
+    if (!k) return;
+    this.commFilter = this.commFilter || { level: "important", line: "", type: "" };
+    this.commFilter[k] = sel.value;
+    this.setLogView("comm");
+};
+
+/** 整理した指令連絡の1件を開く・閉じる */
+UIManager.prototype.toggleCommGroup = function (ev) {
+    const b = ev && ev.target && ev.target.closest ? ev.target.closest("[data-cg]") : null;
+    if (!b) return;
+    const k = b.getAttribute("data-cg");
+    this.openCommGroup = this.openCommGroup || {};
+    this.openCommGroup[k] = !this.openCommGroup[k];
+    this.setLogView("comm");
 };
 
 /** 輸送障害の報告書 (社員限り) を開く */

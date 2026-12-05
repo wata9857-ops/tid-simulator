@@ -452,12 +452,29 @@ class TidUI {
             if (!b) return;
             const id = b.getAttribute("data-id");
             if (b.getAttribute("data-rec") === "report") this.openReport(id);
+            // 整理した指令連絡の1件を開く・閉じる (js/32b-train-radio.js の recCuratedComms)
+            if (b.getAttribute("data-rec") === "cg") {
+                this._openGroup = this._openGroup || {};
+                this._openGroup[id] = !this._openGroup[id];
+                this._logSig = null;
+                this.renderLogs();
+                return;
+            }
             if (b.getAttribute("data-rec") === "comm") {
                 this._openComm = this._openComm || {};
                 this._openComm[id] = !this._openComm[id];
                 this._logSig = null;
                 this.renderLogs();
             }
+        });
+        // 指令連絡の絞り込み (重要度・線区・種類)
+        if (logs) logs.addEventListener("change", (e) => {
+            const k = e.target && e.target.getAttribute ? e.target.getAttribute("data-rf") : null;
+            if (!k) return;
+            this._commFilter = this._commFilter || { level: "important", line: "", type: "" };
+            this._commFilter[k] = e.target.value;
+            this._logSig = null;
+            this.renderLogs();
         });
         on("tid-station-close", () => { this.stationName = null; this.renderStation(); });
     }
@@ -873,37 +890,19 @@ class TidUI {
         const esc = escapeLogHtml;
         let html;
         if (this.logTab === "comm") {
-            const rows = R.comms.slice(0, 120);
-            const sig = "comm|" + rows.length + "|" + rows.map(r => r.id + r.status + (r.timeline || []).length).join(",") +
-                        JSON.stringify(this._openComm || {});
+            /* ★記録をそのまま並べると、当務の指令員が裁いた細かい連絡や同じ用件の繰り返しに
+                 判断の要った連絡が埋もれる。重要度で絞り、同じ用件をまとめ、輸送障害ごとに束ねる。 */
+            const f = this._commFilter || (this._commFilter = { level: "important", line: "", type: "" });
+            const cur = recCuratedComms(this.game, f);
+            const rows = cur.groups.slice(0, 120);
+            const sig = "comm|" + JSON.stringify(f) + "|" + cur.raw + "|" + rows.map(g => g.key + g.count + (g.items.length ? g.items[g.items.length - 1].status : "")).join(",") +
+                        JSON.stringify(this._openGroup || {});
             if (sig === this._logSig) return;
             this._logSig = sig;
-            if (!rows.length) { e.innerHTML = '<p class="tid-empty">指令連絡の記録はありません。</p>'; return; }
-            html = rows.map(r => {
-                const open = !!(this._openComm && this._openComm[r.id]);
-                const src = LOG_SOURCES[r.cat] || LOG_SOURCES.unten;
-                const resp = r.responseSec !== null && r.responseSec !== undefined
-                    ? `応答 ${Math.round(r.responseSec)}秒` : "応答待ち";
-                return `<div class="tid-rec tid-rec-${esc(r.level)}">` +
-                    `<button class="tid-rec-row" data-rec="comm" data-id="${esc(r.id)}">` +
-                    `<span class="tid-log-time">${esc(recClock(r.at))}</span>` +
-                    `<span class="tid-comm-lv tid-comm-lv-${esc(r.level)}">${esc(r.levelLabel)}</span>` +
-                    `<span class="tid-log-chip" style="background:${src.hue}">${src.tag}</span>` +
-                    `<span class="tid-rec-title">${esc(r.title)}${r.trainNo ? " <b>" + esc(r.trainNo) + "</b>" : ""}</span>` +
-                    `<span class="tid-rec-ans">${r.answer ? "→ " + esc(r.answer) : ""}</span>` +
-                    `<span class="tid-rec-by">${esc(r.answeredBy || r.status)}</span>` +
-                    `</button>` +
-                    (open ? `<div class="tid-rec-detail">` +
-                        `<div class="tid-rec-meta">発信: ${esc(r.from)}${r.where ? " / 位置: " + esc(r.where) : ""}` +
-                        `${r.trainNo ? " / 列車: " + esc(r.trainNo + " " + (r.trainType || "") + " " + (r.trainDest || "")) : ""}` +
-                        ` / ${esc(resp)}${r.held ? " / 応答まで当該列車を抑止" : ""}</div>` +
-                        (r.options && r.options.length ? `<div class="tid-rec-meta">選択肢: ${esc(r.options.join(" / "))}</div>` : "") +
-                        `<table class="rec-tl"><tbody>` + (r.timeline || []).map(x =>
-                            `<tr><td class="rec-t">${esc(recClock(x.at, true))}</td><td class="rec-k">${esc(x.kind)}</td>` +
-                            `<td><b>${esc(x.who || "")}</b> ${esc(x.text)}</td></tr>`).join("") +
-                        `</tbody></table></div>` : "") +
-                    `</div>`;
-            }).join("");
+            const open = this._openGroup || {};
+            html = recCommFilterHtml(f, cur, "data-rf") +
+                (rows.length ? rows.map(g => recCommGroupHtml(g, !!open[g.key], 'data-rec="cg" data-id')).join("")
+                             : '<p class="tid-empty">条件に当てはまる指令連絡はありません。（重要度を「すべて」にすると細かい連絡も出ます）</p>');
         } else {
             const rows = R.incidents.slice(0, 40);
             const sig = "inc|" + rows.map(r => r.id + R.statusText(r) + r.stage + (r.timeline || []).length +

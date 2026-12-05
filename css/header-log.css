@@ -381,3 +381,41 @@
 .rj-c-veh { white-space: nowrap; }
 .rj-c-why { min-width: 10em; }
 .rj-c-state { width: 4.5em; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ 指令との交信 (列車無線) と、整理した指令連絡
+   (js/32b-train-radio.js)。両方の画面で使う */
+.rd-list { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.rd-ex { border: 1px solid #C9D2E6; border-left: 4px solid #8A93A8; border-radius: 4px; padding: 4px 6px; background: #FAFBFE; color: #1A2233; }
+.rd-ex.rd-important { border-left-color: #E08A00; }
+.rd-ex.rd-critical { border-left-color: #C62828; background: #FFF6F6; }
+.rd-ex-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: 11px; color: #4A5468; margin-bottom: 3px; }
+.rd-time { font-variant-numeric: tabular-nums; font-weight: bold; color: #1A2233; }
+.rd-kind { background: #3A4560; color: #fff; border-radius: 3px; padding: 0 5px; }
+.rd-title { font-weight: bold; color: #1A2233; }
+.rd-src, .rd-where { color: #6A7388; }
+.rd-line { display: flex; gap: 6px; margin: 2px 0; font-size: 12px; line-height: 1.45; }
+.rd-who { flex: 0 0 auto; min-width: 7.5em; max-width: 11em; font-size: 11px; color: #4A5468; text-align: right; padding-top: 2px; }
+.rd-text { flex: 1 1 auto; border-radius: 8px; padding: 2px 8px; background: #E8EEF9; }
+.rd-cmd .rd-text { background: #E3E9FF; border: 1px solid #B9C6F0; }
+.rd-cmd .rd-who { color: #1B3E8A; font-weight: bold; }
+.rd-crew .rd-text, .rd-conductor .rd-text { background: #EAF6EC; border: 1px solid #C2E2C8; }
+.rd-station .rd-text, .rd-other .rd-text { background: #FFF4E0; border: 1px solid #F0D6A8; }
+.rec-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 2px; font-size: 12px; }
+.rec-filter select { font-size: 12px; }
+.rec-filter-n { color: #6A7388; font-size: 11px; }
+.rec-g { border-bottom: 1px solid #D6DCEA; list-style: none; }
+.rec-g-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; padding: 3px 2px; background: none; border: 0;
+             text-align: left; font: inherit; font-size: 12px; cursor: pointer; color: inherit; }
+.rec-g-row:hover { background: #EEF2FC; }
+.rec-g-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-g-lv { border-radius: 3px; padding: 0 5px; color: #fff; background: #8A93A8; font-size: 11px; }
+.rec-g-lv-important { background: #E08A00; }
+.rec-g-lv-critical { background: #C62828; }
+.rec-g-kind { border: 1px solid #8A93A8; border-radius: 3px; padding: 0 4px; font-size: 10px; color: #4A5468; }
+.rec-g-title { flex: 1 1 auto; min-width: 10em; }
+.rec-g-n { font-weight: bold; color: #1B3E8A; }
+.rec-g-ans { color: #1B3E8A; font-weight: bold; }
+.rec-g-line { color: #6A7388; font-size: 10px; }
+.rec-g-body { padding: 2px 4px 6px 16px; }
+.rec-g-item { margin: 4px 0; }
+.rec-g-meta { font-size: 11px; color: #4A5468; margin-bottom: 2px; }
