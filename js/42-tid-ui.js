@@ -130,23 +130,16 @@ class TidUI {
             area.value = "main";
         }
 
-        // 抑止する駅・見合わせ区間の駅
-        const stNames = STATIONS.map(s => s.name);
-        const branch = []
-            .concat(Object.values(KOSEI_STATIONS_MAP))
-            .concat(Object.values(FUKUCHI_STATIONS_MAP))
-            .concat(Object.values(TOZAI_STATIONS_MAP))
-            .concat(Object.values(AKO_STATIONS_MAP));
-        const all = stNames.concat(branch.filter(n => stNames.indexOf(n) < 0));
-        const stOpts = all.map(n => opt(n)).join("");
-        ["tid-hold-at"].forEach(id => {
-            const e = this.el(id);
-            if (e) e.innerHTML = '<option value="">指定なし</option>' + stOpts;
-        });
-        ["tid-sus-start", "tid-sus-end"].forEach(id => {
-            const e = this.el(id);
-            if (e) e.innerHTML = '<option value="">駅を選択</option>' + STATIONS.map(s => opt(s.name)).join("");
-        });
+        /* 抑止する駅・見合わせ区間の駅。
+           ★以前は見合わせの開始駅・終了駅が本線の駅だけで、湖西線などの区間を選べなかった。
+             線路を選ぶと、その線路の駅だけを出す (js/28-dispatch.js の dispatchTrackStations)。 */
+        this.refreshHoldStations();
+        const susTr = this.el("tid-sus-track");
+        if (susTr) {
+            susTr.innerHTML = DISPATCH_SUSPEND_TRACKS.map(a => opt(a[0], a[1])).join("");
+            susTr.value = DISPATCH_SUSPEND_TRACKS[0][0];
+        }
+        this.refreshSuspendStations();
 
         // 行先
         const destE = this.el("tid-dest");
@@ -180,6 +173,7 @@ class TidUI {
 
         // 留置場
         this.refreshDepotSelect();
+        this.refreshDepotDests();
     }
 
     refreshDepotSelect() {
@@ -202,9 +196,8 @@ class TidUI {
     refreshDepotDests() {
         const sel = this.el("tid-depot-dest");
         if (!sel) return;
-        if (!this._depotDests) {
-            this._depotDests = Array.from(sel.options || []).map(o => o.value).filter(Boolean);
-        }
+        // 候補は線路の定義と留置場の一覧から作る (js/28-dispatch.js の dispatchDepotDestCandidates)
+        if (!this._depotDests) this._depotDests = dispatchDepotDestCandidates();
         const dName = this.el("tid-depot") ? this.el("tid-depot").value : "";
         const type = this.el("tid-depot-type") ? this.el("tid-depot-type").value : "回送";
         const keep = sel.value;
@@ -218,6 +211,28 @@ class TidUI {
         sel.innerHTML = html;
         const keepOk = keep && dName && depotOutRoute(this.game, dName, keep, type).ok;
         sel.value = keepOk ? keep : (firstOk || keep || "");
+    }
+
+    /** 抑止指定駅の候補。列車を選んでいれば、その列車がこれから着く駅だけ (js/28-dispatch.js の dispatchHoldStations) */
+    refreshHoldStations() {
+        const sel = this.el("tid-hold-at");
+        if (!sel) return;
+        const names = dispatchHoldStations(this.game, this.selected());
+        const html = '<option value="">指定なし</option>' +
+            names.map(n => `<option value="${escapeLogHtml(n)}">${escapeLogHtml(n)}</option>`).join("");
+        this.writeSelect("tid-hold-at", html, sel.value);
+    }
+
+    /** 運転見合わせの開始駅・終了駅の候補 (選んだ線路を通る駅) */
+    refreshSuspendStations() {
+        const tr = this.el("tid-sus-track");
+        const names = dispatchTrackStations(this.game, (tr && tr.value) || DISPATCH_SUSPEND_TRACKS[0][0]);
+        const html = '<option value="">駅を選択</option>' +
+            names.map(n => `<option value="${escapeLogHtml(n)}">${escapeLogHtml(n)}</option>`).join("");
+        ["tid-sus-start", "tid-sus-end"].forEach(id => {
+            const e = this.el(id);
+            if (e) this.writeSelect(id, html, e.value);
+        });
     }
 
     refreshDepotTrains() {
@@ -394,6 +409,7 @@ class TidUI {
         });
         onCh("tid-train", () => this.selectTrain(this.el("tid-train").value));
         onCh("tid-depot-type", () => this.refreshDepotDests());
+        onCh("tid-sus-track", () => this.refreshSuspendStations());
         onCh("tid-chg-station", () => this.refreshTrackCandidates());
 
         ["signal", "occupy", "fleet", "route", "platform"].forEach(k => {
@@ -451,6 +467,7 @@ class TidUI {
         if (sel && sel.value !== (id || "")) sel.value = id || "";
         // 番線変更の候補は列車ごとに違う (向き・これから通る駅)
         this.refreshTrackStations();
+        this.refreshHoldStations();
         this.refreshTrackCandidates();
         this.renderTrainInfo();
         if (this.game.tidRenderer) this.game.tidRenderer.draw();
@@ -571,11 +588,7 @@ class TidUI {
         if (t && t.state !== "in_depot" && t.state !== "finished") {
             names = trainStationsAhead(this.game, t, 25);
         } else {
-            names = STATIONS.map(s => s.name)
-                .concat(Object.values(KOSEI_STATIONS_MAP))
-                .concat(Object.values(FUKUCHI_STATIONS_MAP))
-                .concat(Object.values(TOZAI_STATIONS_MAP))
-            .concat(Object.values(AKO_STATIONS_MAP).filter(n => n !== "播州赤穂"));
+            names = dispatchAllStations();
         }
         const html = '<option value="">駅を選択</option>' + names.map(n => opt(n)).join("");
         if (this.writeSelect("tid-chg-station", html, sel.value)) this.refreshTrackCandidates();

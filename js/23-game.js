@@ -114,11 +114,10 @@ class GameSystem {
     }
 
     initUI() {
-        const mkOpt = (s) => `<option value="${s}">${s}</option>`;
-        const stOpts = STATIONS.map(s => mkOpt(s.name)).join("");
-        document.getElementById("cmd-stop-at").innerHTML += stOpts;
-        document.getElementById("sus-start").innerHTML += stOpts;
-        document.getElementById("sus-end").innerHTML += stOpts;
+        /* 抑止指定駅・運転見合わせの区間の駅は js/20-ui-cmd.js が線路の定義から作る
+           (★以前は本線の駅だけを並べていて、湖西線などの駅を選べなかった) */
+        if (this.ui.fillHoldStations) this.ui.fillHoldStations(null);
+        if (this.ui.fillSuspendStations) this.ui.fillSuspendStations();
         // 着発番線変更の駅は、選んだ列車に合わせて js/20-ui-cmd.js が作る
         if (this.ui.fillTrackChangeStations) this.ui.fillTrackChangeStations(null);
     }

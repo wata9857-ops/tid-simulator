@@ -36,6 +36,8 @@ UIManager.prototype.updateCmdActionOptions = function () {
         const t = this.game.getTrain(trainId);
         // 着発番線変更の駅は、その列車がこれから通る駅に絞る
         this.fillTrackChangeStations(t);
+        // 抑止指定駅も、その列車がこれから着く駅に絞る (列車を選んでいなければ全駅)
+        this.fillHoldStations(t);
         if (t) {
             if (!dest) dest = t.dest;
             let notes = "情報なし";
@@ -63,7 +65,11 @@ UIManager.prototype.updateActionOptions = function (selectId, destName) {
         
         const hasDepot = !!DEPOTS[destName];
         
+        /* ★先頭に「変更なし」を置く。以前は先頭が「到着後通常折り返し」だったので、
+             種別や行先だけを変えたつもりでも終着後の処置が毎回「折り返し」に書き換わっていた
+             (入区する回送が折り返す など)。出区では「既定」(回送は入区・営業列車は折り返し)。 */
         const options = [
+            { value: "", text: selectId === "cmd-depot-action" ? "既定 (回送は入区・営業列車は折り返し)" : "変更なし", needsDepot: false },
             { value: "turnback", text: "到着後通常折り返し", needsDepot: false }, // ★追加
             { value: "in_depot_leave", text: "入区後留置", needsDepot: true },
             { value: "in_depot_remove", text: "入区後消滅", needsDepot: true },
@@ -81,7 +87,7 @@ UIManager.prototype.updateActionOptions = function (selectId, destName) {
         });
         
         let exists = Array.from(sel.options).some(opt => opt.value === currentVal);
-        if (exists && currentVal) {
+        if (exists) {
             sel.value = currentVal;
         } else if (sel.options.length > 0) {
             sel.value = sel.options[0].value;
@@ -114,7 +120,8 @@ UIManager.prototype.updateDepotSelector = function () {
 UIManager.prototype.updateDepotDests = function () {
         const sel = document.getElementById("cmd-depot-dest");
         if (!sel) return;
-        if (!this._depotDests) this._depotDests = Array.from(sel.options || []).map(o => o.value).filter(Boolean);
+        // 候補は線路の定義と留置場の一覧から作る (js/28-dispatch.js の dispatchDepotDestCandidates)
+        if (!this._depotDests) this._depotDests = dispatchDepotDestCandidates();
         const depotName = (document.getElementById("cmd-depot-sel") || {}).value || "";
         const type = (document.getElementById("cmd-depot-type") || {}).value || "回送";
         const keep = sel.value;
@@ -163,6 +170,40 @@ UIManager.prototype.updateDepotTrains = function () {
             op.value = "pool:" + v.fullId;
             op.text = `[${++n}] ${v.fullId}(${v.cars}両)`;
             sel.add(op);
+        });
+};
+
+/** 抑止指定駅の候補 (js/28-dispatch.js の dispatchHoldStations)。★以前は本線の駅だけだった */
+UIManager.prototype.fillHoldStations = function (t) {
+        const sel = document.getElementById("cmd-stop-at");
+        if (!sel) return;
+        const keep = sel.value;
+        const names = dispatchHoldStations(this.game, t);
+        sel.innerHTML = '<option value="">指定なし (即時)</option>' +
+            names.map(n => `<option value="${escapeLogHtml(n)}">${escapeLogHtml(n)}</option>`).join("");
+        sel.value = names.indexOf(keep) >= 0 ? keep : "";
+};
+
+/**
+ * 運転見合わせの開始駅・終了駅の候補。選んだ線路を通る駅だけを出す。
+ * ★以前は本線の駅だけで、湖西線・JR宝塚線・JR東西線・学研都市線・赤穂線の区間を選べなかった。
+ */
+UIManager.prototype.fillSuspendStations = function () {
+        const trSel = document.getElementById("sus-track");
+        if (!trSel) return;
+        if (!trSel.options.length || !this._susTracksFilled) {
+            trSel.innerHTML = DISPATCH_SUSPEND_TRACKS.map(a => `<option value="${a[0]}">${escapeLogHtml(a[1])}</option>`).join("");
+            this._susTracksFilled = true;
+            if (!trSel.value) trSel.value = DISPATCH_SUSPEND_TRACKS[0][0];
+        }
+        const names = dispatchTrackStations(this.game, trSel.value || DISPATCH_SUSPEND_TRACKS[0][0]);
+        ["sus-start", "sus-end"].forEach(id => {
+            const e = document.getElementById(id);
+            if (!e) return;
+            const keep = e.value;
+            e.innerHTML = '<option value="">駅を選択</option>' +
+                names.map(n => `<option value="${escapeLogHtml(n)}">${escapeLogHtml(n)}</option>`).join("");
+            e.value = names.indexOf(keep) >= 0 ? keep : "";
         });
 };
 
@@ -302,11 +343,7 @@ UIManager.prototype.fillTrackChangeStations = function (t) {
         const keep = sel.value;
         let names;
         if (t && t.state !== "in_depot" && t.state !== "finished") names = trainStationsAhead(this.game, t, 25);
-        else names = STATIONS.map(s => s.name)
-            .concat(Object.values(KOSEI_STATIONS_MAP))
-            .concat(Object.values(FUKUCHI_STATIONS_MAP))
-            .concat(Object.values(TOZAI_STATIONS_MAP))
-            .concat(Object.values(AKO_STATIONS_MAP).filter(n => n !== "播州赤穂"));
+        else names = dispatchAllStations();
         sel.innerHTML = '<option value="">駅を選択してください</option>';
         names.forEach(n => {
             const o = document.createElement("option");
