@@ -27,6 +27,24 @@ function recoveryHoldBlocks(t, cmd) {
 }
 
 /**
+ * 指令で、その駅 (fromName) から行先 (dest) へ向かう向き。
+ * 両方の駅がその列車の線路の上にあれば、線路の上の並びで決める。無ければ線区の大まかな判定 (ops.directionFor)。
+ * ★ops.directionFor は「塚口・宝塚 … 行きは下り」「四条畷・木津 … 行きは上り」と本線から見た向きを返すので、
+ *   JR宝塚線を尼崎へ向かう上りの列車を塚口止まりにすると「後ろの駅」と判断され、尼崎で折り返して戻っていた
+ *   (学研都市線を京橋へ向かう下りの列車を四条畷止まりにしたときも同じ)。
+ */
+function dispatchDirectionFor(game, t, fromName, dest) {
+    const blks = (t && game.trackMgr) ? game.trackMgr.blocks[t.trackId] : null;
+    if (blks && fromName && dest && fromName !== dest) {
+        const endName = lineEndForBeyond(dest) || dest;
+        const find = (n) => blks.find(b => isRealStationBlock(b) && blockStationName(b) === n);
+        const a = find(fromName), b = find(endName);
+        if (a && b && a.index !== b.index) return b.index > a.index ? 1 : -1;
+    }
+    return game.ops.directionFor(fromName, dest);
+}
+
+/**
  * 指令が「後ろの駅」を行先にしたときの折り返し。
  * いまいる駅の配線で折り返せるなら当駅で、無理なら前方で最初に折り返せる駅で折り返す。
  * 折り返せるかは実際の配線 (渡り線・引上線) で決める (canTurnBackOnPlatform / canReverseAt)。
@@ -37,7 +55,7 @@ function dispatchTurnbackPlan(game, t, newDest) {
     const blks = game.trackMgr.blocks[t.trackId];
     const b = blks ? blks[t.currBlockIndex] : null;
     const here = (b && isRealStationBlock(b)) ? blockStationName(b) : null;
-    const wantDir = game.ops.directionFor(here || t.startName, newDest);
+    const wantDir = dispatchDirectionFor(game, t, here || t.startName, newDest);
     let at = null;
     if (here && wantDir === -t.dir) {
         // 当駅: 反対方向の線路へ、いまの番線から渡れるか
@@ -47,7 +65,7 @@ function dispatchTurnbackPlan(game, t, newDest) {
     if (!at && !here) {
         // 駅間にいるときは、次に着く駅そのもので折り返せるか (例: 守山〜野洲間 → 野洲で折り返し)
         const nxt = trainStationsAhead(game, t, 1)[0];
-        if (nxt && canReverseAtDir(nxt, t.dir) && game.ops.directionFor(nxt, newDest) === -t.dir) at = nxt;
+        if (nxt && canReverseAtDir(nxt, t.dir) && dispatchDirectionFor(game, t, nxt, newDest) === -t.dir) at = nxt;
     }
     if (!at) {
         // 前方で最初に折り返せる駅 (そこから新しい行先へ向きを変えて行けること)
@@ -55,7 +73,7 @@ function dispatchTurnbackPlan(game, t, newDest) {
         for (let k = 0; k < 12; k++) {
             const nx = nextReversibleAhead(name, t.dir);
             if (!nx) break;
-            if (game.ops.directionFor(nx, newDest) === -t.dir) { at = nx; break; }
+            if (dispatchDirectionFor(game, t, nx, newDest) === -t.dir) { at = nx; break; }
             name = nx;
         }
     }
@@ -102,6 +120,62 @@ function dispatchDestinationCandidates() {
     return list.concat(DISPATCH_OFF_DIAGRAM_DESTS.filter(n => list.indexOf(n) < 0));
 }
 
+/* ------------------------------------------------------------------ 指令パッドの候補 (両方の画面で共通)
+
+   ★以前は画面ごとに駅・行先の一覧を決め打ちで持っていて、
+     ・運転見合わせの開始駅・終了駅が本線の駅だけで、湖西線・JR宝塚線・JR東西線・学研都市線・赤穂線の区間を選べなかった
+     ・旅客向け画面の抑止指定駅も本線の駅だけだった
+     ・出区の行先に、あとから足した留置場 (近江今津・敦賀・祝園・新三田 など) が無かった
+   線路の定義から作るようにした。 */
+
+/** その線路を通る駅 (線路図の順)。運転見合わせの区間の駅の候補 */
+function dispatchTrackStations(game, trackId) {
+    const blks = game && game.trackMgr ? game.trackMgr.blocks[trackId] : null;
+    const out = [];
+    (blks || []).forEach(b => {
+        if (!isRealStationBlock(b)) return;
+        const n = blockStationName(b);
+        if (n && out.indexOf(n) < 0) out.push(n);
+    });
+    return out;
+}
+
+/** その列車を「指定駅で抑止」できる駅 (これから着く駅。いま停まっている駅は含めない) */
+function dispatchHoldStations(game, t) {
+    if (!t || t.state === "in_depot" || t.state === "finished") return dispatchAllStations();
+    const list = trainStationsAhead(game, t, 80);
+    const blks = game.trackMgr.blocks[t.trackId];
+    const cb = blks ? blks[t.currBlockIndex] : null;
+    if (cb && isRealStationBlock(cb) && blockStationName(cb) === list[0]) list.shift();
+    return list;
+}
+
+/** すべての駅 (本線 ＋ 分岐線)。列車を選んでいないときの抑止指定駅の候補 */
+function dispatchAllStations() {
+    const out = STATIONS.map(s => s.name);
+    [KOSEI_STATIONS_MAP, FUKUCHI_STATIONS_MAP, TOZAI_STATIONS_MAP, AKO_STATIONS_MAP].forEach(m => {
+        Object.values(m).forEach(n => { if (out.indexOf(n) < 0) out.push(n); });
+    });
+    return out;
+}
+
+/** 出区の行先の候補 (線路図の中の折り返せる駅 ＋ 留置場 ＋ 吹田貨)。出せるかは depotOutRoute で絞る */
+function dispatchDepotDestCandidates() {
+    const out = dispatchDestinationCandidates().filter(n => DISPATCH_OFF_DIAGRAM_DESTS.indexOf(n) < 0);
+    Object.keys(DEPOTS).concat(["吹田貨"]).forEach(n => { if (out.indexOf(n) < 0) out.push(n); });
+    return out;
+}
+
+/** 運転見合わせで選べる線路 [id, 表示名] */
+const DISPATCH_SUSPEND_TRACKS = [
+    ["Down_Out", "下り外側線"], ["Down_In", "下り内側線"], ["Up_In", "上り内側線"], ["Up_Out", "上り外側線"],
+    ["Down_Hoppo", "北方貨物線 下り"], ["Up_Hoppo", "北方貨物線 上り"],
+    ["Kosei_Down", "湖西線 下り"], ["Kosei_Up", "湖西線 上り"],
+    ["Fukuchi_Down", "JR宝塚線 下り"], ["Fukuchi_Up", "JR宝塚線 上り"],
+    ["Tozai_Down", "JR東西線・学研都市線 下り"], ["Tozai_Up", "JR東西線・学研都市線 上り"],
+    ["Ako_Down", "赤穂線 下り"], ["Ako_Up", "赤穂線 上り"]
+];
+
 /**
  * その列車をその駅止まりにできるか (指令の行先変更の前に確かめる)。
  * 前方の駅を終点にするときは、その向きに着いて折り返せる・入区できることが条件。
@@ -114,7 +188,7 @@ function dispatchTerminateProblem(game, t, dest) {
     if (DISPATCH_OFF_DIAGRAM_DESTS.indexOf(dest) >= 0) return null;
     if (STATION_MAP[dest] === undefined) return null;
     const refSt = trainStationsAhead(game, t, 1)[0] || t.startName;
-    const d = game.ops.directionFor(refSt, dest);
+    const d = dispatchDirectionFor(game, t, refSt, dest);
     // 後ろの駅は、折り返したあとの向きで着くことになる
     const arriveDir = (d === -t.dir) ? -t.dir : t.dir;
     /* 両側が単線の交換駅 (大住・JR三山木) では折り返さない。
@@ -131,6 +205,34 @@ function dispatchTerminateProblem(game, t, dest) {
                `（渡り線は${arriveDir === 1 ? "下り" : "上り"}列車の側ののどにあります）。`;
     }
     return `${dest}駅には上下をつなぐ渡り線・引上線・車両基地が無く、折り返せません。`;
+}
+
+/**
+ * 行先を変えた駅に、いまの線路からはホームのある番線へ入れないとき、入れる番線を自動で手配する。
+ *   例) 下り外を走る新快速を甲子園口止まりにした … 甲子園口の下り外 (下外) にはホームが無いので、
+ *       尼崎で下り内へ移って 2番 (折返線) に入る着発番線変更を予約する。
+ *   ★以前は、ホームの無い線に着いたところで行先が前方の駅 (灘) へ勝手に延ばされ、指令の行先変更が効かなかった。
+ * 戻り値 手配の説明 / null
+ */
+function dispatchAutoPlatform(game, t, dest) {
+    if (!t || !dest || typeof t.passengerStopsAt !== "function" || !t.passengerStopsAt(dest)) return null;
+    const r0 = t.trackChangeReservation;
+    if (r0 && r0.status === "pending" && r0.stationName === dest) return null;
+    const sb = stationBlockOn(game, t.trackId, dest);
+    if (!sb) return null;
+    for (let l = 0; l < sb.lanes.length; l++) {
+        if (laneHasPlatform(dest, t.trackId, l) && routeArriveAllows(dest, t.trackId, t.trackId, l)) return null;
+    }
+    const c = trackChangeCandidates(game, t, dest).filter(o => !o.disabled);
+    if (!c.length) return null;
+    // 折り返す駅なので、行き止まりの折返線があればそちらを先に
+    c.sort((a, b) => {
+        const pa = a.value.split(","), pb = b.value.split(",");
+        return (isStubLane(dest, pb[0], +pb[1]) ? 1 : 0) - (isStubLane(dest, pa[0], +pa[1]) ? 1 : 0);
+    });
+    const p = c[0].value.split(",");
+    const r = DISPATCH.trackChange(game, { trainId: t.id, station: dest, trackId: p[0], lane: +p[1] });
+    return r && r.ok ? r.msg.replace(/。$/, "") : null;
 }
 
 const DISPATCH = {
@@ -189,6 +291,10 @@ const DISPATCH = {
         const t = game.getTrain(cmd.trainId);
         if (!t) return { ok: false, msg: "対象の列車が見つかりません。" };
         if (cmd.at) {
+            /* その列車がこれから通らない駅 (通過済み・別の線区) を指定しても抑止は掛からないので断る */
+            if (t.state !== "in_depot" && dispatchHoldStations(game, t).indexOf(cmd.at) < 0) {
+                return { ok: false, msg: `${t.trainNo} はこの先 ${cmd.at} を通りません。` };
+            }
             t.plannedStop = cmd.at;
             game.ui.updateBanner(`【指令】${t.trainNo} に ${cmd.at}駅での抑止を手配しました。`, "banner-orange");
             return { ok: true, msg: `${t.trainNo} を ${cmd.at} で抑止します。` };
@@ -292,7 +398,7 @@ const DISPATCH = {
                  すぐに前方 (野洲なら米原方) の行先へ戻していた。 */
             // 駅間にいるときは、次に着く駅から見て行けるかを判断する (canReach は駅間では判断しない)
             const refSt = trainStationsAhead(game, t, 1)[0];
-            const refDir = refSt ? game.ops.directionFor(refSt, cmd.dest) : 0;
+            const refDir = refSt ? dispatchDirectionFor(game, t, refSt, cmd.dest) : 0;
             if (game.ops && (!game.ops.canReach(t) || (refDir !== 0 && refDir === -t.dir && refSt !== cmd.dest))) {
                 const tb = dispatchTurnbackPlan(game, t, cmd.dest);
                 if (!tb) {
@@ -302,6 +408,8 @@ const DISPATCH = {
                 changed.push(tb.text);
             } else {
                 changed.push("行先を" + cmd.dest + "に変更");
+                const auto = dispatchAutoPlatform(game, t, cmd.dest);
+                if (auto) changed.push(auto);
             }
         }
         if (cmd.action) { t.nextAction = cmd.action; changed.push("終着後の処置を変更"); }
@@ -342,17 +450,19 @@ const DISPATCH = {
         t.trackChangeReservation = {
             stationName: cmd.station, targetTrackId: cmd.trackId,
             targetLane: lane, label: ck.label, status: "pending",
-            setAt: game.currentTime, waitSince: null
+            setAt: game.currentTime, setDir: t.dir, waitSince: null,
+            // 手前の駅で外側線⇔内側線を移るとき (js/13-train-hold.js の trackChangeArrival)
+            arriveTrack: ck.via ? ck.arriveTrack : null, viaStation: ck.via || null
         };
         game.ui.updateBanner(
-            `【指令】${t.trainNo} の${cmd.station}駅の着発番線を ${ck.label}（${trackLabelOf(cmd.trackId)}）に変更します。`,
+            `【指令】${t.trainNo} の${cmd.station}駅の着発番線を ${ck.label}（${trackLabelOf(cmd.trackId)}）に変更します${ck.viaText || ""}。`,
             "banner-orange");
         // すでにその駅に居るなら、その場で転線する
         t.applyTrackReservation();
         const r = t.trackChangeReservation;
         const done = r.status === "done";
         return { ok: true, msg: done ? `${cmd.station}駅 ${ck.label}へ転線しました。`
-                                     : `${cmd.station}駅 ${ck.label}への着発番線変更を予約しました。` };
+                                     : `${cmd.station}駅 ${ck.label}への着発番線変更を予約しました${ck.viaText || ""}。` };
     },
 
     /**
@@ -409,12 +519,11 @@ const DISPATCH = {
     suspend(game, cmd) {
         const blks = game.trackMgr.blocks[cmd.trackId];
         if (!blks) return { ok: false, msg: "その線路はありません。" };
-        const sIdx = STATION_MAP[cmd.from], eIdx = STATION_MAP[cmd.to];
-        if (sIdx === undefined || eIdx === undefined) {
-            return { ok: false, msg: "区間の両端の駅を選んでください。" };
-        }
-        const sB = blks.find(b => b.stationIdx === sIdx && b.x !== -1000);
-        const eB = blks.find(b => b.stationIdx === eIdx && b.x !== -1000);
+        if (!cmd.from || !cmd.to) return { ok: false, msg: "区間の両端の駅を選んでください。" };
+        /* 駅はその線路の駅のブロックを名前で探す (分岐線・北方貨物線の駅も同じ扱い) */
+        const byName = (n) => blks.find(b => isRealStationBlock(b) && blockStationName(b) === n) ||
+                              blks.find(b => STATION_MAP[n] !== undefined && b.stationIdx === STATION_MAP[n] && b.x !== -1000);
+        const sB = byName(cmd.from), eB = byName(cmd.to);
         if (!sB || !eB) return { ok: false, msg: "その線路にはこの区間がありません。" };
         // 両端の駅そのものは含めない (駅への進入と折り返しができるようにする)
         const lo = Math.min(sB.index, eB.index) + 1, hi = Math.max(sB.index, eB.index) - 1;

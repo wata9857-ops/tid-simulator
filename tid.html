@@ -228,21 +228,13 @@
                     <option value="普通">普通</option>
                     <option value="快速">快速</option>
                     <option value="新快速">新快速</option>
+                    <option value="特急">特急</option>
                     <option value="臨時">臨時</option>
                 </select>
             </div>
             <div class="tid-row">
                 <select id="tid-depot-dest">
-                    <option value="京都">京都</option><option value="大阪">大阪</option>
-                    <option value="高槻">高槻</option><option value="尼崎">尼崎</option>
-                    <option value="西明石">西明石</option><option value="姫路">姫路</option>
-                    <option value="草津">草津</option><option value="野洲">野洲</option>
-                    <option value="米原">米原</option><option value="新三田">新三田</option>
-                    <option value="宝塚">宝塚</option><option value="放出">放出</option>
-                    <option value="宮原操">宮原操</option><option value="向日町操">向日町操</option>
-                    <option value="網干">網干</option><option value="上郡">上郡</option>
-                    <option value="播州赤穂">播州赤穂</option><option value="四条畷">四条畷</option>
-                    <option value="松井山手">松井山手</option><option value="木津">木津</option>
+                    <!-- 候補は js/28-dispatch.js の dispatchDepotDestCandidates() から作る (TidUI.refreshDepotDests) -->
                 </select>
                 <button id="tid-btn-depot-out" class="tid-btn tid-btn-exec">出区 指令</button>
             </div>
@@ -251,18 +243,7 @@
         <div class="tid-group">
             <div class="tid-group-title">運転見合わせ</div>
             <select id="tid-sus-track">
-                <option value="Down_Out">下り外側線</option>
-                <option value="Down_In">下り内側線</option>
-                <option value="Up_In">上り内側線</option>
-                <option value="Up_Out">上り外側線</option>
-                <option value="Kosei_Down">湖西線 下り</option>
-                <option value="Kosei_Up">湖西線 上り</option>
-                <option value="Fukuchi_Down">JR宝塚線 下り</option>
-                <option value="Fukuchi_Up">JR宝塚線 上り</option>
-                <option value="Tozai_Down">JR東西線・学研都市線 下り</option>
-                <option value="Tozai_Up">JR東西線・学研都市線 上り</option>
-                <option value="Ako_Down">赤穂線 下り</option>
-                <option value="Ako_Up">赤穂線 上り</option>
+                <!-- 候補は js/28-dispatch.js の DISPATCH_SUSPEND_TRACKS から作る。開始駅・終了駅は選んだ線路の駅 -->
             </select>
             <div class="tid-row">
                 <select id="tid-sus-start"></select>

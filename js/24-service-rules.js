@@ -327,8 +327,14 @@ function serviceTrackIdAt(train, stIdx, hour, baseTrackId) {
     const tid = baseTrackId || train.trackId;
     // 分岐線・北方貨物線はこの規則の対象外
     if (/Kosei|Fukuchi|Tozai|Hoppo/.test(tid)) return tid;
-    const side = serviceTrackSide(train, stIdx, hour);
     const head = (tid.indexOf("Up") === 0) ? "Up_" : "Down_";
+    /* 指令の着発番線変更で、手前の駅で外側線⇔内側線を移る予約があれば、その区間は予約の線路を走る
+       (js/13-train-hold.js の reservationTrackAt。例: 下り外の新快速を甲子園口 2番へ → 尼崎から下り内) */
+    if (innerTrackExists(stIdx) && typeof reservationTrackAt === "function") {
+        const rt = reservationTrackAt(train, stIdx);
+        if (rt && rt.indexOf(head) === 0) return rt;
+    }
+    const side = serviceTrackSide(train, stIdx, hour);
     return head + (side === "out" ? "Out" : "In");
 }
 

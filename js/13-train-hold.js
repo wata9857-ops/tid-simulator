@@ -45,6 +45,7 @@ Train.prototype.checkHold = function (isStarting) {
             if (nextBlk.x === -1000) return true;
             /* ★指令の着発番線変更。指定の番線が空くまでは手前で待つ
                (待ちの上限を過ぎると reservedEntry が予約を取りやめる)。 */
+            if (this.viaSwitchHold()) return true;
             const resv = this.reservedEntry(nextIdx);
             if (resv && !resv.free) return true;
             const currentBlk = blks[this.currBlockIndex]; // ★追加
@@ -1245,16 +1246,87 @@ function trackChangeCheck(game, t, stName, trackId, lane) {
             return { ok: false, msg: `${t.trainNo} の走る線路は${stName}駅を通りません。` };
         }
     }
-    /* 配線の進路。その線路から入れない番線 (尼崎の宝塚線から1番 など) は断る。
-       入ってくる線路に決まりがあればそれを、無ければ指定の線路の決まりを見る。 */
-    const inTrack = (stationRouteLanes(stName, t.trackId, "arrive")) ? t.trackId : trackId;
-    if (!canArriveAt(stName, inTrack, lane)) {
-        const ok = (stationRouteLanes(stName, inTrack, "arrive") || [])
-            .map(l => platformText(platformLabelOf(stName, inTrack, l))).join("・");
-        return { ok: false, msg: `${stName}駅の配線では、${trackLabelOf(inTrack)}から${text}へは進入できません。` +
-                                 (ok ? `（入れるのは ${ok}）` : "") };
+    /* 行き止まりの折返線 (甲子園口の2番) は、その駅で折り返す列車だけ (入ると前へ出られない) */
+    if (isStubLane(stName, trackId, lane) && !trainEndsAt(t, stName)) {
+        return { ok: false, msg: `${stName}駅の${text}は行き止まりの折返線です。${t.trainNo} は${stName}止まりではないので入れられません` +
+                                 `（行先を${stName}に変えると選べます）。` };
     }
-    return { ok: true, block: sb, label: text };
+    /* 配線の進路。その線路から入れない番線 (尼崎の宝塚線から1番 など) は断る。
+       ★以前は「入ってくる線路のレーン番号」と「指定の線路のレーン番号」を取り違えて比べていた。
+         甲子園口では下り外 (下外 = レーン0) から来る列車に、下り内のレーン0 (1番) が「入れる」、
+         レーン1 (2番 = 折返線) が「入れない」と出ていた。番線の名前で比べるように直し、
+         手前の渡り線のある駅で外側線⇔内側線を移れば入れる番線 (下り外から来る列車の1番・2番) も選べるようにした。 */
+    const plan = trackChangeArrival(game, t, stName, trackId, lane);
+    if (!plan.ok) {
+        const ok = (stationRouteLanes(stName, t.trackId, "arrive") || [])
+            .map(l => platformText(platformLabelOf(stName, t.trackId, l))).join("・");
+        return { ok: false, msg: `${stName}駅の配線では、${trackLabelOf(t.trackId)}から${text}へは進入できません` +
+                                 (plan.why ? `（${plan.why}）` : "") + "。" + (ok ? `（入れるのは ${ok}）` : "") };
+    }
+    const viaText = plan.via ? `（${plan.via}で${trackLabelOf(plan.arriveTrack)}へ移ります）` : "";
+    return { ok: true, block: sb, label: text, arriveTrack: plan.arriveTrack, via: plan.via, viaText: viaText };
+}
+
+/** その列車がその駅で運転を終える (折り返す) か */
+function trainEndsAt(t, stName) {
+    if (!t || !stName) return false;
+    if (t.dest === stName || lineEndForBeyond(t.dest) === stName) return true;
+    return !!(t.serviceChange && t.serviceChange.at === stName);
+}
+
+/**
+ * (駅, 入ってくる線路) から、(指定の線路, レーン) の番線へ進入できるか。
+ * STATION_ROUTES の arrive は「入ってくる線路 → 入れる番線の名前」なので、番線の名前で比べる。
+ */
+function routeArriveAllows(stName, inTrack, targetTrack, lane) {
+    const def = STATION_ROUTES[stName] && STATION_ROUTES[stName].arrive;
+    const labels = def ? def[inTrack] : null;
+    if (labels) return labels.indexOf(platformLabelOf(stName, targetTrack, lane)) >= 0;
+    if (inTrack === targetTrack) return canArriveAt(stName, targetTrack, lane);
+    /* 複々線の外側線⇔内側線 (同じ向き) は、その駅ののどに渡り線があるときだけ (番線を共有する駅は共有の決まりで) */
+    const quad = /^(Up|Down)_(In|Out)$/;
+    if (quad.test(inTrack) && quad.test(targetTrack) && trackDirOf(inTrack) === trackDirOf(targetTrack) &&
+        !STATION_SHARED_LANES[stName] && SWITCHABLE_STATIONS.indexOf(stName) < 0) return false;
+    return canArriveAt(stName, targetTrack, lane);
+}
+
+/**
+ * 着発番線変更で、その番線へどの線路から入るか。
+ *   { ok: true, arriveTrack, via } … via は手前で外側線⇔内側線を移る駅 (要らなければ null)
+ *   { ok: false, why }
+ * 自分の線路から入れなければ、同じ向きのもう1本の線路 (外側線⇔内側線) から入れるかを見て、
+ * 手前に渡り線のある駅 (SWITCHABLE_STATIONS) があれば、そこで移る予定にする。
+ *   例) 下り外を走る新快速を甲子園口止まりにしたとき … 尼崎で下り内へ移れば 1番・2番 (折返線) に入れる
+ */
+function trackChangeArrival(game, t, stName, trackId, lane) {
+    const own = t.trackId;
+    if (routeArriveAllows(stName, own, trackId, lane)) return { ok: true, arriveTrack: own, via: null };
+    const quad = /^(Up|Down)_(In|Out)$/;
+    if (!quad.test(own) || !quad.test(trackId) || trackDirOf(own) !== trackDirOf(trackId)) return { ok: false, why: "" };
+    const sib = own.indexOf("In") >= 0 ? own.replace("In", "Out") : own.replace("Out", "In");
+    if (!routeArriveAllows(stName, sib, trackId, lane)) return { ok: false, why: "" };
+    const via = trackSwitchStationBefore(game, t, stName, sib);
+    if (!via) return { ok: false, why: `手前に${trackLabelOf(sib)}へ移れる渡り線のある駅がありません` };
+    return { ok: true, arriveTrack: sib, via: via };
+}
+
+/** その駅の手前 (いまの駅を含む) で、同じ向きのもう1本の線路 (sib) へ移れる最後の駅。無ければ null */
+function trackSwitchStationBefore(game, t, stName, sib) {
+    const names = trainStationsAhead(game, t, 40);
+    const end = names.indexOf(stName);
+    if (end <= 0) return null;
+    let found = null, stopAt = null;
+    for (let i = 0; i < end; i++) {
+        const n = names[i];
+        if (SWITCHABLE_STATIONS.indexOf(n) < 0 || !innerTrackExists(STATION_MAP[n])) continue;
+        // 複々線の端 (西明石・草津) は発車のときに内外を振り分けるので、ここでは使わない
+        if (n === "西明石" || n === "草津") continue;
+        if (!stationBlockOn(game, sib, n)) continue;
+        found = n;
+        // 停車する駅で移るほうがよい (停車中に構内で移れる)
+        if (typeof t.passengerStopsAt !== "function" || t.passengerStopsAt(n)) stopAt = n;
+    }
+    return stopAt || found;
 }
 
 /**
@@ -1296,8 +1368,8 @@ function trackChangeCandidates(game, t, stName) {
             const occText = occ ? ` [在線 ${occ.trainNo || "回送"}]` : "";
             out.push({
                 value: tid + "," + li,
-                text: `${trackLabelOf(tid)} ${text}${plat ? "" : "(側線)"}${occText}`,
-                disabled: !ck.ok, note: ck.ok ? "" : ck.msg
+                text: `${trackLabelOf(tid)} ${text}${plat ? "" : "(側線)"}${ck.ok && ck.via ? ` (${ck.via}で転線)` : ""}${occText}`,
+                disabled: !ck.ok, note: ck.ok ? (ck.viaText || "") : ck.msg
             });
         });
     });
@@ -1350,13 +1422,69 @@ Train.prototype.completeReservation = function (how) {
 /* ★予約が古くなっていないか・いまの線路から入れるかを、使う前に確かめ直す (2026-10)。
      指令連絡の自動処理で付いた予約が、その駅へ着かないまま列車が折り返して3時間後に戻ってきたときに使われ、
      進路のつながっていない番線 (京都の上り内側線) に入っていた。30分たっても使われない予約は取りやめる。 */
-const TRACK_RES_STALE = 1800;
+/* ★30分では、遠くの駅 (岸辺から甲子園口など) の番線を予約すると着く前に取りやめになっていた。
+     折り返して戻ってくる場合は「予約したときから向きが変わった」で取りやめるので、時間の上限は2時間にした。 */
+const TRACK_RES_STALE = 7200;
 Train.prototype.reservationStale = function (r) {
+    if (r.setDir && this.dir !== r.setDir && this.state !== "turning_back") { this.failReservation("列車の向きが変わった"); return true; }
     if (this.game.currentTime - (r.setAt || 0) > TRACK_RES_STALE) { this.failReservation("時間がたち、状況が変わった"); return true; }
-    const inTrack = stationRouteLanes(r.stationName, this.trackId, "arrive") ? this.trackId : r.targetTrackId;
-    if (!canArriveAt(r.stationName, inTrack, r.targetLane)) { this.failReservation("いまの線路からは進路が構成できない"); return true; }
+    /* 手前の駅で外側線⇔内側線を移る予約 (r.arriveTrack) は、移るまではその線路から入れるかを見る。
+       移れないまま予約の駅の手前まで来たときは reservedEntry が取りやめる。 */
+    const inTrack = (r.arriveTrack && this.trackId !== r.arriveTrack && trackDirOf(r.arriveTrack) === this.dir) ? r.arriveTrack : this.trackId;
+    if (!routeArriveAllows(r.stationName, inTrack, r.targetTrackId, r.targetLane)) { this.failReservation("いまの線路からは進路が構成できない"); return true; }
     return false;
 };
+
+/**
+ * 予約で、手前の駅で外側線⇔内側線を移る区間か (js/24-service-rules.js の serviceTrackIdAt が使う)。
+ * 移る駅から予約の駅までは、走る線路を予約の線路 (r.arriveTrack) にする。
+ * 予約の駅に着いたあと (済み) も、その駅に居るあいだは指定の線路のまま。
+ * 戻り値 線路ID / null
+ */
+/**
+ * 手前の駅で外側線⇔内側線を移る予約 (r.viaStation / r.arriveTrack) を進める (checkHold から呼ぶ)。
+ * 移る駅から予約の駅の手前までの駅に居るあいだに、予約の線路へ移る。
+ * 移る駅 (via) で移れないときは、そこで待つ (5分で取りやめて、ふだんの番線に入れる)。
+ * 戻り値 true = このTickは発車しない
+ */
+Train.prototype.viaSwitchHold = function () {
+    const r = this.trackChangeReservation;
+    if (!r || r.status !== "pending" || !r.arriveTrack || !r.viaStation || this.trackId === r.arriveTrack) return false;
+    if (trackDirOf(r.arriveTrack) !== this.dir) return false;
+    const blks = this.game.trackMgr.blocks[this.trackId];
+    const cb = blks ? blks[this.currBlockIndex] : null;
+    if (!isRealStationBlock(cb)) return false;
+    const here = blockStationName(cb);
+    const hi = STATION_MAP[here], via = STATION_MAP[r.viaStation], tgt = STATION_MAP[r.stationName];
+    if (hi === undefined || via === undefined || tgt === undefined) return false;
+    if (!((hi - via) * this.dir >= 0 && (tgt - hi) * this.dir > 0)) return false;
+    if (this.attemptTrackSwitch(r.arriveTrack, 20, true)) { r.viaWaitSince = null; return true; }
+    if (here !== r.viaStation) return false;
+    if (r.viaWaitSince === undefined || r.viaWaitSince === null) r.viaWaitSince = this.game.currentTime;
+    if (this.game.currentTime - r.viaWaitSince >= TRACK_RES_WAIT) {
+        this.failReservation(`${r.viaStation}で${trackLabelOf(r.arriveTrack)}の番線が5分以上空かない`);
+        return false;
+    }
+    return true;
+};
+
+function reservationTrackAt(train, stIdx) {
+    const r = train && train.trackChangeReservation;
+    if (!r || (r.status !== "pending" && r.status !== "done")) return null;
+    const tgt = STATION_MAP[r.stationName];
+    if (tgt === undefined) return null;
+    if (r.status === "done") {
+        /* 予約の駅で運転を終える列車 (甲子園口の2番で折り返す列車など) だけ。通り抜ける列車は、ふだんの規則で発車の線路を決める
+           (ここで線路を固定すると、京都の7番から上り内のように出られない線路へ発車しようとした) */
+        return (r.arriveTrack && stIdx === tgt && trackDirOf(r.targetTrackId) === train.dir && train.trackId === r.targetTrackId &&
+                trainEndsAt(train, r.stationName)) ? r.targetTrackId : null;
+    }
+    if (!r.arriveTrack || !r.viaStation || trackDirOf(r.arriveTrack) !== train.dir) return null;
+    const via = STATION_MAP[r.viaStation];
+    if (via === undefined) return null;
+    if ((stIdx - via) * train.dir >= 0 && (tgt - stIdx) * train.dir >= 0) return r.arriveTrack;
+    return null;
+}
 
 Train.prototype.reservedEntry = function (nextIdx) {
     const r = this.trackChangeReservation;
@@ -1366,6 +1494,10 @@ Train.prototype.reservedEntry = function (nextIdx) {
                 this.game.trackMgr.blocks[this.trackId];
     const nb = own ? own[nextIdx] : null;
     if (!nb || nb.x === -1000 || !isRealStationBlock(nb) || blockStationName(nb) !== r.stationName) return null;
+    if (r.arriveTrack && r.viaStation && this.trackId !== r.arriveTrack) {
+        this.failReservation(`${r.viaStation}で${trackLabelOf(r.arriveTrack)}へ移れなかった`);
+        return null;
+    }
     if (trackDirOf(r.targetTrackId) && trackDirOf(r.targetTrackId) !== this.dir &&
         !crossArrivalAllowed(this, r.stationName, r.targetTrackId)) {
         this.failReservation("列車の向きが変わった");
@@ -1547,6 +1679,12 @@ const PLATFORM_OUTSIDE_LANE_DATA = { "山科": ["Up_Out", "Down_Out", "Kosei_Up"
             if (block.lanes[l] === null) return l;
         }
         if (reachable > 0) return -1;                                  // ホームのある線が空くまで手前で待つ
+        /* 指令の着発番線変更で、手前の駅で別の線路へ移ってから入る予定 (r.arriveTrack) なら、
+           この線路で入れないことを理由に行先を延ばしたり通過にしたりしない (先読みで呼ばれることがある) */
+        {
+            const rv = this.trackChangeReservation;
+            if (rv && rv.status === "pending" && rv.stationName === stName && rv.arriveTrack && rv.arriveTrack !== tid) return lane;
+        }
         /* この線路からはホームのある線へ入れない (例: 電車線にしかホームの無い駅で、
            列車線に回った普通)。ホームの無い線で客扱いはしないので、この駅は停まらずに通る。
            終着駅だけは例外 (そこで運転を終える)。 */

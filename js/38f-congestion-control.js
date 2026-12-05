@@ -399,7 +399,9 @@ Object.assign(DISPATCH, {
             t.nextAction = (DEPOTS[h.name] && cmd.after === "depot") ? "depot" : "turnback";
             if (t.updateKoseiRoute) t.updateKoseiRoute();
             dispatchStopHere(t, h.at);
-            const msg = `${oldNo} (${oldDest}行き) は ${h.name}駅で運転を打ち切り、${h.name}で折り返します。`;
+            // 次の駅で、いまの線路にホームが無いときは入れる番線を手配する (js/28-dispatch.js)
+            const auto = h.at ? null : dispatchAutoPlatform(game, t, h.name);
+            const msg = `${oldNo} (${oldDest}行き) は ${h.name}駅で運転を打ち切り、${h.name}で折り返します。` + (auto ? `（${auto}）` : "");
             game.ui.updateBanner(`【指令】${msg}`, "banner-orange");
             if (game.records) game.records.noteDisposition(t, h.name, "指令の打ち切り", `${h.name}止まり`);
             return { ok: true, msg: msg };
