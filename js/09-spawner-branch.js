@@ -376,6 +376,10 @@ Spawner.prototype.checkWestSpawns = function (ct) {
                          nextAction: "turnback" });
 };
 
+/* 湖西線の駅ゆきか (敦賀・近江塩津は米原まわりもあるので入れない) */
+const KOSEI_BOUND_DESTS = Object.values(KOSEI_STATIONS_MAP);
+function koseiBoundDest(dest) { return KOSEI_BOUND_DESTS.indexOf(dest) >= 0; }
+
     // ★追加: 湖西線普通列車の独立生成ロジック（本線とは隔離）
 Spawner.prototype.checkKoseiSpawns = function (ct) {
         let h = (ct / 3600) % 24;
@@ -388,7 +392,35 @@ Spawner.prototype.checkKoseiSpawns = function (ct) {
             timeFactor = 0.75;  
         }
 
-        const koseiOk = !ttOverBudget(this.game, "kosei", "普通");
+        /* ★利用者の指摘: 5回に1回くらい、湖西線方面の普通が京都に大量に溜まる。
+             原因は2つあった。
+             1. 本数の目安を超えて出さなかったあいだも nextKoseiLocalUp/Down が進まず、
+                目安を下回った瞬間に、溜まった分を 1Tick (15秒) ごとに続けて出していた
+                (seed=1 で 4本続けて出す塊が朝から何度も起き、1日 78本)。
+                湖西線が詰まっている (強風の徐行・運転見合わせなど) 時間が長いほど塊が大きくなる。
+             2. 本数の目安は「いま乗っている線路」で数える (ttLineOf) ので、京都で発車を待つ
+                湖西線ゆき (山科までは Up_In) は湖西線の本数に入らない。続けて出した列車が
+                目安を押し上げず、全部が京都のホームに並んだ。
+             JR宝塚線・JR東西線の始発と同じく、出せなかったときは次の時刻を先へ送り
+             (遅れを取り返すための続けての発車はしない)、京都を出て山科へ向かう途中の
+             湖西線ゆきも数に入れる。京都でまだ発車していない湖西線ゆきがいるあいだは次を出さない。 */
+        let pendingUp = 0, waitingAtKyoto = false;
+        const tm = this.game.trackMgr;
+        for (const t of this.game.trains) {
+            if (t.dir !== 1 || t.type !== "普通" || t.state === "finished" || t.state === "in_depot" || t.overnightStable) continue;
+            if (t.trackId !== "Up_In" && t.trackId !== "Up_Out") continue;
+            if (!koseiBoundDest(t.dest)) continue;
+            // 京都 (構内を含む)〜山科 にいる列車だけ
+            const blks = tm.blocks[t.trackId];
+            const kb = blks.findIndex(b => b && b.stationIdx === STATION_MAP["京都"]);
+            const yb = blks.findIndex(b => b && b.stationIdx === STATION_MAP["山科"]);
+            if (kb < 0 || yb < 0 || t.currBlockIndex < Math.min(kb, yb) - 2 || t.currBlockIndex > Math.max(kb, yb)) continue;
+            pendingUp++;
+            if (t.currBlockIndex === kb && !t.hasDeparted) waitingAtKyoto = true;
+        }
+        const koseiOk = ttActiveCount(this.game, "kosei", "普通") + pendingUp < TT_ACTIVE_BUDGET.kosei["普通"];
+        if (ct >= this.nextKoseiLocalUp && (!koseiOk || waitingAtKyoto)) this.nextKoseiLocalUp = ct + 300;
+        if (ct >= this.nextKoseiLocalDown && !koseiOk) this.nextKoseiLocalDown = ct + 300;
         if (ct >= this.nextKoseiLocalUp && koseiOk) {
             let destOptions = [{d:"近江今津", w:91}, {d:"永原", w:9}];
             let dest = this.weightedRandom(destOptions);
