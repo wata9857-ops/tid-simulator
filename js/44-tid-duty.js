@@ -200,10 +200,16 @@ class TidDuty {
         if (t && t.state !== "in_depot") {
             const last = evs.length ? evs[evs.length - 1].st : null;
             /* ★線区・線路の境目を越えて、列車が実際に走る道筋でたどる (js/13-train-hold.js の trainRouteAhead。2026-10) */
-            const list = trainRouteAhead(game, t, 40).filter(r => r.name !== last);
+            /* ★着く見込みは js/38m-eta.js (実測の所要・待避・続行・抑止を見込む。利用者の指摘 ④ 2026-12) */
+            const eRows = (typeof etaTrainRows === "function") ? etaTrainRows(game, t).filter(r => r.name !== last) : null;
+            if (eRows) ahead = eRows.map(r =>
+                "<tr" + (r.stops ? "" : ' class="is-pass"') + "><td>" + esc(r.name) + "</td><td>" +
+                (r.stops ? esc(dutyTime(r.at)) + "頃" + (r.platform ? " " + esc(platformText(r.platform)) : "") : "通過") + "</td><td>" +
+                (r.term ? "終着" : esc(r.note)) + "</td></tr>").join("");
+            const list = eRows ? [] : trainRouteAhead(game, t, 40).filter(r => r.name !== last);
             const per = (typeof BLOCK_RUN_SEC !== "undefined" && BLOCK_RUN_SEC[t.type]) || 48;
             let sec = Math.max(0, t.timer || 0), prevBlocks = 0, stopsSoFar = 0;
-            ahead = list.map(r => {
+            if (!eRows) ahead = list.map(r => {
                 const n = r.name;
                 sec += (r.blocks - prevBlocks) * per; prevBlocks = r.blocks;
                 let stops = false;

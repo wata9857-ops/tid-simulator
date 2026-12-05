@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="css/style.css?v=49de9d49">
 <link rel="stylesheet" href="css/header-log.css?v=49de9d49">
 <link rel="stylesheet" href="css/depot-view.css?v=49de9d49">
+<link rel="stylesheet" href="css/dep-board.css">
 </head>
 <body>
 
@@ -220,46 +221,14 @@
     <canvas id="tidCanvas"></canvas>
     <div id="scroll-container"><div id="canvas-spacer"></div></div>
 </div>
-<div id="dep-board-modal" onclick="game.ui.closeDepartureBoard()" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; justify-content:center; align-items:center; flex-direction:column; gap:10px; overflow-y:auto;">
-    
-    <div onclick="event.stopPropagation()" style="background:#000; border: 2px solid #555; width: 1000px; padding: 20px; font-family: 'Meiryo UI', 'MS Gothic', sans-serif; transform: scale(0.8); transform-origin: center; margin-bottom: -60px;">
-        <div style="display:flex; align-items:center; border-bottom: 2px solid #ccc; padding-bottom: 10px; margin-bottom: 10px;">
-            <div style="background:#0055A5; color:white; font-size:50px; padding:0 20px; font-weight:bold; font-family:Arial;">A</div>
-            <div style="color:white; font-size:35px; margin-left:15px; line-height:1.1; font-weight:bold;">
-                上り 大阪・京都方面<br><span style="font-size:18px; font-weight:normal;">for Ōsaka, Kyōto</span>
-            </div>
-            <div id="dep-board-header-up" style="color:white; font-size:40px; margin-left:auto; text-align:right; font-weight:bold;">
-                駅 発車標<br><span style="font-size:18px; font-weight:normal;">Departures</span>
-            </div>
-        </div>
-        <div style="display:flex; color:#ccc; font-size:14px; border-bottom: 1px solid #777; padding-bottom:5px;">
-            <div style="width:240px; text-align:center;">種別 Type</div>
-            <div style="width:190px; text-align:center;">遅れ Delay</div>
-            <div style="width:150px; text-align:center;">時刻 Departure Time</div>
-            <div style="width:220px; text-align:center;">行先 Destination</div>
-            <div style="width:100px; text-align:center;">のりば Track</div>
-        </div>
+<!-- 発車標。中身は js/21-ui-board.js (js/38m-eta.js の departureBoardData) が作る。見た目は css/dep-board.css -->
+<div id="dep-board-modal" onclick="game.ui.closeDepartureBoard()" style="display:none;">
+    <div class="dep-board-wrap" onclick="event.stopPropagation()">
+        <div id="dep-board-header-up" hidden></div>
         <div id="dep-board-rows-up"></div>
-    </div>
-
-    <div onclick="event.stopPropagation()" style="background:#000; border: 2px solid #555; width: 1000px; padding: 20px; font-family: 'Meiryo UI', 'MS Gothic', sans-serif; transform: scale(0.8); transform-origin: center;">
-        <div style="display:flex; align-items:center; border-bottom: 2px solid #ccc; padding-bottom: 10px; margin-bottom: 10px;">
-            <div style="background:#0055A5; color:white; font-size:50px; padding:0 20px; font-weight:bold; font-family:Arial;">A</div>
-            <div style="color:white; font-size:35px; margin-left:15px; line-height:1.1; font-weight:bold;">
-                下り 三ノ宮・姫路方面<br><span style="font-size:18px; font-weight:normal;">for Sannomiya, Himeji</span>
-            </div>
-            <div id="dep-board-header-down" style="color:white; font-size:40px; margin-left:auto; text-align:right; font-weight:bold;">
-                駅 発車標<br><span style="font-size:18px; font-weight:normal;">Departures</span>
-            </div>
-        </div>
-        <div style="display:flex; color:#ccc; font-size:14px; border-bottom: 1px solid #777; padding-bottom:5px;">
-            <div style="width:240px; text-align:center;">種別 Type</div>
-            <div style="width:190px; text-align:center;">遅れ Delay</div>
-            <div style="width:150px; text-align:center;">時刻 Departure Time</div>
-            <div style="width:220px; text-align:center;">行先 Destination</div>
-            <div style="width:100px; text-align:center;">のりば Track</div>
-        </div>
+        <div id="dep-board-header-down" hidden></div>
         <div id="dep-board-rows-down"></div>
+        <p class="dep-board-hint">時刻・のりばは、いまの運行状況からの見込みです (待避・続行の待ちを含む)。画面の外を押すと閉じます。</p>
     </div>
 </div>
 
@@ -338,6 +307,7 @@
 <script src="js/38i-rinji.js?v=49de9d49"></script>
 <script src="js/38j-works.js?v=49de9d49"></script>
 <script src="js/38k-rinji-variety.js?v=49de9d49"></script>
+<script src="js/38m-eta.js"></script>
 <script src="js/39-boot.js?v=49de9d49"></script>
 
 <!-- ===================================================== 版の食い違いの見張り

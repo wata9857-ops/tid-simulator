@@ -1,0 +1,82 @@
+/* 発車標 (JR西日本の駅の LCD の発車標にならう。利用者の指摘 ④ 2026-12)
+   中身は js/38m-eta.js の depBoardPanelHtml。index.html のモーダルと、Super-TID の駅情報 (is-compact) で使う。
+   列: 先発/次発 | 種別 | 時刻 | 行先 | 両数 | のりば | 備考 */
+#dep-board-modal {
+    position: fixed; inset: 0; z-index: 9999; background: rgba(0, 0, 0, 0.82);
+    justify-content: center; align-items: flex-start; overflow-y: auto; padding: 16px 0;
+}
+.dep-board-wrap { width: min(1100px, 96vw); display: flex; flex-direction: column; gap: 14px; }
+.dep-board-hint { color: #bbb; font-size: 13px; margin: 0; text-align: center; }
+
+.dep-board {
+    --dbd-row: 64px;
+    background: #050608; color: #fff; border: 2px solid #3a3f48; border-radius: 6px; overflow: hidden;
+    font-family: "Meiryo UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+}
+.dbd-head { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: #1d2330; border-bottom: 2px solid #4a5263; }
+.dbd-mark { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 6px;
+            font: 700 32px/1 Arial, sans-serif; color: #fff; flex-shrink: 0; }
+.dbd-dir, .dbd-st { display: flex; flex-direction: column; line-height: 1.15; }
+.dbd-dir b { font-size: 26px; letter-spacing: 1px; }
+.dbd-st { margin-left: auto; text-align: right; }
+.dbd-st b { font-size: 22px; }
+.dbd-dir small, .dbd-st small { font-size: 13px; color: #b9c2d0; font-weight: normal; }
+
+/* 列の幅 (見出しと行で同じ) */
+.dbd-cols, .dbd-row { display: grid; grid-template-columns: 74px 190px 120px minmax(150px, 1fr) 70px 90px minmax(150px, 1.2fr); align-items: center; }
+.dbd-cols { background: #10141b; color: #aab3c2; font-size: 14px; padding: 4px 0; border-bottom: 1px solid #333a45; text-align: center; }
+.dbd-cols small { display: block; font-size: 10px; color: #7d8696; }
+.dbd-row { min-height: var(--dbd-row); border-bottom: 1px solid #262b33; }
+.dbd-row.is-first { background: #0b1220; }
+.dbd-c { text-align: center; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dbd-order { font-size: 18px; font-weight: 700; color: #d8dde6; }
+.dbd-row.is-first .dbd-order { color: #fff; }
+.dbd-chip { display: inline-flex; align-items: center; justify-content: center; width: 168px; height: 46px; border: 2px solid transparent;
+            border-radius: 4px; font-size: 28px; font-weight: 700; letter-spacing: 3px; box-sizing: border-box; }
+.dbd-chip.is-long { font-size: 18px; letter-spacing: 0; }
+.dbd-time { font: 700 40px/1 Arial, "Meiryo UI", sans-serif; color: #ffcf33; letter-spacing: 1px; }
+.dbd-dest { font-size: 34px; font-weight: 700; letter-spacing: 2px; }
+.dbd-dest.is-long { font-size: 24px; letter-spacing: 0; }
+.dbd-cars { font: 700 28px/1 Arial, sans-serif; color: #e8ecf2; }
+.dbd-cars small { font-size: 14px; margin-left: 2px; }
+.dbd-plat { font: 700 40px/1 Arial, sans-serif; color: #ffcf33; }
+.dbd-plat.is-long { font-size: 16px; }
+.dbd-notes { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; white-space: normal; }
+.dbd-note { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 16px; font-weight: 700; background: #2a303b; color: #fff; }
+.dbd-note.is-delay { background: #b3001b; }
+.dbd-note.is-wait { background: #f0f0f0; color: #000; }
+.dbd-empty { padding: 26px; text-align: center; color: #c8ced8; font-size: 20px; }
+
+/* 停車駅・ご案内の流れる行 */
+.dbd-msg { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid #262b33; background: #050608; }
+.dbd-msg-tag { flex-shrink: 0; background: #fff; color: #000; font-weight: 700; font-size: 16px; padding: 3px 10px; border-radius: 2px; letter-spacing: 2px; }
+.dbd-msg-view { flex: 1; overflow: hidden; white-space: nowrap; }
+.dbd-msg-text { display: inline-block; padding-left: 100%; font-size: 22px; color: #9ff09f; animation: dbd-scroll 30s linear infinite; }
+.dbd-info .dbd-msg-text { color: #fff; }
+.dbd-info { border: 2px solid #3a3f48; border-top: 0; border-radius: 0 0 6px 6px; margin-top: -14px; background: #050608; }
+@keyframes dbd-scroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+    .dbd-msg-text { animation: none; padding-left: 0; white-space: normal; }
+}
+
+/* Super-TID の駅情報の中に出す小さい版 (流さない) */
+.dep-board.is-compact { --dbd-row: 36px; margin: 6px 0 10px; }
+.dep-board.is-compact .dbd-head { padding: 4px 8px; gap: 8px; }
+.dep-board.is-compact .dbd-mark { width: 26px; height: 26px; font-size: 18px; }
+.dep-board.is-compact .dbd-dir b { font-size: 15px; }
+.dep-board.is-compact .dbd-st { display: none; }
+.dep-board.is-compact .dbd-cols, .dep-board.is-compact .dbd-row { grid-template-columns: 46px 96px 62px minmax(80px, 1fr) 40px 58px minmax(90px, 1.3fr); }
+.dep-board.is-compact .dbd-cols { font-size: 11px; padding: 2px 0; }
+.dep-board.is-compact .dbd-cols small { display: none; }
+.dep-board.is-compact .dbd-order { font-size: 12px; }
+.dep-board.is-compact .dbd-chip { width: 88px; height: 26px; font-size: 15px; letter-spacing: 1px; }
+.dep-board.is-compact .dbd-chip.is-long { font-size: 11px; }
+.dep-board.is-compact .dbd-time, .dep-board.is-compact .dbd-plat { font-size: 20px; }
+.dep-board.is-compact .dbd-plat.is-long { font-size: 11px; }
+.dep-board.is-compact .dbd-dest { font-size: 17px; letter-spacing: 0; }
+.dep-board.is-compact .dbd-dest.is-long { font-size: 13px; }
+.dep-board.is-compact .dbd-cars { font-size: 14px; }
+.dep-board.is-compact .dbd-note { font-size: 11px; padding: 1px 5px; }
+.dep-board.is-compact .dbd-msg { padding: 3px 6px; }
+.dep-board.is-compact .dbd-msg-tag { font-size: 11px; padding: 1px 6px; }
+.dep-board.is-compact .dbd-msg.is-static .dbd-msg-text { padding-left: 0; animation: none; white-space: normal; font-size: 12px; }
