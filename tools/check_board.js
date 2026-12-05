@@ -45,7 +45,7 @@ tryRun('2:30 の発車標で例外が出ない', () => {
     ok('2:30 でも大阪の発車標が出る (面の数)', P.length >= 3, P.length + '面: ' + keyLines(P));
     ok('2:30 は列車が無い', P.every(p => p.rows.length === 0));
     const html = P.map(p => depBoardPanelHtml(p, '大阪駅')).join('');
-    ok('空の発車標に枠と空の行がある', (html.match(/class="dep-board"/g) || []).length === P.length && (html.match(/dbd-row is-blank/g) || []).length >= P.length * 4,
+    ok('空の発車標に枠と空の行がある', (html.match(/class="dep-board is-(?:lcd|led)"/g) || []).length === P.length && (html.match(/dbd-row is-blank/g) || []).length >= P.length * 4,
        (html.match(/dbd-row is-blank/g) || []).length + '行');
     ok('空の発車標に「本日の運転は終了しました」', html.indexOf('本日の運転は終了しました') >= 0);
     g.ui.showDepartureBoard('京都');
@@ -86,13 +86,14 @@ for (const st in want) {
             ok(st + ' の JR宝塚線の面は宝塚線の列車', bad.length === 0, fk.rows.map(r => r.typeLabel + ' ' + r.dest).join('・') || '列車なし');
         }
         const html = P.map(p => depBoardPanelHtml(p, st + '駅')).join('');
+        ok(st + ' は主要駅の液晶の発車標', P.every(p => p.kind === 'lcd') && /is-lcd/.test(html));
         ok(st + ' の発車標に停車駅の案内が無い', !/停車駅/.test(html) && !/dbd-msg/.test(html));
     });
 }
 tryRun('旅客向けのモーダル (尼崎) で例外が出ない', () => {
     g.ui.showDepartureBoard('尼崎');
     const h = __elements['dep-board-panels'].innerHTML;
-    ok('モーダルに尼崎の4面以上', (h.match(/class="dep-board"/g) || []).length >= 4);
+    ok('モーダルに尼崎の4面以上', (h.match(/class="dep-board is-(?:lcd|led)"/g) || []).length >= 4);
     ok('モーダルに停車駅の案内が無い', !/停車駅/.test(h) && !/停車駅/.test(__elements['dep-board-info'].innerHTML));
 });
 // Super-TID の駅情報
@@ -102,10 +103,16 @@ if (typeof TidUI !== 'undefined') {
         tu.stationName = '京都';
         tu.renderStation();
         const h = tu.el('tid-station').innerHTML;
-        ok('Super-TID の駅情報に京都の4面', (h.match(/class="dep-board is-compact"/g) || []).length >= 4);
+        ok('Super-TID の駅情報に京都の4面', (h.match(/class="dep-board is-(?:lcd|led) is-compact"/g) || []).length >= 4);
         ok('Super-TID の駅情報に停車駅の案内が無い', !/dbd-msg/.test(h));
     });
 } else console.log('  (Super-TID の画面は無し。--tid を付けると確かめる)');
+// 主要駅でない駅は LED の電光掲示板
+tryRun('LED の電光掲示板 (山崎) で例外が出ない', () => {
+    const P = departureBoardData(g, '山崎', 4);
+    const html = P.map(p => depBoardPanelHtml(p, '山崎駅')).join('');
+    ok('山崎は LED の電光掲示板 (列車名／乗車位置・遅れの欄)', P.length > 0 && P.every(p => p.kind === 'led') && /列車名／乗車位置/.test(html) && /dbd-pos/.test(html));
+});
 // 全部の駅で例外が出ない
 tryRun('全部の駅の発車標で例外が出ない', () => {
     let n = 0, empty = [];

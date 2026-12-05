@@ -604,61 +604,147 @@ function departureBoardData(game, stName, maxRows) {
         });
         const info = depBoardPanelInfo(stName, key);
         info.key = key; info.rows = rows; info.emptyText = emptyText; info.maxRows = maxRows || 4;
+        info.kind = DEP_BOARD_MAJOR.indexOf(stName) >= 0 ? "lcd" : "led";     // 主要駅は液晶、それ以外は LED
         return info;
     });
 }
 
-/** 種別の帯の文字。「快速（高槻から普通）」のような長いものは2段 (上が種別・下が括弧の中) */
+/* ------------------------------------------------------------------ 見た目 (実物の写真にならう。利用者の指摘 2026-12)
+   ■ 主要駅 (DEP_BOARD_MAJOR) … 液晶の発車標 (hasshahyou.jpg / hasshahyou1-1.jpg)
+       見出し: 路線記号の四角 + 線名 (英語の線名を下に小さく) | 方面 (大きな白字) + 「方面」+ 英語の方面
+       欄の名前の行: 種別 Type | 遅れ Delay | 時刻 Departure Time | 行先 Destination | のりば Track
+       行: 種別は色を塗った帯に白字 (特急は赤い帯に名前を2段) / 遅れは赤字 / 時刻は大きな淡い黄色 /
+           行先は白字 / 両数 (写真には無いが、前回の決まりで残す) / のりばは大きな淡い黄色。行の間に細い灰色の線
+   ■ それ以外の駅 … LED の電光掲示板 (hasshahyou2.jpg / hasshahyou2-2.jpg)
+       見出し: のりばの番号 (大きな白字) + 路線記号 + 線名 | 方面 + 英語の方面
+       欄の名前の行: 種別 Type | 列車名／乗車位置 Train Name/Boarding Position | 時刻 Departure Time | 行先 Destination | 遅れ Delay
+       行: 種別は色の字 (新快速・特急=赤 / 快速=橙 / 普通=黄緑) / 乗車位置は「白△ 1〜12」(印と両数) /
+           時刻は橙 / 行先は黄緑 / 遅れは赤。点の粗い LED に見えるよう、細かい点の模様を敷いて字を光らせる
+   ■ どちらも、種別と行先は日本語と英語を交互に出す (CSS のアニメーション。動きを減らす設定では日本語のまま)
+   ★写真の下の段の停車駅・ご案内の流れる行は出さない (利用者の指摘 2026-12) */
+const DEP_BOARD_MAJOR = ["大阪", "新大阪", "京都", "尼崎", "三ノ宮", "神戸", "姫路", "西明石", "明石", "加古川", "芦屋",
+                         "高槻", "山科", "草津", "米原", "敦賀", "京橋", "宝塚", "近江今津"];
+/* 種別の色 (液晶 = 帯の色 / LED = 字の色) */
+const DEP_BOARD_KIND_COLOR = {
+    "新快速": { lcd: "#1A6FE0", led: "#FF4A2A" }, "快速": { lcd: "#F08300", led: "#FF9A1F" },
+    "丹波路快速": { lcd: "#E5B800", led: "#FFB21F" }, "特急": { lcd: "#D7303C", led: "#FF4A2A" },
+    "普通": { lcd: "#3A3F48", led: "#A8E83A" }, "臨時": { lcd: "#2E8B57", led: "#A8E83A" },
+    "回送": { lcd: "#555555", led: "#C8C8C8" }, "貨物": { lcd: "#6B4A18", led: "#FFB21F" }
+};
+const DEP_BOARD_TYPE_EN = { "新快速": "Special Rapid", "快速": "Rapid", "丹波路快速": "Tambaji Rapid", "特急": "Ltd. Exp.",
+                            "普通": "Local", "臨時": "Extra", "回送": "Out of Service", "貨物": "Freight", "区間快速": "Regional Rapid" };
+const DEP_BOARD_LINE_EN = { "JR京都線": "JR Kyoto Line", "JR神戸線": "JR Kobe Line", "琵琶湖線": "Biwako Line", "湖西線": "Kosei Line",
+                            "JR宝塚線": "JR Takarazuka Line", "JR東西線": "JR Tozai Line", "学研都市線": "Gakkentoshi Line",
+                            "嵯峨野線": "Sagano Line", "赤穂線": "Ako Line", "北陸線": "Hokuriku Line", "山陽線": "Sanyo Line" };
+/* 行先の英語 (方面の英語 DEP_BOARD_EN に足りないもの) */
+const DEP_BOARD_DEST_EN = {
+    "野洲": "Yasu", "西明石": "Nishi-Akashi", "網干": "Aboshi", "加古川": "Kakogawa", "須磨": "Suma", "神戸": "Kōbe",
+    "近江塩津": "Ōmi-Shiotsu", "堅田": "Katata", "永原": "Nagahara", "守山": "Moriyama", "篠山口": "Sasayamaguchi",
+    "福知山": "Fukuchiyama", "城崎温泉": "Kinosaki-Onsen", "豊岡": "Toyooka", "四条畷": "Shijōnawate", "京田辺": "Kyōtanabe",
+    "同志社前": "Dōshishamae", "関西空港": "Kansai Airport", "鳥取": "Tottori", "金沢": "Kanazawa", "近江舞子": "Ōmi-Maiko",
+    "彦根": "Hikone", "長岡京": "Nagaokakyō", "川西池田": "Kawanishi-Ikeda", "三田": "Sanda", "大津": "Ōtsu", "石山": "Ishiyama",
+    "近江八幡": "Ōmi-Hachiman", "二条": "Nijō", "放出": "Hanaten", "上郡": "Kamigōri", "白浜": "Shirahama", "新宮": "Shingū"
+};
+function depBoardDestEn(name) { return DEP_BOARD_DEST_EN[name] || DEP_BOARD_EN[name] || ""; }
+/** 日本語と英語を交互に出す (英語が無ければ日本語だけ) */
+function depBoardAltHtml(ja, en) {
+    if (!en) return ja;
+    return `<span class="dbd-alt"><span class="dbd-ja">${ja}</span><span class="dbd-en">${escapeLogHtml(en)}</span></span>`;
+}
+
+/** 種別の文字。「快速（高槻から普通）」のような長いものは2段 (上が種別・下が括弧の中) */
 function depBoardTypeHtml(label) {
     const esc = escapeLogHtml;
     const m = /^(.+?)\s*[（(](.+)[）)]$/.exec(label);
     if (m) return `<span class="dbd-chip-main">${esc(m[1])}</span><span class="dbd-chip-sub">${esc(m[2])}</span>`;
     return `<span class="dbd-chip-main">${esc(label)}</span>`;
 }
-
-/** 発車標の1行 */
-function depBoardRowHtml(r) {
+/** 特急の名前を2段に (「びわこエクスプレス4号」→ 上: 特急 / 下: 名前) */
+function depBoardTypeLabelHtml(r) {
     const esc = escapeLogHtml;
-    const st = DEP_BOARD_TYPE_STYLE[r.colorKey] || DEP_BOARD_TYPE_STYLE[r.train.type] || DEP_BOARD_TYPE_STYLE["臨時"];
-    const typeLong = r.typeLabel.replace(/\s*[（(].*$/, "").length >= 5;
-    const pl = r.platform === null || r.platform === undefined ? "−" : String(r.platform);
-    const plLong = pl.length > 2;
-    const noteHtml = r.notes.map(n => {
+    if (r.train.type === "特急" && r.typeLabel !== "特急")
+        return `<span class="dbd-chip-sub">特急</span><span class="dbd-chip-main is-name">${esc(r.typeLabel)}</span>`;
+    return depBoardTypeHtml(r.typeLabel);
+}
+/** 備考の字 (遅れは赤、ほかは橙。入らないぶんは省略記号) */
+function depBoardNotesHtml(r) {
+    const esc = escapeLogHtml;
+    return r.notes.map(n => {
         const cls = /^遅れ/.test(n) ? "is-delay" : /待/.test(n) ? "is-wait" : "";
         return `<span class="dbd-note ${cls}">${esc(n)}</span>`;
     }).join("");
-    return `<div class="dbd-row${r.label === "先発" ? " is-first" : ""}">` +
-        `<div class="dbd-c dbd-order">${esc(r.label)}</div>` +
-        `<div class="dbd-c dbd-type"><span class="dbd-chip${typeLong ? " is-long" : ""}" style="color:${st.led};border-color:${st.led};" title="${esc(r.typeLabel)}">${depBoardTypeHtml(r.typeLabel)}</span></div>` +
-        `<div class="dbd-c dbd-time">${esc(depBoardClock(r.sched))}</div>` +
-        `<div class="dbd-c dbd-dest${r.dest.length >= 5 ? " is-long" : ""}">${esc(r.dest)}</div>` +
-        `<div class="dbd-c dbd-cars">${r.cars ? r.cars + "<small>両</small>" : ""}</div>` +
-        `<div class="dbd-c dbd-plat${plLong ? " is-long" : ""}">${esc(pl)}</div>` +
-        `<div class="dbd-c dbd-notes">${noteHtml}</div></div>`;
+}
+/** 乗車位置 (LED の「列車名／乗車位置」の欄。印 + 1〜両数) */
+function depBoardPosHtml(r) {
+    const mark = { "新快速": "白△", "快速": "黄◇", "特急": "", "普通": "白○" }[r.train.type];
+    return (mark ? `<span class="dbd-pos-mark">${mark}</span>` : "") + (r.cars ? `<span class="dbd-pos-cars">1〜${r.cars}</span>` : "");
+}
+/** 行先 (日本語と英語を交互に。写真の「京都方面」「湖西線経由」の小さな前置きは、経由の情報が無いので出さない) */
+function depBoardDestHtml(r) {
+    const esc = escapeLogHtml;
+    return depBoardAltHtml(esc(r.dest), depBoardDestEn(r.dest));
 }
 
-/** 面1つぶんの見出し */
+/** 発車標の1行 (kind: "lcd" 液晶 / "led" LED) */
+function depBoardRowHtml(r, kind) {
+    const esc = escapeLogHtml;
+    const typeKey = DEP_BOARD_KIND_COLOR[r.colorKey] ? r.colorKey : DEP_BOARD_KIND_COLOR[r.train.type] ? r.train.type : "臨時";
+    const col = DEP_BOARD_KIND_COLOR[typeKey];
+    const typeLong = r.typeLabel.replace(/\s*[（(].*$/, "").length >= 5;
+    const typeEn = DEP_BOARD_TYPE_EN[r.typeLabel] || "";
+    const pl = r.platform === null || r.platform === undefined ? "−" : String(r.platform);
+    const destCls = `dbd-c dbd-dest${r.dest.length >= 5 ? " is-long" : ""}`;
+    const time = `<div class="dbd-c dbd-time">${esc(depBoardClock(r.sched))}</div>`;
+    if (kind === "led") {
+        return `<div class="dbd-row${r.label === "先発" ? " is-first" : ""}">` +
+            `<div class="dbd-c dbd-type"><span class="dbd-chip${typeLong ? " is-long" : ""}" style="color:${col.led}" title="${esc(r.typeLabel)}">` +
+            depBoardAltHtml(depBoardTypeLabelHtml(r), typeEn) + `</span></div>` +
+            `<div class="dbd-c dbd-pos">${depBoardPosHtml(r)}</div>` + time +
+            `<div class="${destCls}">${depBoardDestHtml(r)}</div>` +
+            `<div class="dbd-c dbd-notes">${depBoardNotesHtml(r)}</div></div>`;
+    }
+    return `<div class="dbd-row${r.label === "先発" ? " is-first" : ""}">` +
+        `<div class="dbd-c dbd-type"><span class="dbd-chip${typeLong ? " is-long" : ""}" style="background:${col.lcd}" title="${esc(r.typeLabel)}">` +
+        depBoardAltHtml(depBoardTypeLabelHtml(r), typeEn) + `</span></div>` +
+        `<div class="dbd-c dbd-notes">${depBoardNotesHtml(r)}</div>` + time +
+        `<div class="${destCls}">${depBoardDestHtml(r)}</div>` +
+        `<div class="dbd-c dbd-cars">${r.cars ? r.cars + "<small>両</small>" : ""}</div>` +
+        `<div class="dbd-c dbd-plat${pl.length > 2 ? " is-long" : ""}">${esc(pl)}</div></div>`;
+}
+
+/** 面1つぶんの見出し (路線記号・線名・方面・英語、欄の名前) */
 function depBoardHeadHtml(panel, stDisplay) {
     const esc = escapeLogHtml;
-    return `<div class="dbd-head"><span class="dbd-mark" style="background:${panel.mark.c}">${esc(panel.mark.s)}</span>` +
-        `<span class="dbd-dir"><b><span class="dbd-line">${esc(panel.line)}</span> <span class="dbd-to">${esc(panel.label[0])}</span></b>` +
-        `<small>${esc(panel.label[1])}</small></span>` +
-        `<span class="dbd-st"><b>${esc(stDisplay)}</b><small>Departures</small></span></div>` +
-        `<div class="dbd-cols"><span class="dbd-order"></span><span class="dbd-type">種別<small>Type</small></span>` +
-        `<span class="dbd-time">時刻<small>Time</small></span><span class="dbd-dest">行先<small>For</small></span>` +
-        `<span class="dbd-cars">両数<small>Cars</small></span><span class="dbd-plat">のりば<small>Track</small></span>` +
-        `<span class="dbd-notes">備考<small>Remarks</small></span></div>`;
+    const to = panel.label[0].replace(/方面$/, "");
+    const lineHtml = `<span class="dbd-mark" style="background:${panel.mark.c}">${esc(panel.mark.s)}</span>` +
+        `<span class="dbd-line"><b>${esc(panel.line)}</b><small>${esc(DEP_BOARD_LINE_EN[panel.line] || "")}</small></span>`;
+    const dirHtml = `<span class="dbd-dir"><b><span class="dbd-to">${esc(to)}</span><span class="dbd-hou">方面</span></b>` +
+        `<small>${esc(panel.label[1])}</small></span>`;
+    if (panel.kind === "led") {
+        const p = panel.rows.length && panel.rows[0].platform !== null && panel.rows[0].platform !== undefined ? String(panel.rows[0].platform) : "";
+        return `<div class="dbd-head"><span class="dbd-plno">${esc(p)}</span>${lineHtml}${dirHtml}</div>` +
+            `<div class="dbd-cols"><span class="dbd-type">種別<small>Type</small></span>` +
+            `<span class="dbd-pos">列車名／乗車位置<small>Train Name/Boarding Position</small></span>` +
+            `<span class="dbd-time">時刻<small>Departure Time</small></span><span class="dbd-dest">行先<small>Destination</small></span>` +
+            `<span class="dbd-notes">遅れ<small>Delay</small></span></div>`;
+    }
+    return `<div class="dbd-head">${lineHtml}${dirHtml}<span class="dbd-st"><b>${esc(stDisplay)}</b></span></div>` +
+        `<div class="dbd-cols"><span class="dbd-type">種別<small>Type</small></span>` +
+        `<span class="dbd-notes">遅れ<small>Delay</small></span><span class="dbd-time">時刻<small>Departure Time</small></span>` +
+        `<span class="dbd-dest">行先<small>Destination</small></span><span class="dbd-cars">両数<small>Cars</small></span>` +
+        `<span class="dbd-plat">のりば<small>Track</small></span></div>`;
 }
 
 /** 面1つぶんの全体 (見出し・行)。列車が無い面も空の行を並べて出す。compact は Super-TID の駅情報の中に出す版 */
 function depBoardPanelHtml(panel, stDisplay, opts) {
     const o = opts || {};
     const esc = escapeLogHtml;
+    const kind = panel.kind === "lcd" ? "lcd" : "led";
     const rows = panel.rows || [];
     const n = Math.max(1, panel.maxRows || 3);
-    let body = rows.map(depBoardRowHtml).join("");
+    let body = rows.map(r => depBoardRowHtml(r, kind)).join("");
     if (!rows.length) body += `<div class="dbd-row is-blank"><div class="dbd-empty">${esc(panel.emptyText || "")}</div></div>`;
     for (let i = Math.max(rows.length, 1); i < n; i++) body += '<div class="dbd-row is-blank"></div>';
-    return `<section class="dep-board${o.compact ? " is-compact" : ""}" data-line="${esc(panel.key || "")}">` +
-        depBoardHeadHtml(panel, stDisplay) + body + `</section>`;
+    return `<section class="dep-board is-${kind}${o.compact ? " is-compact" : ""}" data-line="${esc(panel.key || "")}">` +
+        depBoardHeadHtml(Object.assign({ kind: kind }, panel), stDisplay) + body + `</section>`;
 }
