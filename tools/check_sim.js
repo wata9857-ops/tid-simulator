@@ -89,10 +89,13 @@ function inspect(t) {
         KOSEI_PLACES.indexOf(t.startName) >= 0 || KOSEI_PLACES.indexOf(t.dest) >= 0;
     const isFukuchi = tid.indexOf('Fukuchi') >= 0 ||
         FUKUCHI_PLACES.indexOf(t.startName) >= 0 || FUKUCHI_PLACES.indexOf(t.dest) >= 0;
-    const isHonsen = !isTozai && !isKosei && !isFukuchi;
+    // 嵯峨野線 (京都〜園部) は京都支所の 221系・223系 4〜8両 (快速も 221系。js/24-service-rules.js の "sagano")
+    const isSagano = tid.indexOf('Sagano') >= 0 ||
+        (typeof SAGANO_PLACES !== 'undefined' && (SAGANO_PLACES.indexOf(t.startName) >= 0 || SAGANO_PLACES.indexOf(t.dest) >= 0));
+    const isHonsen = !isTozai && !isKosei && !isFukuchi && !isSagano;
 
     // (1) 新快速・快速に 221/207/321 を使わない
-    if ((t.type === '新快速' || t.type === '快速') && !isTozai && !isFukuchi) {
+    if ((t.type === '新快速' || t.type === '快速') && !isTozai && !isFukuchi && !isSagano) {
         if (vs.some(v => VEH.is221(v) || VEH.is207(v) || VEH.is321(v) || VEH.is6000(v))) {
             violate('新快速・快速に221系/207系/321系(6000番台含む)を使っていない', t);
         }
@@ -145,7 +148,7 @@ function inspect(t) {
     // (7) 米原〜敦賀と湖西線以外は、普通以上は6両以上
     const isHokuriku = (startIdx !== undefined && startIdx >= STATION_MAP['米原']) ||
         ['敦賀', '近江塩津', '長浜', '米原'].indexOf(t.dest) >= 0;
-    if (!isKosei && !isHokuriku && ['普通', '快速', '新快速'].indexOf(t.type) >= 0) {
+    if (!isKosei && !isSagano && !isHokuriku && ['普通', '快速', '新快速'].indexOf(t.type) >= 0) {
         if (cars < 6) violate('米原〜敦賀・湖西線以外は6両以上', t);
     }
     // (8) 編成番号の重複在線が無い

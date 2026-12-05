@@ -75,6 +75,21 @@ const EXPRESS_FLEET = {
         ids: ["H1", "H2", "H3", "H4", "H5", "H6", "H7"],
         notes: "播但線経由の気動車特急「はまかぜ」。キハ189系3両、多客期は6両。"
     },
+    /* 嵯峨野線・山陰本線の特急 (きのさき・はしだて・まいづる)。福知山の 289系 4両 (FG編成) と
+       3両の増結 (FH編成)。名前の判定は expressKeyFromName (はしだて・まいづる も同じ編成群) */
+    sanin: {
+        match: "きのさき",
+        label: "特急きのさき・はしだて・まいづる",
+        group: "FUKUCHIYAMA", base: "吹田総合車両所福知山支所",
+        type: "289系", cars: 4,
+        ids: ["FG401", "FG402", "FG403", "FG404", "FG405", "FG406", "FG407"],
+        notes: "山陰本線 (嵯峨野線) の特急「きのさき」「はしだて」「まいづる」。289系4両、3両を増結することがある。",
+        addon: {
+            type: "289系", cars: 3,
+            ids: ["FH301", "FH302", "FH303", "FH304", "FH305", "FH306", "FH307"],
+            notes: "山陰本線特急の増結用 289系3両編成。"
+        }
+    },
     hakuto: {
         match: "はくと",
         label: "特急スーパーはくと",
@@ -108,6 +123,8 @@ const EXPRESS_STABLE = {
                    start: { "向日町操": 3, "宮原操": 2 }, away: "福知山" },
     hamakaze:    { depots: ["向日町操"], map: { "京都": "向日町操" },
                    start: { "向日町操": 3 }, away: "浜坂" },
+    // 嵯峨野線の特急は京都で折り返して福知山方へ戻る (京都では留置しない。線路図の外の福知山に居る扱い)
+    sanin:       { depots: [], map: { "京都": "福知山", "園部": "福知山" }, start: {}, away: "福知山" },
     hakuto:      { depots: ["向日町操"], map: { "京都": "向日町操" },
                    start: { "向日町操": 2 }, away: "智頭" }
 };
@@ -314,7 +331,7 @@ const KYOTO_EARLY_RAPID = { fromH: 5 + 21 / 60, toH: 8 + 5 / 60, stops: ["長岡
 /** 朝の京都発の快速か。京都 (の手前) でいるべき線路を決めるときに1回だけ決め、列車番号ごとに覚える */
 function kyotoEarlyRapid(train, stIdx, hour) {
     if (!train || train.type !== "快速" || train.dir !== -1 || globalThis.__NO_KYOTO_EARLY) return false;
-    if (/Kosei|Fukuchi|Tozai|Hoppo/.test(train.trackId || "")) return false;
+    if (/Kosei|Fukuchi|Tozai|Sagano|Hoppo/.test(train.trackId || "")) return false;
     if (train.kyotoEarlyNo === train.trainNo) return true;
     if (stIdx !== STATION_MAP["京都"] || train.kyotoEarlyChecked === train.trainNo) return false;
     train.kyotoEarlyChecked = train.trainNo;
@@ -328,7 +345,7 @@ function kyotoEarlyRapid(train, stIdx, hour) {
 function serviceTrackIdAt(train, stIdx, hour, baseTrackId) {
     const tid = baseTrackId || train.trackId;
     // 分岐線・北方貨物線はこの規則の対象外
-    if (/Kosei|Fukuchi|Tozai|Hoppo/.test(tid)) return tid;
+    if (/Kosei|Fukuchi|Tozai|Ako|Sagano|Hoppo/.test(tid)) return tid;
     const head = (tid.indexOf("Up") === 0) ? "Up_" : "Down_";
     /* 指令の着発番線変更で、手前の駅で外側線⇔内側線を移る予約があれば、その区間は予約の線路を走る
        (js/13-train-hold.js の reservationTrackAt。例: 下り外の新快速を甲子園口 2番へ → 尼崎から下り内) */
@@ -358,6 +375,8 @@ function serviceContext(startName, type, trackId, dest, trainNo) {
                  TOZAI_PLACES.indexOf(startName) >= 0 || TOZAI_PLACES.indexOf(dest) >= 0,
         isKosei: trackId.indexOf("Kosei") >= 0 ||
                  KOSEI_PLACES.indexOf(startName) >= 0 || KOSEI_PLACES.indexOf(dest) >= 0,
+        isSagano: trackId.indexOf("Sagano") >= 0 ||
+                  SAGANO_PLACES.indexOf(startName) >= 0 || SAGANO_PLACES.indexOf(dest) >= 0,
         isFukuchi: trackId.indexOf("Fukuchi") >= 0 ||
                    FUKUCHI_PLACES.indexOf(startName) >= 0 || FUKUCHI_PLACES.indexOf(dest) >= 0
     };
@@ -410,6 +429,16 @@ const SERVICE_RULES = [
         profile: () => ({ groups: ["AKASHI"],
                           pred: (v) => VEH.is207(v) || VEH.is321(v),
                           minCars: 7, formations: [[7], [4, 3]], label: "東西線・学研都市線" })
+    },
+    {
+        id: "sagano",
+        label: "嵯峨野線の普通・快速 (京都支所の221系/223系のみ)",
+        /* 嵯峨野線 (京都〜園部) の普通・快速は吹田総合車両所京都支所の 221系 (4両・6両) と
+           223系 (2500番台・6000番台) で、4両〜8両。園部の電留線に滞泊する。 */
+        when: (c) => c.isSagano && (c.type === "普通" || c.type === "快速"),
+        profile: () => ({ groups: ["KYOTO"],
+                          pred: (v) => VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v)),
+                          minCars: 4, label: "嵯峨野線" })
     },
     {
         id: "kosei-local",
@@ -558,6 +587,7 @@ function formationMatches(formations, vehicles) {
 /** 列車名(運用名)に特急名が含まれていればそのキーを返す。無ければ null。 */
 function expressKeyFromName(trainNo) {
     const name = String(trainNo || "");
+    if (/はしだて|まいづる/.test(name)) return "sanin";
     for (const key in EXPRESS_FLEET) {
         if (name.indexOf(EXPRESS_FLEET[key].match) >= 0) return key;
     }

@@ -179,7 +179,7 @@ Train.prototype.executeTurnBack = function () {
             this.hasStoppedAtCurrent = false;
             // 回送は列車線 (外側線) を走らせる
             this.rerouteToOuter = true;
-            if (!this.sidingTurnPending && !/Kosei|Fukuchi|Tozai|Hoppo/.test(this.trackId) && this.trackId.indexOf("In") >= 0) {
+            if (!this.sidingTurnPending && !/Kosei|Fukuchi|Tozai|Sagano|Hoppo/.test(this.trackId) && this.trackId.indexOf("In") >= 0) {
                 this.attemptTrackSwitch(this.trackId.replace("In", "Out"), 20, true);
             }
             this.state = "waiting_start";
@@ -609,6 +609,8 @@ Train.prototype.executeTurnBack = function () {
             newTrackId = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
         } else if (this.trackId.indexOf("Ako") === 0) {
             newTrackId = newDir === 1 ? "Ako_Up" : "Ako_Down";      // ★赤穂線 (以前は本線の外側線になっていた)
+        } else if (this.trackId.indexOf("Sagano") === 0) {
+            newTrackId = newDir === 1 ? "Sagano_Up" : "Sagano_Down";   // 嵯峨野線
         } else {
             newTrackId = this.trackId.includes("Hoppo") ?
                 (newDir===1?"Up_Out":"Down_Out") : (newDir===1 ? "Up_"+(this.trackId.includes("In")?"In":"Out") : "Down_"+(this.trackId.includes("In")?"In":"Out"));

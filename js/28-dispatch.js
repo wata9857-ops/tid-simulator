@@ -111,7 +111,7 @@ const DISPATCH_FREIGHT_DESTS = ["吹田タ", "大阪タ", "百済タ", "安治�
 function dispatchDestinationCandidates() {
     const list = terminableStations();
     ["宮原操", "向日町操"].forEach(n => { if (list.indexOf(n) < 0) list.push(n); });
-    const lineOrder = { main: 0, ako: 1, fukuchi: 2, tozai: 3, kosei: 4 };
+    const lineOrder = { main: 0, ako: 1, fukuchi: 2, tozai: 3, kosei: 4, sagano: 5 };
     list.sort((a, b) => {
         const la = lineOrder[routeLineOf(a)] || 0, lb = lineOrder[routeLineOf(b)] || 0;
         if (la !== lb) return la - lb;
@@ -173,7 +173,8 @@ const DISPATCH_SUSPEND_TRACKS = [
     ["Kosei_Down", "湖西線 下り"], ["Kosei_Up", "湖西線 上り"],
     ["Fukuchi_Down", "JR宝塚線 下り"], ["Fukuchi_Up", "JR宝塚線 上り"],
     ["Tozai_Down", "JR東西線・学研都市線 下り"], ["Tozai_Up", "JR東西線・学研都市線 上り"],
-    ["Ako_Down", "赤穂線 下り"], ["Ako_Up", "赤穂線 上り"]
+    ["Ako_Down", "赤穂線 下り"], ["Ako_Up", "赤穂線 上り"],
+    ["Sagano_Down", "嵯峨野線 下り"], ["Sagano_Up", "嵯峨野線 上り"]
 ];
 
 /**

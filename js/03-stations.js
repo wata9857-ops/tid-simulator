@@ -124,6 +124,32 @@ Object.assign(STATION_PLATFORM_RULES, {
     "木津": { labels:["1"], lanes:[true] }
 });
 
+/* 嵯峨野線 (山陰本線 京都〜園部)。配線略図.net「山陰本線（京都～鳥取）」図01〜04 を描き起こしたもの
+   (haisenryakuzu.net/documents/jr/west/sanin_1/)。京都〜園部は全線複線 (2010年に複線化を終えた)。
+     梅小路京都西・丹波口・円町・花園・太秦・保津峡・馬堀・並河・千代川・八木・吉富 … 2面2線 (渡り線なし)
+     二条 … 島式1面2線 (高架。渡り線なし)
+     嵯峨嵐山 … 2面4線。上り本線 (いちばん外) と上りの待避線が島式、下り本線と下りの待避線が島式。
+                京都方ののどに 上り本線 → 下り本線 の片渡り (京都から来た当駅止まりがそのまま京都方へ折り返す)
+     亀岡 … 2面4線。上り本線 (単線並列ではない) と、下り本線から両端で分かれる中線・着発線。
+            京都方ののどに 上り本線 ↔ 下り本線 の片渡り。保守用車の側線 (図の上の行き止まり)
+     園部 … 2面4線。上下本線のあいだに両端とも両渡り (シーサス)。園部より先 (船岡方) は単線。
+            福知山方に電留線 (吹田総合車両所京都支所 園部派出) が櫛形に並ぶ (js/04-depots.js の "園部")
+   番線は 上り側 (京都方面) を先に書く。2面4線は ["4","3","2","1"] = 上りの外・上りの内・下りの内・下りの外。 */
+Object.assign(STATION_PLATFORM_RULES, {
+    "梅小路京都西": { labels:["2","1"], lanes:[true,true] }, "丹波口": { labels:["2","1"], lanes:[true,true] },
+    "二条": { labels:["2","1"], lanes:[true,true] }, "円町": { labels:["2","1"], lanes:[true,true] },
+    "花園": { labels:["2","1"], lanes:[true,true] }, "太秦": { labels:["2","1"], lanes:[true,true] },
+    "嵯峨嵐山": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
+    "保津峡": { labels:["2","1"], lanes:[true,true] }, "馬堀": { labels:["2","1"], lanes:[true,true] },
+    "亀岡": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
+    "並河": { labels:["2","1"], lanes:[true,true] }, "千代川": { labels:["2","1"], lanes:[true,true] },
+    "八木": { labels:["2","1"], lanes:[true,true] }, "吉富": { labels:["2","1"], lanes:[true,true] },
+    "園部": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
+    /* 京都駅の嵯峨野線ホーム (頭端式 31〜33番)。本線の「京都」とは別の札で持つ (platKey)。
+       30番 (関空特急はるか) の隣の 31番が、梅小路方の渡り線で本線 (下り外側線・上り外側線) につながる。 */
+    "京都 嵯峨野線": { labels:["33","32","31"], lanes:[true,true,true] }
+});
+
 /* JR東西線ブロックの東端。京橋の先、片町線の鴫野・放出まで作る。
    ここを伸ばすと線路・駅・留置場もそこまで描かれる。 */
 const TOZAI_EAST_IDX = W(67);
@@ -138,6 +164,13 @@ const TOZAI_THROUGH_DESTS = ["同志社前", "松井山手", "四条畷", "木�
 
 /* 相生から赤穂線へ入る行先 (相生より西で赤穂線の上にある駅) */
 const AKO_THROUGH_DESTS = ["播州赤穂", "坂越", "西相生", "長船", "岡山"];
+
+/* 京都から嵯峨野線へ入る行先 (嵯峨野線の駅と、園部より先で線路図の外の駅) */
+const SAGANO_THROUGH_DESTS = ["梅小路京都西", "丹波口", "二条", "円町", "花園", "太秦", "嵯峨嵐山",
+                              "保津峡", "馬堀", "亀岡", "並河", "千代川", "八木", "吉富", "園部",
+                              "福知山", "綾部", "東舞鶴", "天橋立", "豊岡", "城崎温泉"];
+/* 園部より先 (線路図の外)。ここへ行く列車は園部から線路図の外へ出る */
+const SAGANO_BEYOND = ["福知山", "綾部", "東舞鶴", "天橋立", "豊岡", "城崎温泉"];
 
 /* 尼崎より東 (大阪・京都方面) の本線の主要駅。
    JR宝塚線からここへ直通する列車は丹波路快速などで、
@@ -160,12 +193,14 @@ const SWITCHABLE_STATIONS = ["新三田", "宝塚", "川西池田", "塚口", "�
     // 姫路より西・学研都市線 (配線略図 (723)〜(728))
     "上郡", "相生", "網干", "英賀保", "播州赤穂",
     "徳庵", "四条畷", "長尾", "松井山手", "大住", "京田辺", "JR三山木", "祝園",
-    "同志社前", "木津"          // 単線上の1線の駅。そのまま向きを変える
+    "同志社前", "木津",         // 単線上の1線の駅。そのまま向きを変える
+    "嵯峨嵐山", "亀岡", "園部"  // 嵯峨野線 (配線略図.net 山陰本線 図03・図04)
 ];
 /* 待避 (追い抜き) ができる駅。これも方転できるかとは別。 */
 const OVERTAKE_STATIONS = ["新三田", "道場", "宝塚", "川西池田", "塚口", "放出","高槻","大阪","尼崎","芦屋","須磨","大久保","西明石","加古川", "宝殿", "草津", "野洲", "河瀬", "安土", "近江八幡", "能登川", "米原", "長浜", "近江塩津", "敦賀", "大津京", "おごと温泉", "堅田", "近江舞子", "安曇川", "近江今津", "永原",
     "上郡", "相生", "竜野", "網干", "英賀保", "播州赤穂",
-    "徳庵", "住道", "四条畷", "松井山手", "大住", "京田辺", "JR三山木", "祝園"];
+    "徳庵", "住道", "四条畷", "松井山手", "大住", "京田辺", "JR三山木", "祝園",
+    "嵯峨嵐山", "亀岡", "園部"];
 /* ★配線の上では待避できても、ふだんの運転では追い抜きをしない駅 (利用者の指摘)。
      学研都市線の快速は、徳庵・放出では普通を追い抜かない (実際のダイヤどおり)。
      放出の 2番・3番 は放出で始発・終着・折り返しをする列車だけが使う
@@ -189,6 +224,9 @@ const BRANCH_IDX = {
     "星田": 54, "河内磐船": 55, "津田": 56, "藤阪": 57, "長尾": 58, "松井山手": 59, "大住": 60,
     "京田辺": 61, "同志社前": 62, "JR三山木": 63, "下狛": 64, "祝園": 65, "西木津": 66, "木津": 67,
     "坂越": -8, "西相生": -7,
+    // 嵯峨野線 (京都[55] から 姫路方へ。Super-TID では京都の下から右へ伸びる)
+    "梅小路京都西": 54, "丹波口": 53, "二条": 52, "円町": 51, "花園": 50, "太秦": 49, "嵯峨嵐山": 48,
+    "保津峡": 47, "馬堀": 46, "亀岡": 45, "並河": 44, "千代川": 43, "八木": 42, "吉富": 41, "園部": 40,
     "大津京": 57, "唐崎": 58, "比叡山坂本": 60, "おごと温泉": 61, "堅田": 63, "小野": 64, "和邇": 65, "蓬莱": 67, "志賀": 68, "比良": 70, "近江舞子": 71, "北小松": 72, "近江高島": 74, "安曇川": 75, "新旭": 77, "近江今津": 78, "近江中庄": 79, "マキノ": 81, "永原": 82,
     "宮原操": 39, "吹田貨": 41
 };
@@ -215,6 +253,7 @@ const TRACKS = [
     { id: "Fukuchi_Up", label: "福知山線上り", dir: 1 }, { id: "Fukuchi_Down", label: "福知山線下り", dir: -1 },
     { id: "Tozai_Up", label: "東西線上り", dir: 1 }, { id: "Tozai_Down", label: "東西線下り", dir: -1 },
     { id: "Ako_Up", label: "赤穂線上り", dir: 1 }, { id: "Ako_Down", label: "赤穂線下り", dir: -1 },
+    { id: "Sagano_Up", label: "嵯峨野線上り", dir: 1 }, { id: "Sagano_Down", label: "嵯峨野線下り", dir: -1 },
     // 貨物ターミナルの着発線 (FREIGHT_TERMINALS)。旅客駅とは別の場所にある
     { id: "Frt_Himeji_Up", label: "姫路タ 上り着発線", dir: 1, type: "freight_terminal", terminal: "姫路タ" },
     { id: "Frt_Himeji_Down", label: "姫路タ 下り着発線", dir: -1, type: "freight_terminal", terminal: "姫路タ" },
@@ -321,7 +360,7 @@ function singleUnitAt(trackId, blockIndex) {
     return null;
 }
 const TOTAL_WIDTH = (STATIONS.length * UNITS_PER_STATION * BLOCK_WIDTH) + 200;
-const CANVAS_HEIGHT = 1300;
+const CANVAS_HEIGHT = 1540;   // 嵯峨野線の2段ぶん (240) 広げた
 const INTERVALS = { "普通": 650, "快速": 1250, "新快速": 1100, "特急": 5400, "貨物": 1600, "回送": 7200 };
 /* ★回送は新快速と同じ格 (利用者の指摘 ⑤)。以前は 7 で何よりも先に通していたが、
      逆に新快速と同格にしておかないと「新快速が来るから回送が待避する」「回送が来るから新快速が待つ」の
@@ -389,6 +428,21 @@ const TOZAI_STATIONS_MAP = _shiftKeys({
 const AKO_STATIONS_MAP = _shiftKeys({ "-9": "播州赤穂", "-8": "坂越", "-7": "西相生" });
 /* 赤穂線ブロックの範囲 (播州赤穂 〜 相生) */
 const AKO_WEST_IDX = W(-9), AKO_JUNCTION_IDX = W(-6);
+/* 嵯峨野線 (京都〜園部)。京都[55] は本線と同じ駅だが、嵯峨野線の線路は頭端式の 31〜33番に着く
+   (本線の番線とは別のレーン。番線の札は platKey() で「京都 嵯峨野線」に読み替える)。 */
+const SAGANO_STATIONS_MAP = _shiftKeys({
+    54: "梅小路京都西", 53: "丹波口", 52: "二条", 51: "円町", 50: "花園", 49: "太秦", 48: "嵯峨嵐山",
+    47: "保津峡", 46: "馬堀", 45: "亀岡", 44: "並河", 43: "千代川", 42: "八木", 41: "吉富", 40: "園部"
+});
+/* 嵯峨野線ブロックの範囲 (園部 〜 京都) */
+const SAGANO_WEST_IDX = W(40), SAGANO_JUNCTION_IDX = W(55);
+/* 京都駅の嵯峨野線ホームの札 (STATION_PLATFORM_RULES のキー) */
+const SAGANO_KYOTO_KEY = "京都 嵯峨野線";
+function isSaganoTrack(trackId) { return /^Sagano_/.test(trackId || ""); }
+/** 番線の表を引くときの駅の名前。京都の嵯峨野線の線路は「京都 嵯峨野線」(31〜33番) を見る */
+function platKey(stName, trackId) {
+    return (stName === "京都" && isSaganoTrack(trackId)) ? SAGANO_KYOTO_KEY : stName;
+}
 
 /* 貨物駅としての別名 (線路図の上下に出す)。
    ★旅客駅に貨物駅の名前を重ねるのはやめた (貨物ターミナルは FREIGHT_TERMINALS で別に持つ)。 */
@@ -626,6 +680,22 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
            分岐線の駅は上り線・下り線の2本の目印しか持たないので、
            2番 (真ん中の線) は上り線の側に寄せて置く (線路図で上下に広げて描く)。 */
         yPositions = [downOutY, upOutY + (downOutY - upOutY) * 0.15, upOutY];
+    }
+    /* ---- 嵯峨野線 (配線略図.net 山陰本線 図01〜04)。複々線の区間と横位置が重なるので、
+       既定の並べ方 (内側線を使う) に落ちないようにここで書く。 */
+    else if (stationName === SAGANO_KYOTO_KEY) {
+        // 頭端式。画面の上 (本線に近い側) から 31番・32番・33番。上下で番線を共有する
+        yPositions = [upOutY, (upOutY + downOutY) / 2, downOutY];
+    }
+    else if (stationName === "亀岡") {
+        // 上り本線 (4番) / 下り本線から分かれる中線 (3番)・下り本線 (2番)・下りの着発線 (1番)
+        yPositions = [upOutY, downOutY - 30, downOutY, downOutY + 30];
+    }
+    else if (stationName === "嵯峨嵐山" || stationName === "園部") {
+        yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15];
+    }
+    else if (stationBranchLine(stationName) === "sagano") {
+        yPositions = [upOutY, downOutY];
     }
     else if (stationName === "京田辺") {
         /* 画面の上 (下り側) から 1番 (待避線)・2番 (本線)・3番・4番 (木津方が行き止まり)。
@@ -915,6 +985,7 @@ const BRANCH_LINE_OF = {};
     add(FUKUCHI_STATIONS_MAP, "fukuchi");
     add(TOZAI_STATIONS_MAP, "tozai");
     add(AKO_STATIONS_MAP, "ako");
+    add(SAGANO_STATIONS_MAP, "sagano");
 })();
 
 /** その駅が属する分岐線 ("kosei"/"fukuchi"/"tozai"/"ako")。本線の駅なら null。 */
@@ -1510,6 +1581,7 @@ function stationUseBand(hour) {
  * 使える番線のレーン番号。制限が書かれていなければ null (= 制限なし)。
  */
 function stationRouteLanes(stName, trackId, mode) {
+    stName = platKey(stName, trackId);
     const def = STATION_ROUTES[stName];
     if (!def || !def[mode]) return null;
     const labels = def[mode][trackId];
@@ -1524,6 +1596,7 @@ function stationRouteLanes(stName, trackId, mode) {
 
 /** (駅, 線路, 番線名) → レーン番号。無ければ -1 */
 function stationLaneIndexOf(stName, trackId, label) {
+    stName = platKey(stName, trackId);
     const map = stationLaneMap(stName);
     const key = _laneKeyOf(trackId);
     const arr = _laneArrOf(stName, map, key) || [];
@@ -1550,6 +1623,7 @@ function canArriveAt(stName, trackId, lane) {
  * 進路の制限と、種別・時間帯ごとの使い分けを合わせたもの。
  */
 function stationPreferredLanes(stName, trackId, type, hour, mode) {
+    stName = platKey(stName, trackId);
     const allowed = stationRouteLanes(stName, trackId, mode || "arrive");
     const use = (STATION_PLATFORM_USE[stName] || {})[type];
     if (!use) return allowed;          // 使い分けの定義が無ければ進路の制限だけ
@@ -1609,6 +1683,7 @@ const STATION_NO_PLATFORM_TURNBACK = ["大阪", "新大阪"];
  *   4. 渡り線の定義が無い駅は、これまでどおり折り返せるものとする
  */
 function canTurnBackOnPlatform(stName, trackId, lane, toTrackId) {
+    stName = platKey(stName, trackId);
     if (STATION_NO_PLATFORM_TURNBACK.indexOf(stName) >= 0) return false;
     /* ★そもそも方転できない駅では、ホーム折り返しも構内折り返しもできない
        (js/03-stations.js の canReverseAt)。 */
@@ -1680,6 +1755,7 @@ function canTurnBackOnPlatform(stName, trackId, lane, toTrackId) {
  *   引上線・車両基地を通る折り返しは、それぞれの仕組み (js/35-sidings.js・入区) が線路をたどって行う。 */
 function oppositeTrackLinked(stName, fromTrackId, lane, toTrackId, fromLanes, toLanes) {
     if (!stName || !fromTrackId || !toTrackId) return false;
+    stName = platKey(stName, fromTrackId);
     if (fromTrackId === toTrackId) return true;
     if (fromLanes && toLanes && fromLanes === toLanes) return canDepartTo(stName, fromTrackId, lane, toTrackId);
     if (typeof STATION_REVERSE_SINGLE_LINE !== "undefined" && STATION_REVERSE_SINGLE_LINE[stName]) return true;
@@ -1753,6 +1829,7 @@ function trackDirOf(trackId) {
    通過・途中停車の列車は入らない (入ると前へ出られない)。 */
 const STATION_STUB_LANES = { "甲子園口": { Down_In: ["2"], deadEnd: -1, exitTo: "Up_In" } };   // exitTo … 折り返して出ていく本線   // deadEnd … 行き止まりの向き (-1 = 下り方 = 西宮方)
 function isStubLane(stName, trackId, lane) {
+    stName = platKey(stName, trackId);
     const def = STATION_STUB_LANES[stName];
     if (!def || !def[trackId]) return false;
     const e = stationLaneEntry(stName, trackId, lane);
@@ -1831,14 +1908,19 @@ const STATION_REVERSE_BY_CROSSOVER = {
     "大住":     [["Tozai_Up", "Tozai_Down"], ["Tozai_Up", "Tozai_Down"]],   // 単線の交換駅 (両端で1線にまとまる)
     "京田辺":   [["Tozai_Up", "Tozai_Down"], ["Tozai_Up", "Tozai_Down"]],   // 単線の交換駅 (4線)
     "JR三山木": [["Tozai_Up", "Tozai_Down"], ["Tozai_Up", "Tozai_Down"]],   // 単線の交換駅
-    "祝園":     [["Tozai_Up", "Tozai_Down"], ["Tozai_Up", "Tozai_Down"]]    // 単線の交換駅。放出方に両渡り
+    "祝園":     [["Tozai_Up", "Tozai_Down"], ["Tozai_Up", "Tozai_Down"]],   // 単線の交換駅。放出方に両渡り
+    // ---- 嵯峨野線 (配線略図.net 山陰本線 図03・図04)
+    "嵯峨嵐山": [["Sagano_Up", "Sagano_Down"]],                                 // 京都方に片渡り (上り本線→下り本線)
+    "亀岡":     [["Sagano_Up", "Sagano_Down"]],                                 // 京都方に片渡り
+    "園部":     [["Sagano_Up", "Sagano_Down"], ["Sagano_Up", "Sagano_Down"]]    // 京都方・船岡方の両方に両渡り
 };
 
 /* 単線上の1線しかない駅で、そのまま向きを変えて折り返す駅。
    線路が1本なので渡り線は要らない (上下で同じ番線を使う)。 */
 const STATION_REVERSE_SINGLE_LINE = {
     "同志社前": "単線上の1線の駅。着いた線路のまま向きを変えて京田辺方へ折り返す (画像728)",
-    "木津":     "学研都市線の終点。学研都市線のホームは1線で、そのまま折り返す (画像728)"
+    "木津":     "学研都市線の終点。学研都市線のホームは1線で、そのまま折り返す (画像728)",
+    "京都 嵯峨野線": "嵯峨野線の頭端式ホーム (31〜33番)。着いた番線のまま向きを変えて梅小路京都西方へ出る (配線略図.net 山陰本線 図01)"
 };
 
 /* ------------------------------------------------------------------ 終着列車の着発番線
@@ -1885,7 +1967,9 @@ const STATION_ARRIVAL_CROSSOVER = {
     "網干": { up: true, down: true },   "英賀保": { up: true, down: true },
     "徳庵": { up: true, down: false },  "四条畷": { up: true, down: true },
     "長尾": { up: true, down: true },   "松井山手": { up: true, down: false },
-    "祝園": { up: true, down: false }
+    "祝園": { up: true, down: false },
+    /* 嵯峨野線 … 渡り線は京都方ののど (下り列車が入ってくる側) だけ。園部は両方 */
+    "嵯峨嵐山": { up: false, down: true }, "亀岡": { up: false, down: true }, "園部": { up: true, down: true }
 };
 
 /**
@@ -2087,7 +2171,8 @@ function terminableStations(dir) {
         .concat(Object.values(KOSEI_STATIONS_MAP))
         .concat(Object.values(FUKUCHI_STATIONS_MAP))
         .concat(Object.values(TOZAI_STATIONS_MAP))
-        .concat(Object.values(AKO_STATIONS_MAP));
+        .concat(Object.values(AKO_STATIONS_MAP))
+        .concat(Object.values(SAGANO_STATIONS_MAP));
     names.forEach(n => {
         const st = STATIONS[STATION_MAP[n]];
         if (st && st.name === n && st.isSeparateLine) return;     // 向日町操は駅ではない (下で別に足す)
@@ -2155,7 +2240,9 @@ const STATION_SHARED_LANES = {
        上下どちらの列車も使う。どの線路からどの番線へ入れるかは STATION_ROUTES で決める。 */
     "相生": "all", "網干": "all", "英賀保": "all",
     "上郡": "all", "播州赤穂": "all", "坂越": "all", "西相生": "all",
-    "京田辺": "all", "同志社前": "all", "下狛": "all", "西木津": "all", "木津": "all"
+    "京田辺": "all", "同志社前": "all", "下狛": "all", "西木津": "all", "木津": "all",
+    /* 嵯峨野線 … 京都の 31〜33番は頭端式 (上下どちらの列車も使う)。園部は線区の端で、上下本線のあいだに両渡りがある */
+    "京都 嵯峨野線": "all", "園部": "all"
 };
 
 /** 番線の対応表から、その線路の列車が使うレーンの並びを返す (共有の駅は共有のぶん) */
@@ -2174,6 +2261,7 @@ function _laneArrOf(stName, map, key) {
  * 番線を共有する駅では、上り側・下り側の通し番号で引く。
  */
 function stationLaneEntry(stationName, trackId, lane) {
+    stationName = platKey(stationName, trackId);
     const map = stationLaneMap(stationName);
     const key = _laneKeyOf(trackId);
     const arr = _laneArrOf(stationName, map, key);
@@ -2197,8 +2285,8 @@ function freeOwnLane(lanes, train) {
 
 /** 分岐線・北方貨物線の線路IDを、駅の配線での線路IDに読み替える */
 function _laneKeyOf(trackId) {
-    if (/^(Kosei|Fukuchi|Tozai|Ako)_Up$/.test(trackId)) return "Up_Out";
-    if (/^(Kosei|Fukuchi|Tozai|Ako)_Down$/.test(trackId)) return "Down_Out";
+    if (/^(Kosei|Fukuchi|Tozai|Ako|Sagano)_Up$/.test(trackId)) return "Up_Out";
+    if (/^(Kosei|Fukuchi|Tozai|Ako|Sagano)_Down$/.test(trackId)) return "Down_Out";
     if (trackId === "Up_Hoppo") return "Up_Out";
     if (trackId === "Down_Hoppo") return "Down_Out";
     return trackId;
@@ -2235,6 +2323,7 @@ function laneVirtualY(stationName, trackId, lane) {
 function stationLaneY(stName, trackId, lane, upOutY, upInY, downInY, downOutY) {
     const e = stationLaneEntry(stName, trackId, lane);
     if (!e || !(e.index >= 0)) return null;
+    stName = platKey(stName, trackId);
     const ys = stationLaneYPositions(stName, upOutY, upInY, downInY, downOutY);
     return (ys[e.index] !== undefined) ? ys[e.index] : null;
 }
@@ -2253,11 +2342,13 @@ const JUNCTION_BRANCH_PLATFORMS = {
 function displayPlatformLabel(stName, trackId, lane) {
     const j = JUNCTION_BRANCH_PLATFORMS[stName];
     if (j && j[trackId]) return j[trackId];
-    if (/^(Kosei|Fukuchi|Tozai|Ako)_/.test(trackId) && !stationBranchLine(stName) &&
+    if (isSaganoTrack(trackId) && stName === "京都") return platformLabelOf(stName, trackId, lane);
+    if (/^(Kosei|Fukuchi|Tozai|Ako|Sagano)_/.test(trackId) && !stationBranchLine(stName) &&
         !STATION_SHARED_LANES[stName]) {
         const line = trackId.indexOf("Kosei") === 0 ? "湖西線"
                    : trackId.indexOf("Fukuchi") === 0 ? "宝塚線"
-                   : trackId.indexOf("Ako") === 0 ? "赤穂線" : "東西線";
+                   : trackId.indexOf("Ako") === 0 ? "赤穂線"
+                   : trackId.indexOf("Sagano") === 0 ? "嵯峨野線" : "東西線";
         return line + (trackDirOf(trackId) === 1 ? "上り" : "下り") + "着発線";
     }
     return platformLabelOf(stName, trackId, lane);

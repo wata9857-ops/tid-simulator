@@ -159,7 +159,10 @@ const FLEET_BASES = [
     { name: "野洲",     groups: ["ABOSHI", "MIYAHARA"],             weight: 12 },
     { name: "米原",     groups: ["ABOSHI"],                         weight: 12 },
     { name: "敦賀",     groups: ["ABOSHI"],                         weight: 6 },
-    { name: "近江今津", groups: ["KYOTO"],                          weight: 8 }
+    { name: "近江今津", groups: ["KYOTO"],                          weight: 8 },
+    /* 嵯峨野線の園部の電留線 (吹田総合車両所京都支所 園部派出)。221系・223系が夜を明かし、
+       朝の京都方面の始発になる (js/04-depots.js の "園部") */
+    { name: "園部",     groups: ["KYOTO"],                          weight: 9 }
 ];
 
 // 借り出しを試す留置場の数(近い順)。これを超えたら増備編成の検討へ進む。
@@ -189,6 +192,9 @@ const TOZAI_PLACES = ["京橋", "大阪城北詰", "大阪天満宮", "北新地
 const KATAMACHI_BEYOND = ["奈良", "加茂"];
 // 赤穂線の駅・行先 (相生で本線から分かれる)
 const AKO_PLACES = ["西相生", "坂越", "播州赤穂", "日生", "長船"];
+// 嵯峨野線の駅・行先 (京都で本線と同じ駅。京都は本線として扱う)
+const SAGANO_PLACES = ["梅小路京都西", "丹波口", "二条", "円町", "花園", "太秦", "嵯峨嵐山", "保津峡",
+    "馬堀", "亀岡", "並河", "千代川", "八木", "吉富", "園部", "綾部", "東舞鶴", "天橋立"];
 // 湖西線の駅・行先
 const KOSEI_PLACES = ["大津京", "唐崎", "比叡山坂本", "おごと温泉", "堅田", "小野", "和邇",
     "蓬莱", "志賀", "比良", "近江舞子", "北小松", "近江高島", "安曇川", "新旭", "近江今津",
@@ -210,6 +216,7 @@ function fleetHomeOf(startName) {
     if (startName === "鴫野") return "放出";
     if (startName === "篠山口" || startName === "福知山") return "新三田";
     if (startName === "永原" || startName === "堅田" || startName === "大津京") return "近江今津";
+    if (["嵯峨嵐山", "亀岡", "八木", "吉富", "綾部", "東舞鶴", "天橋立"].indexOf(startName) >= 0) return "園部";
     if (startName === "近江塩津") return "敦賀";
     if (startName === "長浜") return "米原";
     if (startName === "甲子園口" || startName === "塚本") return "宮原操";
@@ -269,6 +276,7 @@ function routeLineOf(name) {
     if (!name) return "main";
     if (TOZAI_PLACES.indexOf(name) >= 0) return "tozai";
     if (AKO_PLACES.indexOf(name) >= 0) return "ako";
+    if (SAGANO_PLACES.indexOf(name) >= 0) return "sagano";
     if (FUKUCHI_PLACES.indexOf(name) >= 0 || ["豊岡", "城崎温泉"].indexOf(name) >= 0) return "fukuchi";
     if (KOSEI_PLACES.indexOf(name) >= 0) return "kosei";
     return "main";
@@ -279,6 +287,7 @@ function routePosOf(name) {
     if (KATAMACHI_BEYOND.indexOf(name) >= 0) return TOZAI_EAST_IDX + 1;    // 木津より先
     if (["篠山口", "福知山", "豊岡", "城崎温泉"].indexOf(name) >= 0) return W(22);   // 新三田より先
     if (["日生", "長船"].indexOf(name) >= 0) return AKO_WEST_IDX - 1;           // 播州赤穂より先
+    if (["綾部", "東舞鶴", "天橋立"].indexOf(name) >= 0) return SAGANO_WEST_IDX - 1;   // 園部より先
     if (["三石", "岡山", "鳥取"].indexOf(name) >= 0) return STATION_MAP["上郡"] - 1; // 上郡より先
     const i = fleetIndexOf(name);
     return (i === null || i === undefined) ? null : i;
@@ -297,6 +306,13 @@ function routeDirection(a, b) {
     const AIOI = STATION_MAP["相生"];
     const sgn = (d) => (d > 0 ? 1 : d < 0 ? -1 : 0);
     if (la === lb) return sgn(ib - ia);
+    /* --- 嵯峨野線 (京都の頭端式ホーム 31〜33番から梅小路方へ出る)。
+           京都から嵯峨野線へは下り、嵯峨野線から京都へは上り。本線のほかの駅とは京都で方向転換が要る */
+    if (la === "sagano" || lb === "sagano") {
+        if (a === "京都") return -1;
+        if (b === "京都") return 1;
+        return 0;
+    }
     /* --- 赤穂線 (相生で本線とつながる。赤穂線は相生より西 = 下り方向)
            本線から赤穂線へは下り、赤穂線から本線 (相生以東) へは上り。
            ほかの分岐線へは本線を上ってそのまま入れる (尼崎・山科で方向を変えない) か、

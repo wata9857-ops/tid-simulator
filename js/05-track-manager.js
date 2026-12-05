@@ -31,6 +31,10 @@ class TrackManager {
         this.trackY["Down_In"] = currentY; currentY += 120;
         this.trackY["Down_Out"] = currentY; currentY += 100;
         this.trackY["Down_Hoppo"] = currentY; currentY += 140; // 少し広げる
+        /* 嵯峨野線 (京都〜園部)。京都の下・学研都市線 (河内磐船) の上に2段入れる
+           (CANVAS_HEIGHT もそのぶん広げてある)。横位置は京都[55]〜園部[40] で、湖西線 (山科[56]〜) とは重ならない */
+        this.trackY["Sagano_Down"] = currentY; currentY += 110;
+        this.trackY["Sagano_Up"] = currentY; currentY += 130;
         this.trackY["Kosei_Up"] = currentY; currentY += 120;   // ★湖西線追加
         this.trackY["Kosei_Down"] = currentY;                  // ★湖西線追加
         this.trackY["Fukuchi_Up"] = currentY;
@@ -119,8 +123,10 @@ class TrackManager {
                    湖西線などと同じく、範囲外はプレースホルダにする。 */
                 let isAko = trk.id.indexOf("Ako") === 0;
                 let validAko = (i >= AKO_WEST_IDX && i <= AKO_JUNCTION_IDX);
+                let isSagano = trk.id.indexOf("Sagano") === 0;
+                let validSagano = (i >= SAGANO_WEST_IDX && i <= SAGANO_JUNCTION_IDX);
                 /* 播州赤穂の位置 (インデックス0) は赤穂線だけ。本線の線路は上郡で終わる。 */
-                let isMainRow = !isKosei && !isFukuchi && !isTozai && !isAko;
+                let isMainRow = !isKosei && !isFukuchi && !isTozai && !isAko && !isSagano;
                 let mainGap = isMainRow && !!STATIONS[i].branchOnly;
                 let isInner = trk.id.includes("In") && !isHoppo;
                 let validInner = (i >= STATION_MAP["西明石"] && i <= STATION_MAP["草津"]);
@@ -128,7 +134,7 @@ class TrackManager {
                 // ★修正: 範囲外はプレースホルダ(-1000)にする判定を拡張
                 if ((isHoppo && !validHoppo) || (isKosei && !validKosei) ||
                     (isFukuchi && !validFukuchi) || (isTozai && !validTozai) ||
-                    (isInner && !validInner) || (isAko && !validAko) || mainGap) {
+                    (isInner && !validInner) || (isAko && !validAko) || (isSagano && !validSagano) || mainGap) {
                     trackBlocks.push({ index: trackBlocks.length, trackId: trk.id, isStation: false, x: -1000, y: this.trackY[trk.id], lanes: [null] });
                     if (i < STATIONS.length - 1) {
                         for (let k = 1; k <= BLOCKS_PER_STATION_GAP; k++) {
@@ -176,6 +182,15 @@ class TrackManager {
                         specialStation = true;
                     }
                     else { stName = "赤穂線通過"; laneCount = 1; specialStation = true; }
+                } else if (isSagano) {
+                    /* 京都は頭端式の 31〜33番 (本線の番線とは別のレーン。shareStationLanes で上下共有にする) */
+                    if (i === SAGANO_JUNCTION_IDX) { stName = "京都"; laneCount = 3; specialStation = true; }
+                    else if (SAGANO_STATIONS_MAP[i]) {
+                        stName = SAGANO_STATIONS_MAP[i];
+                        laneCount = branchLanes(stName, trk.id, 1);
+                        specialStation = true;
+                    }
+                    else { stName = "嵯峨野線通過"; laneCount = 1; specialStation = true; }
                 } else if (isTozai) {
                     if (i === W(36)) { stName = "尼崎"; laneCount = 1; specialStation = true; }
                     else if (TOZAI_STATIONS[i]) {
@@ -220,6 +235,7 @@ class TrackManager {
                                         (isTozai && !(i + 1 >= W(36) && i + 1 <= TOZAI_EAST_IDX)) ||
                                         (isInner && !(i + 1 >= STATION_MAP["西明石"] && i + 1 <= STATION_MAP["草津"])) ||
                                         (isAko && !(i + 1 >= AKO_WEST_IDX && i + 1 <= AKO_JUNCTION_IDX)) ||
+                                        (isSagano && !(i + 1 >= SAGANO_WEST_IDX && i + 1 <= SAGANO_JUNCTION_IDX)) ||
                                         (isMainRow && STATIONS[i + 1] && STATIONS[i + 1].branchOnly));
                     // ★修正: 斜め補間を行わず、純粋に一定のY座標（尼崎だけ本線）でブロックを生成する
                     for (let k = 1; k <= BLOCKS_PER_STATION_GAP; k++) {
@@ -326,7 +342,7 @@ class TrackManager {
             const hits = [];
             TRACKS.forEach(trk => {
                 const b = (this.blocks[trk.id] || []).find(x => x.x !== -1000 &&
-                    (x.isStation || x.hoppoStationName) && blockStationName(x) === st);
+                    (x.isStation || x.hoppoStationName) && platKey(blockStationName(x), trk.id) === st);
                 if (b) hits.push({ trk: trk, b: b });
             });
             if (!hits.length) continue;
