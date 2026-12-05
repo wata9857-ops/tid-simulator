@@ -397,15 +397,17 @@ function etaTrainRows(game, t) {
      (fn(train, 駅名, game) → 文字列 または null。Aシート など)。 */
 const DEP_BOARD_REMARK_HOOKS = [];
 const DEP_BOARD_ROW_LABELS = ["先発", "次発", "次々発", "　"];
+/* 種別の色。LED の発車標にならって、黒地に色の付いた字 (led) と細い枠で出す (利用者の指摘 2026-12)。
+   bg / fg は以前の帯の色 (ほかで使うときのため残す) */
 const DEP_BOARD_TYPE_STYLE = {
-    "新快速": { bg: "#0068B7", fg: "#FFFFFF" },
-    "快速": { bg: "#F08300", fg: "#000000" },
-    "丹波路快速": { bg: "#FFD600", fg: "#000000" },
-    "特急": { bg: "#D7000F", fg: "#FFFFFF" },
-    "普通": { bg: "#111111", fg: "#FFFFFF", bd: "#FFFFFF" },
-    "臨時": { bg: "#2E8B57", fg: "#FFFFFF" },
-    "回送": { bg: "#555555", fg: "#FFFFFF" },
-    "貨物": { bg: "#6B4A18", fg: "#FFFFFF" }
+    "新快速": { bg: "#0068B7", fg: "#FFFFFF", led: "#4FB4FF" },
+    "快速": { bg: "#F08300", fg: "#000000", led: "#FF9A1F" },
+    "丹波路快速": { bg: "#FFD600", fg: "#000000", led: "#FFD84A" },
+    "特急": { bg: "#D7000F", fg: "#FFFFFF", led: "#FF4A3D" },
+    "普通": { bg: "#111111", fg: "#FFFFFF", bd: "#FFFFFF", led: "#F2F2F2" },
+    "臨時": { bg: "#2E8B57", fg: "#FFFFFF", led: "#56E07A" },
+    "回送": { bg: "#555555", fg: "#FFFFFF", led: "#B8B8B8" },
+    "貨物": { bg: "#6B4A18", fg: "#FFFFFF", led: "#E0B060" }
 };
 /* 分岐線 (線路の名前の頭 → 線の名前・JR西日本の路線記号と色・方面)。本線は depBoardMainLine で決める */
 const DEP_BOARD_BRANCH = {
@@ -627,8 +629,7 @@ function depBoardRowHtml(r) {
     }).join("");
     return `<div class="dbd-row${r.label === "先発" ? " is-first" : ""}">` +
         `<div class="dbd-c dbd-order">${esc(r.label)}</div>` +
-        `<div class="dbd-c dbd-type"><span class="dbd-chip${typeLong ? " is-long" : ""}" style="background:${st.bg};color:${st.fg};` +
-        `${st.bd ? "border-color:" + st.bd + ";" : ""}" title="${esc(r.typeLabel)}">${depBoardTypeHtml(r.typeLabel)}</span></div>` +
+        `<div class="dbd-c dbd-type"><span class="dbd-chip${typeLong ? " is-long" : ""}" style="color:${st.led};border-color:${st.led};" title="${esc(r.typeLabel)}">${depBoardTypeHtml(r.typeLabel)}</span></div>` +
         `<div class="dbd-c dbd-time">${esc(depBoardClock(r.sched))}</div>` +
         `<div class="dbd-c dbd-dest${r.dest.length >= 5 ? " is-long" : ""}">${esc(r.dest)}</div>` +
         `<div class="dbd-c dbd-cars">${r.cars ? r.cars + "<small>両</small>" : ""}</div>` +

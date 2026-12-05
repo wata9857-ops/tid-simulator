@@ -5,9 +5,14 @@
    ★スマートフォンでも切れないように (利用者の指摘 2026-12)
      ・文字の大きさは面の幅 (コンテナクエリの cqi) に合わせた1つの目盛り (clamp) から em で決める。
        px の決め打ちの幅は使わない (列の幅は em と fr)。
-     ・面の幅が 640px より狭いときは両数を出さず、備考を2段目に回す。400px より狭いときは英語を出さない。
-       330px より狭いときは先発/次発の列も出さない。
-     ・長い種別 (「快速（高槻から普通）」) は2段 (上が種別・下が括弧の中)、長い行先・特急の名前は折り返す。 */
+     ・種別の列は狭く (em の決め打ち)、狭い面でも両数の列を残す。備考は同じ行の右端の列に1行で出し、
+       入らないぶんは省略記号 (…)。行の高さは変えない。400px より狭いときは英語を出さない。
+       330px より狭いときは先発/次発の列を出さない。
+     ・長い種別 (「快速（高槻から普通）」) は2段 (上が種別・下が括弧の中)、長い行先・特急の名前は折り返す。
+   ★見た目は JR西日本の駅の LED の発車標に寄せる (利用者の指摘 2026-12)
+     黒地・種別は色の付いた字と細い枠 (新快速=青 / 快速=橙 / 特急=赤 / 普通=白)・時刻と行先は白・
+     のりばは橙・両数は「12両」。ドットの字体は使えない (外部のフォントに頼らない) ので、等幅のゴシック
+     (MS ゴシック など) を太字にし、字間を広めにして、text-shadow で少し光らせる。 */
 #dep-board-modal {
     position: fixed; inset: 0; z-index: 9999; background: rgba(0, 0, 0, 0.82);
     justify-content: center; align-items: flex-start; overflow-y: auto; padding: 16px 0;
@@ -22,8 +27,9 @@
 .dep-board {
     container-type: inline-size; container-name: dbd;
     min-width: 0; max-width: 100%; box-sizing: border-box;
-    background: #050608; color: #fff; border: 2px solid #3a3f48; border-radius: 6px; overflow: hidden;
-    font-family: "Meiryo UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+    background: #000; color: #fff; border: 2px solid #3a3f48; border-radius: 6px; overflow: hidden;
+    font-family: "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", "Noto Sans Mono CJK JP", "Noto Sans JP", "Meiryo UI", monospace;
+    --dbd-white: #F4F4F0; --dbd-orange: #FF9A1F; --dbd-glow: 0 0 0.25em currentColor;
 }
 /* 文字の目盛り (これを 1em として、各列は em で決める) */
 .dbd-head, .dbd-cols, .dbd-row { font-size: 14px; font-size: clamp(12px, 2.6cqi, 20px); }
@@ -42,10 +48,10 @@
 .dbd-st b { font-size: 1.1em; }
 .dbd-dir small, .dbd-st small { font-size: 0.65em; color: #b9c2d0; font-weight: normal; }
 
-/* 列の幅 (見出しと行で同じ。px の決め打ちはしない) */
+/* 列の幅 (見出しと行で同じ。px の決め打ちはしない)。種別は狭い決め打ち、行先と備考が残りを分ける */
 .dbd-cols, .dbd-row {
     display: grid; align-items: center;
-    grid-template-columns: 3.6em minmax(0, 1.6fr) 5.2em minmax(0, 1.6fr) 3.2em 3.8em minmax(0, 1.3fr);
+    grid-template-columns: 3.4em 5.2em 4.8em minmax(0, 1.6fr) 3.4em 3.4em minmax(0, 1.2fr);
     grid-template-areas: "order type time dest cars plat notes";
 }
 .dbd-order { grid-area: order; }
@@ -55,33 +61,36 @@
 .dbd-cars { grid-area: cars; }
 .dbd-plat { grid-area: plat; }
 .dbd-notes { grid-area: notes; }
-.dbd-cols { background: #10141b; color: #aab3c2; padding: 0.25em 0; border-bottom: 1px solid #333a45; text-align: center; }
-.dbd-cols > span { font: 400 0.72em/1.2 "Meiryo UI", "Hiragino Kaku Gothic ProN", sans-serif; color: inherit; letter-spacing: 0; min-width: 0; }
+.dbd-cols { background: #0d0f12; color: #aab3c2; padding: 0.25em 0; border-bottom: 1px solid #333a45; text-align: center; }
+.dbd-cols > span { font: 400 0.72em/1.2 "Meiryo UI", "Hiragino Kaku Gothic ProN", sans-serif; color: inherit; letter-spacing: 0; text-shadow: none; min-width: 0; }
 .dbd-cols small { display: block; font-size: 0.75em; color: #7d8696; }
-.dbd-row { --dbd-row: 3.2em; min-height: var(--dbd-row); border-bottom: 1px solid #262b33; }
-.dbd-row.is-first { background: #0b1220; }
-.dbd-row.is-blank { background: #050608; }
-.dbd-c { text-align: center; padding: 0.25em 0.3em; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
-.dbd-order { font-size: 0.9em; font-weight: 700; color: #d8dde6; }
-.dbd-row.is-first .dbd-order { color: #fff; }
+.dbd-row { --dbd-row: 3em; height: var(--dbd-row); border-bottom: 1px solid #1c1f24; overflow: hidden; }
+.dbd-row.is-first { background: #05070b; }
+.dbd-row.is-blank { background: #000; }
+.dbd-c { text-align: center; padding: 0 0.25em; min-width: 0; overflow-wrap: anywhere; line-height: 1.1; font-weight: 700; text-shadow: var(--dbd-glow); }
+.dbd-order { font-size: 0.85em; color: #cfd4dc; letter-spacing: 0.05em; }
+.dbd-row.is-first .dbd-order { color: var(--dbd-white); }
 .dbd-chip { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box;
-            width: 100%; max-width: 8em; min-height: 1.9em; padding: 0.1em 0.2em; border: 2px solid transparent; border-radius: 0.15em;
-            font-size: 1.25em; font-weight: 700; line-height: 1.1; letter-spacing: 0.1em; white-space: normal; overflow-wrap: anywhere; }
-.dbd-chip.is-long { font-size: 0.95em; letter-spacing: 0; }
+            width: 100%; min-height: 1.9em; padding: 0.05em 0.1em; border: 1px solid currentColor; border-radius: 0.1em; background: transparent;
+            font-size: 1.05em; font-weight: 700; line-height: 1.05; letter-spacing: 0.08em; white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
+.dbd-chip.is-long { font-size: 0.78em; letter-spacing: 0; }
 .dbd-chip-main { display: block; }
-.dbd-chip-sub { display: block; font-size: 0.62em; letter-spacing: 0; font-weight: 700; }
-.dbd-time { font: 700 1.7em/1 Arial, "Meiryo UI", sans-serif; color: #ffcf33; white-space: nowrap; }
-.dbd-dest { font-size: 1.5em; font-weight: 700; letter-spacing: 0.05em; }
-.dbd-dest.is-long { font-size: 1.15em; letter-spacing: 0; }
-.dbd-cars { font: 700 1.2em/1 Arial, sans-serif; color: #e8ecf2; white-space: nowrap; }
-.dbd-cars small { font-size: 0.55em; margin-left: 0.1em; }
-.dbd-plat { font: 700 1.7em/1 Arial, sans-serif; color: #ffcf33; }
-.dbd-plat.is-long { font-size: 0.85em; }
-.dbd-notes { display: flex; flex-wrap: wrap; gap: 0.25em; justify-content: flex-start; }
-.dbd-note { display: inline-block; padding: 0.1em 0.45em; border-radius: 0.2em; font-size: 0.8em; font-weight: 700; background: #2a303b; color: #fff; }
-.dbd-note.is-delay { background: #b3001b; }
-.dbd-note.is-wait { background: #f0f0f0; color: #000; }
-.dbd-empty { grid-column: 1 / -1; padding: 0.4em 0.6em; text-align: center; color: #c8ced8; font-size: 1em; overflow-wrap: anywhere; }
+.dbd-chip-sub { display: block; font-size: 0.62em; letter-spacing: 0; }
+.dbd-time { font-size: 1.55em; line-height: 1; color: var(--dbd-white); letter-spacing: 0.04em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dbd-dest { font-size: 1.4em; color: var(--dbd-white); letter-spacing: 0.18em; }
+.dbd-dest.is-long { font-size: 1.05em; letter-spacing: 0.04em; }
+.dbd-cars { font-size: 1.1em; line-height: 1; color: var(--dbd-white); white-space: nowrap; letter-spacing: 0; }
+.dbd-cars small { font-size: 0.7em; margin-left: 0.05em; }
+.dbd-plat { font-size: 1.55em; line-height: 1; color: var(--dbd-orange); }
+.dbd-plat.is-long { font-size: 0.8em; }
+/* 備考は同じ行の右端に1行で。入らないぶんは省略記号 */
+.dbd-notes { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; text-shadow: none; }
+.dbd-note { display: inline; padding: 0.05em 0.35em; margin-right: 0.25em; border-radius: 0.15em; font-size: 0.78em; font-weight: 700;
+            background: #2a303b; color: #fff; letter-spacing: 0.04em; }
+.dbd-note.is-delay { background: transparent; color: #FF4A3D; border: 1px solid #FF4A3D; text-shadow: var(--dbd-glow); }
+.dbd-note.is-wait { background: transparent; color: var(--dbd-orange); border: 1px solid var(--dbd-orange); text-shadow: var(--dbd-glow); }
+.dbd-empty { grid-column: 1 / -1; padding: 0.3em 0.6em; text-align: center; color: var(--dbd-orange); font-size: 1em; font-weight: 700;
+             letter-spacing: 0.12em; text-shadow: var(--dbd-glow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ご案内の流れる行 (旅客向けの画面のモーダルの下に1つ) */
 .dbd-msg { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #050608; min-width: 0; }
@@ -97,32 +106,28 @@
 /* Super-TID の駅情報の中に出す版 (駅名・英語は出さない) */
 .dep-board.is-compact .dbd-st, .dep-board.is-compact .dbd-cols small, .dep-board.is-compact .dbd-dir small { display: none; }
 
-/* ---- 面の幅が狭いとき (スマートフォン・Super-TID の駅情報): 両数を出さず、備考を2段目に */
+/* ---- 面の幅が狭いとき (スマートフォン・Super-TID の駅情報): 列を詰める (両数・備考も同じ行に残す) */
 @container dbd (max-width: 640px) {
-    .dbd-cols, .dbd-row {
-        grid-template-columns: 2.9em minmax(0, 1.3fr) 4.8em minmax(0, 1.4fr) 3.2em;
-        grid-template-areas: "order type time dest plat" "notes notes notes notes notes";
-    }
-    .dbd-cars, .dbd-cols .dbd-notes { display: none; }
-    .dbd-c { padding: 0.2em 0.15em; }
-    .dbd-order { font-size: 0.8em; }
-    .dbd-time, .dbd-plat { font-size: 1.55em; }
-    .dbd-dest { font-size: 1.35em; letter-spacing: 0; }
-    .dbd-dest.is-long { font-size: 1.05em; }
-    .dbd-notes { justify-content: flex-end; padding-top: 0; }
-    .dbd-notes:empty { display: none; }
+    .dbd-cols, .dbd-row { grid-template-columns: 2.4em 3.7em 3.7em minmax(0, 1fr) 2.5em 2.4em minmax(0, 0.75fr); }
+    .dbd-c { padding: 0 0.1em; }
+    .dbd-order { font-size: 0.72em; letter-spacing: 0; }
+    .dbd-chip { font-size: 0.95em; letter-spacing: 0; }
+    .dbd-chip.is-long { font-size: 0.68em; }
+    .dbd-time, .dbd-plat { font-size: 1.3em; letter-spacing: 0; }
+    .dbd-dest { font-size: 1.2em; letter-spacing: 0.06em; }
+    .dbd-dest.is-long { font-size: 0.95em; letter-spacing: 0; }
+    .dbd-cars { font-size: 0.95em; }
+    .dbd-note { font-size: 0.68em; padding: 0 0.2em; }
 }
 @container dbd (max-width: 400px) {
     .dbd-cols small, .dbd-dir small, .dbd-st small { display: none; }
     .dbd-st b { font-size: 0.95em; }
     .dbd-dir b { font-size: 1.15em; }
-    .dbd-chip { font-size: 1.1em; letter-spacing: 0.04em; }
-    .dbd-chip.is-long { font-size: 0.85em; }
 }
 @container dbd (max-width: 330px) {
     .dbd-cols, .dbd-row {
-        grid-template-columns: minmax(0, 1.3fr) 4.6em minmax(0, 1.4fr) 3em;
-        grid-template-areas: "type time dest plat" "notes notes notes notes";
+        grid-template-columns: 3.6em 3.5em minmax(0, 1fr) 2.4em 2.3em minmax(0, 0.7fr);
+        grid-template-areas: "type time dest cars plat notes";
     }
     .dbd-order { display: none; }
 }
@@ -134,13 +139,9 @@
     .dep-board-panels { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .dbd-msg { gap: 6px; padding: 4px 6px; }
 }
-/* コンテナクエリの無いブラウザ: 画面の幅で狭い並びにする */
+/* コンテナクエリの無いブラウザ: 画面の幅で詰めた並びにする */
 @supports not (container-type: inline-size) {
     @media (max-width: 640px) {
-        .dbd-cols, .dbd-row {
-            grid-template-columns: 2.9em minmax(0, 1.3fr) 4.8em minmax(0, 1.4fr) 3.2em;
-            grid-template-areas: "order type time dest plat" "notes notes notes notes notes";
-        }
-        .dbd-cars, .dbd-cols .dbd-notes, .dbd-notes:empty { display: none; }
+        .dbd-cols, .dbd-row { grid-template-columns: 2.4em 3.7em 3.7em minmax(0, 1fr) 2.5em 2.4em minmax(0, 0.75fr); }
     }
 }
