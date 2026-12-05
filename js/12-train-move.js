@@ -72,10 +72,13 @@ function lineEndForBeyond(dest) {
 Train.prototype.terminalCrossArrival = function (nextBlock) {
     if (globalThis.__NO_CROSS) return null;
     if (!nextBlock || !isRealStationBlock(nextBlock)) return null;
-    if (["普通", "快速", "新快速"].indexOf(this.type) < 0) return null;
     if (this.serviceChange || this.trackChangeReservation) return null;
     const st = blockStationName(nextBlock);
     if (!st || st !== this.dest) return null;
+    /* ★ホームのままでは来た方へ渡れない駅 (灘の下りなど。js/03-stations.js の mustCrossOnArrival) では、
+         着くときに反対側のホームへ入るしかない。回送でも、反対側に1本しか空きが無くても入れる */
+    const must = trackDirOf(this.trackId) === this.dir && mustCrossOnArrival(st, this.dir);
+    if (["普通", "快速", "新快速"].indexOf(this.type) < 0 && !(must && this.type === "回送")) return null;
     if (this.nextAction && ["turnback", "depot"].indexOf(this.nextAction) < 0) return null;
     if (!canCrossArriveAt(st, this.dir)) return null;
     // 留置場に入る列車は反対側へ入れる意味が無い
@@ -89,7 +92,7 @@ Train.prototype.terminalCrossArrival = function (nextBlock) {
     const oppFree = oppB.lanes.filter(l => l === null).length;
     if (oppFree === 0) return null;
     const ownFree = nextBlock.lanes.filter(l => l === null).length;
-    if (oppFree < 2 && ownFree > 0) return null;
+    if (oppFree < 2 && ownFree > 0 && !must) return null;
     // 反対側の着発線のうち、折り返して出ていける番線 (外側から) を選ぶ
     let lane = -1;
     for (let l = oppB.lanes.length - 1; l >= 0; l--) {
@@ -810,6 +813,8 @@ Train.prototype.crossoverReliefEntry = function (nextBlock) {
     if (trackDirOf(this.trackId) !== this.dir) return null;
     const oppId = this.oppositeTrackId(st);
     if (!oppId || oppId === this.trackId) return null;
+    // ★出るときに反対側のホームから自分の線路へ戻れる形の渡り線 (向き) であること
+    if (!crossoverThroatAllows(st, oppId, "depart")) return null;
     const ob = this.game.trackMgr.blocks[oppId];
     const oppB = ob ? ob[nextBlock.index] : null;
     if (!oppB || oppB.x === -1000 || blockStationName(oppB) !== st) return null;

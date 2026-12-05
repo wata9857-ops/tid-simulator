@@ -262,7 +262,34 @@ function depotExtraStock(name) {
     }
     const wp = ServiceRules.workPool;
     if (wp) wp.locos.concat(wp.cars).forEach(v => { if (v.at === key) out.push(v); });
+    /* ★臨時の列車の専用車両 (検測車・除雪車・クモヤ・配給車・銀河・DD200。js/38k-rinji-variety.js の RV_STOCK_DEFS) と、
+         事業用・試運転の専用車両 (瑞風・キヤ141・681系の試運転編成。js/38b-night-work.js の WORK_STOCK_DEFS) も
+         居場所の構内に置く (2026-12 利用者の指摘 ⑤c)。走っている間は在庫に居ないので出ない */
+    if (typeof rvStock === "function") {
+        const rs = rvStock();
+        for (const k in rs) rs[k].forEach(v => { if (v.at === key) out.push(v); });
+    }
+    if (typeof workStockPool === "function") {
+        const ws = workStockPool();
+        for (const k in ws) {
+            const home = WORK_STOCK_HOME[k];
+            ws[k].forEach(v => { if ((v.at === undefined ? home : v.at) === key) out.push(v); });
+        }
+    }
     return out;
+}
+
+/* 事業用・試運転の専用車両 (js/38b-night-work.js の WORK_STOCK_DEFS) が、使っていないときに居る構内。
+   瑞風 … 宮原操 (団臨は宮原操から出入りする)。キヤ141・681系の試運転編成 … 向日町操 (吹田総合車両所京都支所)。
+   保守用車・近畿車輛の新製車は構内図の範囲の外なので置かない */
+const WORK_STOCK_HOME = { mizukaze: "宮原操", kiya141: "向日町操", k681_3: "向日町操", k681_6: "向日町操" };
+
+/** 留置場に置く車両の種類 (構内図の色・置く線の決め方)。loco / workcar / special (銀河・瑞風) / express */
+function depotExtraKind(v) {
+    if (v.isLoco) return "loco";
+    if (v.isExpress || v.expressKey) return "express";
+    if (v.rvKey === "ginga" || v.workStock === "mizukaze") return "special";
+    return "workcar";
 }
 
 /** 留置場の待機編成の数 (通勤形＋特急編成・機関車)。表示用。 */
@@ -272,6 +299,7 @@ function depotIdleCount(game, name) {
 
 /** 消滅済み・すでに本線へ出た列車を在線リストから取り除く。毎Tick呼ぶ。 */
 function depotPrune() {
+    if (typeof DepotYard !== "undefined") DepotYard.tick();       // 構内の入換 (出発準備線へ・留置線へ)
     for (const name in DEPOTS) {
         const list = DEPOTS[name].trains;
         for (let i = list.length - 1; i >= 0; i--) {
@@ -418,7 +446,54 @@ function depotBuildLayouts() {
             x1: t.x1, y1: t.y, x2: t.x2, y2: (t.y2 !== undefined) ? t.y2 : t.y
         }));
         L.groups = G.groups.map((n, i) => ({ name: n, tracks: L.tracks.filter(t => t.group === i) }));
+        depotClearSections(L, G);
     }
+}
+
+/* ------------------------------------------------------------------ 転てつ器・はしごの上に置かない (2026-12 利用者の指摘 ⑤b)
+
+   配線略図から読み取った線 (x1〜x2) には、途中で別の線が分かれる転てつ器・はしご (ladder)・
+   ダイヤモンドクロッシングが載っている所がある (向日町操の着発線・入出区線、宮原操の着発線など)。
+   その上に編成を置くと、転てつ器の上で留置していることになる。
+   線の上で斜めの線 (rail・main) が交わる所を転てつ器とみなし、その前後 DEPOT_FOUL_PT
+   (車両接触限界標までの長さ。約半両) を除いた「いちばん長い区間」だけを留置に使う。
+   出入りする側の端 (open) も、はしごにつながるので同じだけ空ける。車止めの側は空けない。
+     t.full … 図の上の両数 (線の全長)。t.cars … 留置に使える両数。t.off … 使える区間の始まり (x1 側から両の単位)
+     t.cx1 / t.cx2 … 使える区間の x */
+const DEPOT_FOUL_PT = 1.6;
+function depotClearSections(L, G) {
+    const segs = (str) => (str || "").split(" ").filter(Boolean).map(q => q.split(",").map(Number)).filter(a => a.length === 4);
+    const diag = segs(G.rail).concat(segs(G.main)).filter(a => Math.abs(a[1] - a[3]) > 0.3);
+    L.tracks.forEach(t => {
+        t.full = t.cars;
+        const len = t.x2 - t.x1;
+        const per = len / Math.max(1, t.full);
+        let lo = t.x1, hi = t.x2;
+        if (t.open === "L" || t.open === "LR") lo += DEPOT_FOUL_PT;
+        if (t.open === "R" || t.open === "LR") hi -= DEPOT_FOUL_PT;
+        const cuts = [];
+        if (Math.abs(t.y2 - t.y1) <= 0.3) {
+            diag.forEach(a => {
+                const ylo = Math.min(a[1], a[3]), yhi = Math.max(a[1], a[3]);
+                if (t.y1 < ylo - 0.2 || t.y1 > yhi + 0.2) return;
+                const x = a[0] + (a[2] - a[0]) * ((t.y1 - a[1]) / ((a[3] - a[1]) || 1e-9));
+                if (x > t.x1 + 0.8 && x < t.x2 - 0.8) cuts.push(x);
+            });
+        }
+        cuts.sort((a, b) => a - b);
+        // 転てつ器の前後を除いた区間のうち、いちばん長いもの
+        let best = null, a = lo;
+        cuts.concat([Infinity]).forEach(c => {
+            const b = Math.min(hi, c === Infinity ? hi : c - DEPOT_FOUL_PT);
+            if (b - a > (best ? best[1] - best[0] : 0)) best = [a, b];
+            if (c !== Infinity) a = Math.max(a, c + DEPOT_FOUL_PT);
+        });
+        if (!best) best = [lo, lo];
+        t.cx1 = best[0]; t.cx2 = best[1];
+        t.cuts = cuts;
+        t.off = (t.cx1 - t.x1) / per;
+        t.cars = Math.max(0, Math.floor((t.cx2 - t.cx1) / per + 1e-6));
+    });
 }
 
 /* ==== DEPOT_GEOM ここから (tools/extract_depot_layouts.py が書き出す。手で直さない) ==== */
@@ -1058,8 +1133,18 @@ depotBuildLayouts();
      ・全部が奥にいるときは、手前の編成をいったん引き出す入換をしたものとして、回数と時間を記録する
        (DepotYard.stats。1本動かすごとに SHUNT_SEC 秒)
 */
+/* ■ 入換の動きの表示 (2026-12 利用者の指摘 ⑤a)
+     ・出庫 … 出区の決まった列車 (出区待ち) の編成を、発車の前にあらかじめ出発準備線 (着発線・入出区線) へ入換で移しておく。
+              手前に編成がいれば、それを引き出して戻す入換を先にする。発車を遅らせないように、
+              出区までの残り時間に収まるよう縮めて行う (STAGE_SEC・SHUNT_SEC が上限)
+     ・入庫 … 着発線 (入出区線) に着いた編成を、決まった留置線へ入換で移す (ENTER_SEC)
+     動きは s.moves に { kind, key, from, to, start, sec } で持ち、構内図 (js/22-depot-view.js) が
+     進み具合 (0〜1) に合わせて線の上を動かして描く。出発準備線へ移った編成は s.stage に持つ。 */
 const DepotYard = {
     SHUNT_SEC: 240,          // 手前の編成を1本引き出して戻す入換の時間 (秒)
+    STAGE_SEC: 300,          // 留置線から出発準備線へ移す入換の時間 (秒)
+    ENTER_SEC: 240,          // 着発線から留置線へ移す入換の時間 (秒)
+    TICK_SEC: 30,            // 出区待ちを見て入換を始める間隔 (秒)
     GAP: 0.4,                // 編成と編成のあいだ (両)
     st: {},
     game: null,
@@ -1080,7 +1165,8 @@ const DepotYard = {
         if (!this.has(name)) return null;
         let s = this.st[name];
         if (!s) {
-            s = { rows: {}, where: {}, units: {}, reserved: {}, overflow: [], shunts: 0, shuntSec: 0, log: [] };
+            s = { rows: {}, where: {}, units: {}, reserved: {}, overflow: [], shunts: 0, shuntSec: 0, log: [],
+                  moves: [], stage: {}, ready: false };
             DEPOT_LAYOUTS[name].tracks.forEach(t => { s.rows[t.id] = []; });
             this.st[name] = s;
         }
@@ -1130,7 +1216,8 @@ const DepotYard = {
                     this.record(name, s, k, blk, t);
                 }
                 row.splice(row.indexOf(k), 1);
-                delete s.where[k]; delete s.units[k]; delete s.reserved[k];
+                delete s.where[k]; delete s.units[k]; delete s.reserved[k]; delete s.stage[k];
+                s.moves = s.moves.filter(m => m.key !== k);
             });
         }
         s.overflow = s.overflow.filter(k => keys[k]);
@@ -1140,7 +1227,90 @@ const DepotYard = {
             s.units[it.key] = it;
             this.place(name, s, it);
         });
+        s.ready = true;          // 最初の1回 (起動のときの在線) は入庫の動きを付けない
         return s;
+    },
+
+    now() { return (typeof game !== "undefined" && game) ? game.currentTime : 0; },
+
+    /** 出発準備線 (着発線 → 入出区線 の順)。使える両数のある線 */
+    stageTracks(name) {
+        const L = DEPOT_LAYOUTS[name];
+        const arr = L.tracks.filter(t => t.kind === "arrival" && t.cars > 0);
+        return arr.length ? arr : L.tracks.filter(t => t.kind === "siding" && t.cars > 0);
+    },
+    /** 空いている出発準備線 (いま準備線に居る編成の両数がいちばん少ない線) */
+    pickStage(name, s, cars, key) {
+        const used = {};
+        for (const k in s.stage) if (s.stage[k] !== s.where[k]) used[s.stage[k]] = (used[s.stage[k]] || 0) + (s.units[k] ? s.units[k].cars + this.GAP : 0);
+        // ★自分が居る線が出発準備線なら、そのまま (動かさない)
+        const own = this.stageTracks(name).find(t => t.id === s.where[key]);
+        if (own) return own;
+        let best = null, bu = Infinity;
+        this.stageTracks(name).forEach(t => {
+            // 留置に使っている (編成が並んでいる) 線には入れない。両数に収まること (転てつ器の上にはみ出さない)
+            if (s.rows[t.id].length) return;
+            const u = used[t.id] || 0;
+            if (u + cars > t.cars + 0.01) return;
+            if (u < bu) { bu = u; best = t; }
+        });
+        return best;
+    },
+
+    /** 出区待ちの編成を出発準備線へ移す入換を組む。出区までの残り (sec) に収まるように縮める */
+    stageOut(name, s, key, remain) {
+        const id = s.where[key];
+        if (!id || s.stage[key]) return;
+        const u = s.units[key];
+        const st = this.pickStage(name, s, u ? u.cars : 4, key);
+        if (!st) return;
+        const now = this.now();
+        const blk = this.blockersOf(name, s, key).filter(b => !s.stage[b]);
+        const natural = blk.length * this.SHUNT_SEC + this.STAGE_SEC;
+        const k = Math.min(1, Math.max(30, (remain || 0) - 30) / natural);
+        let at = now;
+        blk.forEach(b => {
+            s.moves.push({ kind: "入換", key: b, from: s.where[b], to: s.where[b], start: at, sec: this.SHUNT_SEC * k, for: key });
+            at += this.SHUNT_SEC * k;
+        });
+        if (st.id !== id) s.moves.push({ kind: "出庫", key: key, from: id, to: st.id, start: at, sec: this.STAGE_SEC * k });
+        s.stage[key] = st.id;
+        this.stats.staged = (this.stats.staged || 0) + 1;
+    },
+
+    /**
+     * 出区待ちの列車の編成を見て、出発準備線への入換を始める (depotPrune から毎Tick呼ぶ。TICK_SEC ごと)。
+     * 終わった入換・入庫の動きを片付ける。
+     */
+    tick() {
+        const now = this.now();
+        if (now < (this._next || 0) && now >= (this._next || 0) - 2 * this.TICK_SEC) return;
+        this._next = now + this.TICK_SEC;
+        for (const name in DEPOTS) {
+            if (!this.has(name)) continue;
+            const dep = DEPOTS[name];
+            if (!this.st[name] && !dep.trains.length) continue;
+            const s = this.sync(name);
+            if (!s) continue;
+            s.moves = s.moves.filter(m => m.start + m.sec > now || m.kind === "出庫");
+            dep.trains.forEach(t => {
+                if (!t || t.state !== "in_depot" || !t.depotOutConfig || !t.vehicles) return;
+                // 着発線へ据え付ける車両所 (向日町操の prep) は、据え付けの時刻までに済ませる
+                const rem = (t.timer || 0) - (dep.prep && t.prepLead ? t.prepLead : 0);
+                t.vehicles.forEach(v => this.stageOut(name, s, v.fullId || v.id, rem));
+            });
+        }
+    },
+
+    /** 動いている (これから動く) 入換の一覧。構内図の表に出す */
+    activeMoves(name) {
+        const s = this.st[name];
+        if (!s) return [];
+        const now = this.now();
+        return s.moves.map(m => Object.assign({}, m, {
+            progress: Math.max(0, Math.min(1, (now - m.start) / Math.max(1, m.sec))),
+            waiting: now < m.start, remain: Math.max(0, m.start + m.sec - now), item: s.units[m.key]
+        })).filter(m => m.item && (m.progress < 1 || m.kind === "出庫"));
     },
 
     /** 入庫: 線と位置を決める */
@@ -1148,9 +1318,12 @@ const DepotYard = {
         const L = DEPOT_LAYOUTS[name];
         const h = (typeof game !== "undefined" && game) ? ((game.currentTime / 3600) % 24) : 12;
         const daytime = h >= 6 && h < 20;
-        const cls = u.extra === "loco" ? "loco" : u.extra === "workcar" ? "work" : u.extra === "express" ? "express" : "emu";
+        const cls = u.extra === "loco" ? "loco" : u.extra === "workcar" ? "work" : (u.extra === "express" || u.extra === "special") ? "express" : "emu";
         let best = null, bestScore = Infinity;
+        const stagedOn = {};
+        for (const k in s.stage) if (s.stage[k] !== s.where[k]) stagedOn[s.stage[k]] = true;
         L.tracks.forEach((t, ti) => {
+            if (stagedOn[t.id]) return;         // 出発準備線に移した編成の居る線には入れない
             const used = this.usedCars(s, t.id);
             const row = s.rows[t.id];
             const need = u.cars + (row.length ? this.GAP : 0);
@@ -1158,7 +1331,10 @@ const DepotYard = {
             let sc = 0;
             // 線の種類と用途
             if (cls === "loco") sc += t.use === "loco" ? 0 : t.kind === "siding" ? 3 : t.kind === "stabling" ? 6 : 20;
-            else if (cls === "work") sc += t.kind === "siding" ? 0 : t.use === "loco" ? 2 : t.kind === "stabling" && t.use !== "express" ? 4 : 20;
+            /* 事業用車 (検測車・除雪車・クモヤ・配給車・工臨の貨車) は、事業用の「留置線」の線群を先に使う。
+               1〜2両のものは機待線にも置く。電留線の通勤形のあいだには置かない */
+            else if (cls === "work") sc += t.groupName === "留置線" ? -1 : t.kind === "siding" ? 0 :
+                t.use === "loco" ? (u.cars <= 2 ? 0.5 : 2) : t.kind === "stabling" && t.use !== "express" ? 4 : 20;
             else if (cls === "express") sc += t.use === "express" ? 0 : t.kind === "stabling" ? 5 : t.kind === "arrival" ? 8 : 25;
             else {
                 sc += { stabling: 0, arrival: 3, siding: 5, shed: 9, wash: 14, loco: 60 }[t.kind] || 0;
@@ -1189,6 +1365,11 @@ const DepotYard = {
         if (best.open === "LR") row.push(u.key);       // 通り抜けられる線は後ろに付ける (どちらの端からも出られる)
         else row.unshift(u.key);                       // 行き止まりの線は出口側 (いちばん手前) に入る
         s.where[u.key] = best.id;
+        // 入庫: 着発線 (入出区線) に着いてから留置線へ入換で移す (起動のときの在線は動かさない)
+        if (s.ready && typeof game !== "undefined" && game) {
+            const st = this.stageTracks(name)[0];
+            if (st && st.id !== best.id) s.moves.push({ kind: "入庫", key: u.key, from: st.id, to: best.id, start: this.now(), sec: this.ENTER_SEC });
+        }
     },
 
     record(name, s, key, blk, t) {
@@ -1255,7 +1436,38 @@ const DepotYard = {
             list.forEach(p => { p.item = s.units[p.key]; p.blockers = this.blockersOf(name, s, p.key).length; });
             out[t.id] = list;
         });
-        return { tracks: out, overflow: s.overflow.map(k => s.units[k]).filter(Boolean), state: s };
+        // 出発準備線に移った編成の位置 (準備線の使える区間に、出口側から順に)
+        const staged = {};
+        const stageAt = {};
+        for (const k in s.stage) {
+            const t = this.trackOf(name, s.stage[k]);
+            if (!t || !s.units[k] || s.stage[k] === s.where[k]) continue;     // 自分の線のまま出る編成は元の位置
+            const x = stageAt[t.id] || 0;
+            const c = Math.min(s.units[k].cars, Math.max(0, t.cars - x));
+            staged[k] = { track: t.id, from: x, to: x + c };
+            stageAt[t.id] = x + c + this.GAP;
+        }
+        // 入換の動き: 線ごとの位置 (from) から、動いた先 (to) までの途中
+        const moves = this.activeMoves(name);
+        const slotOf = (k, id) => (out[id] || []).find(p => p.key === k);
+        moves.forEach(m => {
+            const home = slotOf(m.key, m.kind === "入庫" ? m.to : m.from);
+            if (m.kind === "入庫") {
+                m.fromPos = { track: m.from, from: 0, to: Math.min(m.item.cars, (this.trackOf(name, m.from) || {}).cars || m.item.cars) };
+                m.toPos = home ? { track: m.to, from: home.from, to: home.to } : null;
+            } else if (m.kind === "出庫") {
+                m.fromPos = home ? { track: m.from, from: home.from, to: home.to } : null;
+                m.toPos = staged[m.key] || null;
+            } else {
+                // 手前の編成を出口の外まで引き出して、元の位置へ戻す
+                const t = this.trackOf(name, m.from);
+                m.fromPos = home ? { track: m.from, from: home.from, to: home.to } : null;
+                const out1 = t && t.open === "R" ? t.cars + 2 : -2 - m.item.cars;
+                m.toPos = home ? { track: m.from, from: out1, to: out1 + m.item.cars, back: true } : null;
+            }
+        });
+        return { tracks: out, overflow: s.overflow.map(k => s.units[k]).filter(Boolean), state: s,
+                 staged: staged, moves: moves.filter(m => m.fromPos && m.toPos) };
     }
 };
 
@@ -1296,15 +1508,16 @@ function depotYardItems(depotName, light) {
     });
     /* 特急編成・機関車 (depotExtraStock)。色を分けて出す */
     depotExtraStock(depotName).forEach(v => {
-        const loco = !!v.isLoco, wcar = !!v.isWorkCar;
+        const ek = depotExtraKind(v);
+        const loco = ek === "loco", wcar = ek === "workcar" || ek === "special";
         const spec = (!light && v.expressKey && typeof EXPRESS_FLEET !== "undefined") ? EXPRESS_FLEET[v.expressKey] : null;
         items.push({
             key: v.fullId || v.id, cars: v.cars || 1, kind: "idle",
-            extra: loco ? "loco" : wcar ? "workcar" : "express",
+            extra: ek,
             type: "留置", typeKey: (v.type || "") + "/" + (v.cars || 1),
             label: v.fullId || v.id,
             sub: light ? "" : (loco ? `${v.type} 機関車 (${v.base})`
-               : wcar ? `${v.type} ${v.cars}両 (${v.notes})`
+               : wcar ? `${v.type} ${v.cars}両 (${v.base ? v.base + " / " : ""}${v.notes})`
                : `${v.type} ${v.cars}両 (${spec ? spec.label : "特急"}${v.isAddon ? " 増結" : ""} / ${v.base})`),
             veh: v
         });
