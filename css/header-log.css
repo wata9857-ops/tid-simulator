@@ -342,3 +342,33 @@
 .rec-li-ans small { color: #5b6275; }
 .rec-open { margin-left: auto; border: 1px solid #8fa0c8; background: #eef2fc; color: #12305f;
             border-radius: 3px; padding: 2px 8px; cursor: pointer; font-size: 12px; }
+
+/* ===================================================== 記録の「臨時」: 工臨・単機・業務回送・保守用車・臨時列車の予定 (js/38i-rinji.js) */
+.rj-wrap { list-style: none; padding: 6px 8px 10px; }
+.rj-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: 6px; font-size: 13px; color: #1d2733; }
+.rj-head small { color: #5b6275; font-weight: normal; }
+.rj-legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.rj-legend-n { font-size: 11px; color: #5b6275; margin-right: 6px; }
+.rj-empty { padding: 20px 10px; text-align: center; color: #8d9aa6; font-size: 13px; }
+.rj-chip { display: inline-block; min-width: 3.2em; padding: 1px 6px; border-radius: 3px; font-size: 11px;
+           font-weight: bold; text-align: center; white-space: nowrap; line-height: 1.5; }
+.rj-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rj-table th { position: sticky; top: 0; background: #2c3e50; color: #fff; font-weight: bold; font-size: 11px;
+               padding: 4px 6px; text-align: left; white-space: nowrap; z-index: 1; }
+.rj-table td { padding: 4px 6px; border-bottom: 1px solid #e1e6ee; vertical-align: top; }
+.rj-group td { background: #e8eef8; color: #12305f; font-weight: bold; font-size: 12px; padding: 5px 6px; border-top: 2px solid #8fa0c8; }
+.rj-group small { color: #5b6275; font-weight: normal; margin-left: 4px; }
+.rj-no { font-weight: bold; font-family: Consolas, "MS Gothic", monospace; white-space: nowrap; }
+.rj-stn { font-weight: bold; white-space: nowrap; }
+.rj-time { color: #1b3e8a; font-family: Consolas, "MS Gothic", monospace; white-space: nowrap; }
+.rj-veh { color: #3f4658; font-size: 11px; max-width: 14em; }
+.rj-why { color: #1d2733; min-width: 14em; }
+.rj-st { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: bold; white-space: nowrap; }
+.rj-st-plan   { background: #e3ecfb; color: #0e3a8a; border: 1px solid #8fa8dc; }
+.rj-st-run    { background: #2e7d32; color: #fff; }
+.rj-st-done   { background: #eceff1; color: #607080; }
+.rj-st-cancel { background: #fde4e4; color: #b71c1c; text-decoration: line-through; }
+.rj-row-rj-st-run td { background: #f1faf1; }
+.rj-row-rj-st-done td, .rj-row-rj-st-cancel td { color: #8a94a3; }
+.rj-row-rj-st-done .rj-chip, .rj-row-rj-st-cancel .rj-chip { opacity: .55; }
+.rj-row:hover td { background: #f2f7fd; }

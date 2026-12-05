@@ -424,6 +424,8 @@ class TidUI {
         on("tid-log-staff",     () => { this.logTab = "staff"; this.renderLogs(); });
         on("tid-log-comm",      () => { this.logTab = "comm"; this.renderLogs(); });
         on("tid-log-inc",       () => { this.logTab = "inc"; this.renderLogs(); });
+        // 臨時の予定 (工臨・単機・業務回送・保守用車・臨時列車。js/38i-rinji.js)
+        on("tid-log-rinji",     () => { this.logTab = "rinji"; this._logSig = null; this.renderLogs(); });
         on("tid-report-close",  () => this.closeReport());
         on("tid-report-save",   () => this.saveReport());
         /* 記録の一覧の中のボタン (報告書を開く・連絡の詳細を開く) はまとめて受ける。
@@ -681,8 +683,10 @@ class TidUI {
             const mark = t.isManuallySuspended ? "【抑止】" :
                 t.minorTrouble ? "【障害】" :
                 t.state === "in_depot" ? "【留置】" : "";
+            // 工臨・単機・業務回送などの種別ラベル (js/38i-rinji.js。記録の「臨時」と同じ呼び名)
+            const rj = (typeof rinjiLabelOfTrain === "function") ? rinjiLabelOfTrain(t) : "";
             const veh = (t.vehicles && t.vehicles.length) ? " " + t.vehicles.map(v => v.id).join("+") : "";
-            return `<option value="${t.id}">${mark}${escapeLogHtml(t.trainNo || "(待機)")} ${escapeLogHtml(trainServiceLabel(t))} ${escapeLogHtml(t.dest || "")}${escapeLogHtml(veh)}</option>`;
+            return `<option value="${t.id}">${mark}${rj ? "[" + escapeLogHtml(rj) + "]" : ""}${escapeLogHtml(t.trainNo || "(待機)")} ${escapeLogHtml(trainServiceLabel(t))} ${escapeLogHtml(t.dest || "")}${escapeLogHtml(veh)}</option>`;
         }).join("");
 
         /* ★選んでいた列車が一覧から消えた (運用を終えた) 場合。
@@ -749,6 +753,7 @@ class TidUI {
                 : (t.eventTrain && t.eventTrainNo
                     ? row("臨時輸送", escapeLogHtml("臨時 " + t.eventTrainNo + " (" + eventSpecialName(t) + ") " +
                           (t.type === "回送" || t.serviceChange ? "の送り込み" : "の運用を終えてふだんの運用"))) : "")) +
+            ((typeof rinjiKindOfTrain === "function" && rinjiKindOfTrain(t)) ? row("臨時の種別", rinjiChipHtml(rinjiKindOfTrain(t))) : "") +
             row("始発", escapeLogHtml(t.startName || "—")) +
             row("編成", (t.vehicles || []).map(v =>
                 `<span class="tid-fleet" style="background:${(TID_FLEET_COLORS[v.group] || {}).bg}">${escapeLogHtml(v.fullId)}</span>`).join(" ") || "—") +
@@ -811,12 +816,13 @@ class TidUI {
     renderLogs() {
         const e = this.el("tid-logs");
         if (!e) return;
-        const tabs = { cmd: "tid-log-cmd", staff: "tid-log-staff", comm: "tid-log-comm", inc: "tid-log-inc" };
+        const tabs = { cmd: "tid-log-cmd", staff: "tid-log-staff", comm: "tid-log-comm", inc: "tid-log-inc", rinji: "tid-log-rinji" };
         Object.keys(tabs).forEach(k => {
             const tb = this.el(tabs[k]);
             if (tb) tb.classList.toggle("is-active", this.logTab === k);
         });
         if (this.logTab === "comm" || this.logTab === "inc") { this.renderRecords(e); return; }
+        if (this.logTab === "rinji") { this.renderRinji(e); return; }
         this._logSig = null;
 
         const rows = this.game.ui.logHistory.filter(l => l.type === this.logTab).slice(0, 60);
@@ -828,6 +834,20 @@ class TidUI {
                 `<span class="tid-log-chip" style="background:${src.hue}">${src.tag}</span>` +
                 `<span class="tid-log-body">${escapeLogHtml(l.msg)}</span></div>`;
         }).join("");
+    }
+
+    /**
+     * 臨時の予定 (工臨・返空・単機・業務回送・保守用車・臨時列車。js/38i-rinji.js)。
+     * 中身 (状態・時刻) が変わったときだけ描き直す (スクロールを保つため)。
+     */
+    renderRinji(e) {
+        if (typeof rinjiScheduleRows !== "function") { e.innerHTML = '<p class="tid-empty">臨時の予定の仕組みがありません。</p>'; return; }
+        const rows = rinjiScheduleRows(this.game);
+        const now = this.game.currentTime;
+        const sig = "rinji|" + Math.floor(now / 60) + "|" + rows.map(r => r.kind + r.no + r.status + r.dep + r.arr).join(",");
+        if (sig === this._logSig) return;
+        this._logSig = sig;
+        e.innerHTML = `<div class="rj-wrap rj-tid">${rinjiTableHtml(rows, now)}</div>`;
     }
 
     /**

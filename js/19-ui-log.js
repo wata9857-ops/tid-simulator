@@ -216,7 +216,7 @@ UIManager.prototype.renderLogList = function () {
     if (!ul) return;
 
     const view = this.currentLogView;
-    if (view === "comm" || view === "inc") { this.renderRecordList(ul); return; }
+    if (view === "comm" || view === "inc" || view === "rinji") { this.renderRecordList(ul); return; }
     const ofView = this.logHistory.filter(log => log.type === view);
 
     // --- タブ
@@ -309,8 +309,12 @@ UIManager.prototype.renderLogList = function () {
 UIManager.prototype.recordTabsHtml = function (view) {
     const R = this.game.records;
     const nComm = R ? R.comms.length : 0, nInc = R ? R.incidents.length : 0;
+    const nRinji = (typeof rinjiScheduleRows === "function")
+        ? rinjiScheduleRows(this.game).filter(r => r.status === "予定" || r.status === "運転中").length : 0;
     return `<button class="log-tab ${view === "comm" ? "is-active" : ""}" onclick="game.ui.setLogView('comm')">指令連絡<span class="log-tab-num">${nComm}</span></button>` +
-           `<button class="log-tab ${view === "inc" ? "is-active" : ""}" onclick="game.ui.setLogView('inc')">輸送障害<span class="log-tab-num">${nInc}</span></button>`;
+           `<button class="log-tab ${view === "inc" ? "is-active" : ""}" onclick="game.ui.setLogView('inc')">輸送障害<span class="log-tab-num">${nInc}</span></button>` +
+           // 臨時の予定 (工臨・単機・業務回送・保守用車・臨時列車。js/38i-rinji.js)
+           `<button class="log-tab ${view === "rinji" ? "is-active" : ""}" onclick="game.ui.setLogView('rinji')" title="工臨・単機・業務回送・保守用車・臨時列車の予定">臨時<span class="log-tab-num">${nRinji}</span></button>`;
 };
 
 UIManager.prototype.renderRecordList = function (ul) {
@@ -328,6 +332,11 @@ UIManager.prototype.renderRecordList = function (ul) {
     const bar = document.getElementById("log-filter-bar");
     if (bar) bar.innerHTML = "";
     ul.innerHTML = "";
+    if (view === "rinji") {
+        if (typeof rinjiScheduleRows !== "function") { ul.innerHTML = '<li class="log-empty">臨時の予定の仕組みがありません。</li>'; return; }
+        ul.innerHTML = `<li class="rj-wrap rj-classic">${rinjiTableHtml(rinjiScheduleRows(this.game), this.game.currentTime)}</li>`;
+        return;
+    }
     if (!R) { ul.innerHTML = '<li class="log-empty">記録の仕組みがありません。</li>'; return; }
     const esc = escapeLogHtml;
     if (view === "comm") {
