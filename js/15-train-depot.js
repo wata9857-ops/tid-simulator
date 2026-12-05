@@ -62,6 +62,21 @@ Train.prototype.enterDepot = function (stName) {
 };
 
 /**
+ * 宮原操行きが、新大阪の京都方の連絡線の分岐 (js/04-depots.js の isMiyaharaJunction) から宮原へ入る。
+ * 連絡線と宮原の構内は線路図に無いので、ここで入区 (留置場に空きが無ければ在庫に返して消す) にする。
+ */
+Train.prototype.enterMiyaharaLink = function () {
+    const depot = DEPOTS["宮原操"];
+    const h = (this.game.currentTime / 3600) % 24;
+    const cap = depot ? ((h >= 9.5 && h < 17.0) ? Math.floor(depot.capacity / 2) : depot.capacity) : 0;
+    if (this.type !== "貨物" && this.nextAction === "depot" && depot && depot.trains.length < cap) {
+        this.enterDepot("宮原操");
+    } else {
+        this.remove();
+    }
+};
+
+/**
  * 貨物ターミナルに着いた貨物列車の、荷役・機回し・次の列車への付け替え。
  *
  * 着発線 (js/03-stations.js の FREIGHT_TERMINALS) に止まったまま荷役・機回しをし、
@@ -220,7 +235,8 @@ Train.prototype.tryDepotOut = function (depotName, force = false, prepSec = 0) {
         if (!startBlock) startBlock = blks.find(b => b.hoppoStationName === actualStart);
         if (!startBlock && ["向日町操", "宮原操"].includes(actualStart)) {
             // 宮原操は新大阪の位置で本線につながる (北方貨物線に出ない旅客の出区)
-            if (actualStart === "宮原操") startBlock = blks.find(b => b.stationIdx === STATION_MAP["新大阪"]);
+            // ★新大阪の駅の中ではなく、新大阪の京都方の連絡線の分岐に出す (js/04-depots.js の miyaharaMainStartBlock)
+            if (actualStart === "宮原操") startBlock = miyaharaMainStartBlock(blks, this.depotOutConfig.dir, this.depotOutConfig.type);
             else startBlock = blks.find(b => b.hoppoStationName === "向日町操");
         }
 
@@ -228,7 +244,9 @@ Train.prototype.tryDepotOut = function (depotName, force = false, prepSec = 0) {
             let freeLane = -1;
             let lanes = startBlock.lanes;
             const prepDef = prepSec > 0 ? (depot.prep || null) : null;
-            if (prepDef) {
+            if (isMiyaharaJunction(targetTrackId, startBlock)) {
+                freeLane = (lanes[0] === null) ? 0 : -1;    // 駅間の1線
+            } else if (prepDef) {
                 /* 出区の準備: 着発線 (本線ではない線) にだけ据え付ける。keepFree 本は空けておく */
                 const yardLanes = [];
                 for (let l = 0; l < lanes.length; l++) {

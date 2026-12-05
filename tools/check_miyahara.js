@@ -51,6 +51,9 @@ function probe(g) {
             if (openOut.has(t)) { legsOut.push(openOut.get(t)); openOut.delete(t); }
             if (openIn.has(t)) {
                 const l = openIn.get(t);
+                // 新大阪の京都方の連絡線の分岐 (js/04-depots.js の isMiyaharaJunction) から宮原へ入った
+                const fb = g.trackMgr.blocks[t.trackId] && g.trackMgr.blocks[t.trackId][t.currBlockIndex];
+                if (isMiyaharaJunction(t.trackId, fb)) l.path.push('宮原操');
                 // 入区すると列車としては消える (編成は留置場の在庫へ。js/15-train-depot.js)
                 const last = l.path[l.path.length - 1];
                 if (t.startName === '宮原操' || last === '宮原操' || last === '新大阪') { l.done = true; l.end = hhmm(now); }
