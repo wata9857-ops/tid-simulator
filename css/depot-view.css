@@ -63,42 +63,55 @@
     vertical-align: 4px;
     border-top: 3px solid #d9d9d9;
 }
-.depot-legend .dl-shed { border-top-color: #6a5acd; }
+.depot-legend .dl-shed { border-top-color: #9a8cff; }
 .depot-legend .dl-wash { border-top-color: #1e90ff; }
 .depot-legend .dl-siding { border-top-color: #8a8a8a; }
 
 /* ------------------------------------------------------------ 配線図 */
+/* 配線略図 PDF から読み取った線をそのまま描く (js/22-depot-view.js)。座標の単位は pt。
+   図が大きいので、枠の中で縦横にスクロールさせ、拡大・縮小のボタンで大きさを変える */
 .depot-diagram {
     margin-bottom: 14px;
-    padding: 6px 4px;
+    padding: 4px;
     background: #11161c;
     border: 1px solid #2c3742;
     border-radius: 6px;
-    overflow-x: auto;
+    overflow: auto;
+    max-height: 58vh;
 }
-.depot-svg {
-    display: block;
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-    min-width: 560px;   /* これより狭いと線名が読めないので横スクロールさせる */
-}
+.depot-svg { display: block; }
+.depot-svg .dv-bg     { fill: #11161c; }
+.depot-svg .dv-main   { stroke: #c9d3dc; stroke-width: 1.15; fill: none; stroke-linecap: round; }
+.depot-svg .dv-rail   { stroke: #7d8a97; stroke-width: 0.85; fill: none; stroke-linecap: round; }
+.depot-svg .dv-thin   { stroke: #4a5560; stroke-width: 0.4; fill: none; }
+.depot-svg .dv-bldg   { fill: rgba(106,90,205,.14); stroke: #8c7ee0; stroke-width: 0.35; }
+.depot-svg .dv-plat   { fill: #59636d; stroke: none; }
+.depot-svg .dv-turntable { fill: rgba(255,213,79,.12); stroke: #ffd54f; stroke-width: 0.4; }
+.depot-svg .dv-track  { stroke: #d9d9d9; stroke-width: 0.95; stroke-linecap: round; }
+.depot-svg .dv-track-arrival { stroke: #9ccc65; }
+.depot-svg .dv-track-shed    { stroke: #9a8cff; }
+.depot-svg .dv-track-wash    { stroke: #4fa8ff; }
+.depot-svg .dv-track-siding  { stroke: #a0a0a0; stroke-dasharray: 2 0.8; }
+.depot-svg .dv-track-loco    { stroke: #d4884c; }
 
-.depot-svg .dv-main   { stroke: #ffffff; stroke-width: 2.5; }
-.depot-svg .dv-ladder { stroke: #6f7d8a; stroke-width: 1.6; fill: none; }
-.depot-svg .dv-track  { stroke: #d9d9d9; stroke-width: 2.5; }
-.depot-svg .dv-track-shed   { stroke: #6a5acd; }
-.depot-svg .dv-track-wash   { stroke: #1e90ff; }
-.depot-svg .dv-track-siding { stroke: #8a8a8a; stroke-dasharray: 7 3; }
-.depot-svg .dv-stop   { stroke: #ff7043; stroke-width: 2.5; }
-.depot-svg .dv-shed   { fill: rgba(106,90,205,.12); stroke: #6a5acd; stroke-width: 1; stroke-dasharray: 3 2; }
-
-.depot-svg .dv-label  { fill: #e0e6eb; font: bold 12px "Meiryo UI", sans-serif; }
-.depot-svg .dv-cap    { fill: #7b8996; font: 10px "Meiryo UI", sans-serif; }
-.depot-svg .dv-group  { fill: #4fc3f7; font: bold 11px "Meiryo UI", sans-serif; }
-.depot-svg .dv-dir    { fill: #ffd54f; font: bold 11px "Meiryo UI", sans-serif; }
-.depot-svg .dv-unit-text { font: bold 10.5px Consolas, "Courier New", monospace; text-anchor: middle; }
+.depot-svg .dv-label  { fill: #b9c4ce; font: bold 1.9px "Meiryo UI", sans-serif; }
+.depot-svg .dv-group  { fill: #4fc3f7; font: bold 2.4px "Meiryo UI", sans-serif; }
+.depot-svg .dv-dir    { fill: #ffd54f; font: bold 3px "Meiryo UI", sans-serif; }
+.depot-svg .dv-unit-text { font-family: Consolas, "Courier New", monospace; font-weight: bold; text-anchor: middle; }
 .depot-svg .dv-unit   { cursor: default; }
+.depot-svg .dv-unit-idle { stroke: #90a4ae; stroke-width: 0.2; }
+.depot-svg .dv-unit-out  { stroke: #ffeb3b; stroke-width: 0.45; }
+
+.depot-stats .ds-zoom { margin-left: auto; }
+.depot-stats .ds-zoom button {
+    margin-left: 4px;
+    padding: 3px 9px;
+    font-size: 12px;
+    cursor: pointer;
+}
+.depot-legend .dl-stab   { border-top-color: #d9d9d9; background: #555; }
+.depot-legend .dl-arr    { border-top-color: #9ccc65; }
+.depot-legend .dl-loco   { border-top-color: #d4884c; }
 
 /* ------------------------------------------------------------ 一覧表 */
 .depot-table {
@@ -149,3 +162,13 @@
     font-weight: bold;
 }
 .dt-badge-out { background: #e65100; }
+
+.depot-table tr.dt-group td {
+    padding: 4px 8px;
+    background: #eef4fa;
+    color: #1565c0;
+    font-weight: bold;
+    font-size: 11.5px;
+}
+.depot-table .dt-pos { width: 76px; white-space: nowrap; color: #45525f; }
+.depot-table .dt-blk { color: #c62828; }

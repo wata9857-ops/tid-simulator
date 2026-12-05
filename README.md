@@ -198,7 +198,23 @@ iOS / iPadOS の Safari にはキャンバスの大きさに上限があり、�
 ## 留置場と構内配線図
 
 `js/04-depots.js` の `DEPOT_LAYOUTS` が構内配線図です。
-同梱の配線略図をもとに、線群・留置線名・収容両数を書き起こしています。
+
+#### 配線略図 PDF から線をそのまま読み取る (2026-12)
+
+* 以前の構内図は線名と両数を櫛形に並べただけで、実物と違っていた (1本の線に8両まで、機関車の位置も適当)。
+* `tools/extract_depot_layouts.py` が同梱の配線略図 PDF (`配線図kougashitu pdf.pdf`・`sanyoukougashitu.pdf`・
+  `hukuchiyamatakaradukakougashitu.pdf`・`touzaikatamachikougashitu.pdf`・`koseisennkougashitu.pdf`) の描画命令から
+  線の座標を読み、`DEPOT_GEOM` (自動生成部分) を書き出す。車止め・分岐から行き止まりの側を、線の長さから両数を出す
+  (ホーム 39.3pt = 12両)。向日町操 87線・宮原操 66線など、長い線には何本もの編成が縦に並ぶ。
+  `python tools/extract_depot_layouts.py --debug 向日町操` で線の番号を振った確認用の画像が `.scratch/` にできる。
+* 敦賀 (北陸線の図が無い) と奈良支所 (線路図の外) だけは模式図。
+* 構内の並び順は `DepotYard` (js/04-depots.js) が持つ。入庫は線を選んで行き止まりの線では出口側に入れ
+  (特急は特急用の線、機関車は機待線、昼は通り抜けられる線、夜は行き止まりの奥)、出庫は `FleetManager.takeFrom` が
+  出口側に出られる編成を選ぶ。奥の編成しか無いときは入換 (1本 4分) として記録し、構内図に回数を出す。
+* `node tools/harness.js --seed=20260922 tools/check_depot_layout.js` で確かめる。
+* 残り: 駅の留置線 (尼崎) は図どおりだと線が少なく、朝に入りきらない編成を「その他」に出す。線名は配線略図に番号が無いので線群ごとに振った。
+
+以下は以前の説明 (元にした画像の対応)。
 
 本線上の【留置】の枠をクリックすると、構内図と在線一覧が開きます。
 どの留置線にどの編成が止まっているかが分かります。
