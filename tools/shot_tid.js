@@ -85,7 +85,7 @@ function startServer() {
     await page.evaluate(() => { game.incidents.clearAll('検証'); game.incidents.nextAt = Infinity; });
     await page.evaluate(h => { for (let i = 0; i < h * 3600 / CONFIG.TICK_SEC; i++) game.update(); }, hours);
 
-    if (area !== 'main') {
+    if (area) {     // 既定の線区は全線なので、本線 (main) も指定どおりに切り替える
         await page.evaluate(a => { game.tidRenderer.applyArea(a); }, area);
     }
     if (zoom !== 1) {

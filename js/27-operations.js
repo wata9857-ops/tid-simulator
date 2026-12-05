@@ -313,6 +313,7 @@ class OperationsManager {
         this.checkStockBalance(ct);
         this.checkNightReturn(ct);
         this.checkStationStabling(ct);   // 駅の夜間留置 (四条畷・須磨・堅田・宝塚など)
+        if (!this.day1Stabled) this.placeInitialStabling(ct);   // 起動の朝: 夜を明かした編成を駅に置く
         this.checkShortTurns(ct);        // 見合わせ区間・長い抑止の手前での折り返し
         this.planOvertakes(ct);          // 待避・先行の先読み
     }
@@ -1655,14 +1656,15 @@ OperationsManager.prototype.stabledAt = function (stName) {
  * 終着駅に着いた列車を、その駅で朝まで留置する。留置したら true
  * (js/14-train-turnback.js の executeTurnBack から呼ぶ)。
  */
-OperationsManager.prototype.tryStableOvernight = function (t, stName) {
+OperationsManager.prototype.tryStableOvernight = function (t, stName, initial) {
     const cfg = STATION_STABLING[stName];
     if (!cfg || globalThis.__NO_STATION_STABLING) return false;
     const g = this.game;
     const now = g.currentTime;
     const h = (now / 3600) % 24;
     const a = ttAbsHour(h);
-    if (a < stablingLineEnd(cfg.line) - 0.85 || a >= 27.5) return false;
+    // initial … 起動 (1日目の 4時) に、夜を明かした形で置くとき (placeInitialStabling)。時刻の窓は見ない
+    if (!initial && (a < stablingLineEnd(cfg.line) - 0.85 || a >= 27.5)) return false;
     if (["普通", "快速", "回送"].indexOf(t.type) < 0 || t.specialEvent || t.eventTrain) return false;
     if (!stablingLineTrack(cfg.line, t.trackId) || !t.vehicles || !t.vehicles.length) return false;
     const here = this.stabledAt(stName);
@@ -1670,7 +1672,7 @@ OperationsManager.prototype.tryStableOvernight = function (t, stName) {
     const morningTrack = (t.dir === cfg.dir) ? t.trackId : oppositeTrackAt(t.trackId, cfg.dir, stName);
     if (!cfg.dest.some(d => g.fleet.canServe(t.vehicles, stName, cfg.as, morningTrack, d, null))) return false;
     // その日の最後の列車がまだ来るなら、邪魔にならない番線が残るときだけ留置する
-    if (!this.stablingSafe(t, stName, cfg, morningTrack)) return false;
+    if (!initial && !this.stablingSafe(t, stName, cfg, morningTrack)) return false;
     // 翌朝の始発の向きの番線へ先に移す (夜のうちに方向を変えておく)
     if (t.dir !== cfg.dir && !this.moveToOppositeTrack(t, stName, cfg.dir)) return false;
 
@@ -1723,6 +1725,7 @@ OperationsManager.prototype.tryStableOvernight = function (t, stName) {
         }
     }
     this.stats.stabled = (this.stats.stabled || 0) + 1;
+    if (initial) return true;
     g.ui.updateBanner(`【夜間留置】${oldNo} は ${stName}駅で運用を終え、編成 ${t.vehicles.map(v => v.fullId).join("+")} は` +
                       `${stabledPlatformLabel(t)}で朝まで留置します (翌朝 ${stabledClock(leaveH)} 発の始発に充当)。`, "banner-blue");
     return true;
@@ -1816,6 +1819,70 @@ OperationsManager.prototype.checkStationStabling = function (ct) {
         g.ui.updateBanner(`【夜間留置の手配】翌朝の始発に備え、${cand.trainNo} の行先を ${oldDest} から ${st} に変更し、` +
                           `${st}駅で朝まで留置します。`, "banner-blue");
     }
+};
+
+/**
+ * 起動の朝 (1日目の 4時) に、駅泊の駅へ夜を明かした編成を置く (利用者の指摘 2026-12)。
+ *   ・以前は駅泊 (STATION_STABLING) が前の晩の終電で決まるので、起動した1日目の朝は駅に編成が無く、
+ *     駅泊の駅から出る始発は2日目からしか出なかった。
+ *   ・起動のときに、2日目以降と同じ形 (駅・本数・翌朝の向きの番線・発車時刻) で編成を置く。
+ *     編成は、その駅の始発 (cfg.as・cfg.dest) に入れるものを近くの車両所の在庫から選ぶ
+ *     (在庫の並びは起動ごとにシャッフルされているので、毎回ちがう編成になる)。
+ *   ・置き方は夜の留置と同じ tryStableOvernight (引上線があれば引上線へ)。朝の始発の付け方も同じ (stabledStep)。
+ *   ・番線は翌朝の向きの線路のうち、ホームがあって発車できる番線。cfg.minFree のある駅はその本数を空けておく。
+ */
+OperationsManager.prototype.placeInitialStabling = function (ct) {
+    this.day1Stabled = true;
+    if (globalThis.__NO_STATION_STABLING || globalThis.__NO_DAY1_STABLING) return;
+    const g = this.game;
+    const h = (ct / 3600) % 24;
+    if (h < 3.5 || h >= 4.5) return;                 // 起動の朝だけ (読み込み直しなどで昼に始まったときは置かない)
+    let placed = 0;
+    for (const st in STATION_STABLING) {
+        const cfg = STATION_STABLING[st];
+        const idx = STATION_MAP[st];
+        let tid;
+        if (cfg.line === "main") {
+            const inner = idx !== undefined && idx >= STATION_MAP["西明石"] && idx <= STATION_MAP["草津"];
+            tid = (cfg.dir === 1 ? "Up_" : "Down_") + (inner ? "In" : "Out");
+        } else tid = cfg.line + (cfg.dir === 1 ? "_Up" : "_Down");
+        const blk = stationBlockOn(g, tid, st);
+        if (!blk) continue;
+        for (let n = this.stabledAt(st).length; n < cfg.max; n++) {
+            // 夜の留置と同じ判定 (stablingSafe): その駅をこれから通る列車が居なければ番線を埋めてよい。
+            // 居るときは翌朝の向きの番線を1本 (大阪は minFree 本) 空けておく
+            if (!this.stablingSafe(null, st, cfg, tid)) break;
+            // 発車できる番線 (ホームのある線)
+            let lane = pickRouteLane(blk, st, tid, "depart", cfg.as, h, false);
+            if (lane < 0 || blk.lanes[lane] || !laneHasPlatform(st, tid, lane)) {
+                lane = -1;
+                for (let l = 0; l < blk.lanes.length; l++) {
+                    if (!blk.lanes[l] && laneHasPlatform(st, tid, l) && canDepartTo(st, tid, l, tid)) { lane = l; break; }
+                }
+            }
+            if (lane < 0 || spawnConflict(g, tid, blk, lane, null, cfg.dir)) break;
+            const vs = g.fleet.assign(st, cfg.as, tid, cfg.dest[0], "", null);
+            if (!vs || !vs.length) break;
+            /* 生成の配置 (initPosition) を通さずに作る (無い線路の名前で作ると配置をせずに終わる)。
+               番線は上で選んだものに置く */
+            const t = new Train({ type: "回送", dir: cfg.dir, trackId: "__day1__", startName: st, dest: st, name: "留置" }, g);
+            t.vehicles = vs;
+            t.trackId = tid; t.currBlockIndex = blk.index; t.lane = lane; blk.lanes[lane] = t;
+            t.state = "waiting_start"; t.timer = 300;
+            g.spawner.activeTrainNos.delete(t.trainNo);
+            g.trains.push(t);
+            if (!this.tryStableOvernight(t, st, true)) {
+                freeOwnLane(blk.lanes, t);
+                t.state = "finished";
+                g.trains.splice(g.trains.indexOf(t), 1);
+                g.fleet.release(st, vs);
+                break;
+            }
+            placed++;
+        }
+    }
+    this.stats.stabledDay1 = placed;
+    if (placed) g.ui.updateBanner(`【夜間留置】起動の朝: 駅泊の駅に、夜を明かした編成 ${placed}本が留置されています (けさの始発に充当)。`, "banner-blue");
 };
 
 /* ------------------------------------------------------------------ 支障の手前での折り返し (利用者の指摘 ④ / 2026-10 の見込みの時間)

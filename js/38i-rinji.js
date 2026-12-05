@@ -28,7 +28,12 @@ const RINJI_KINDS = {
     deadhead:{ label: "回送",   bg: "#455A64", fg: "#fff", title: "業務回送 (お客さまを乗せない)" },
     special: { label: "臨時",   bg: "#FFC400", fg: "#000", title: "臨時列車 (催しの臨時輸送)" },
     mv:      { label: "保守用車", bg: "#2E7D32", fg: "#fff", title: "保守用車 (線路閉鎖の中だけを走る)" },
-    confirm: { label: "確認車", bg: "#00838F", fg: "#fff", title: "確認車 (作業のあと線路の状態を確かめる)" }
+    confirm: { label: "確認車", bg: "#00838F", fg: "#fff", title: "確認車 (作業のあと線路の状態を確かめる)" },
+    /* ★js/38k-rinji-variety.js で足した種類 (2026-12) */
+    kensoku: { label: "検測",   bg: "#F9A825", fg: "#000", title: "検測列車 (キヤ141系・DEC741形 の軌道・電気の検測)" },
+    josetsu: { label: "除雪",   bg: "#0277BD", fg: "#fff", title: "除雪列車 (キヤ143形)" },
+    koshu:   { label: "甲種",   bg: "#4E342E", fg: "#fff", title: "甲種輸送 (新製車を機関車が運ぶ)" },
+    danrin:  { label: "団臨",   bg: "#C62828", fg: "#fff", title: "団体臨時列車・臨時列車 (瑞風・銀河など)" }
 };
 const RINJI_STATUS = {
     "予定":   "rj-st-plan",
@@ -40,7 +45,7 @@ const RINJI_KEEP_SEC = 8 * 3600;           // 終わった予定を表に残す�
 const RINJI_KEEP_DH_SEC = 2 * 3600;        // 計画を持たない業務回送 (特急車の回送など。本数が多い) を残す長さ
 const RINJI_MEMO_SEC = 18 * 3600;          // 控えを持っておく長さ
 const RINJI_LOCO = { dd51: "DD51", de10: "DE10", ef65: "EF65" };
-const RINJI_CARS = { chiki: "チキ (ロングレール)", chiki2: "チキ 2両", hoki: "ホキ (バラスト)", kei12: "12系客車 3両" };
+const RINJI_CARS = { chiki6: "チキ6000 (定尺レール・まくらぎ)", chiki: "チキ (ロングレール)", chiki2: "チキ 2両", hoki: "ホキ (バラスト)", kei12: "12系客車 3両" };
 const RINJI_STOCK = { k681_3: "681系・683系 3両", k681_6: "681系 6両", tozai321: "321系 7両", suita: "吹田出場の電車",
                       kinsha: "227系・273系 (近畿車輛出場)", aboshi: "223系・225系", goto: "瑞風・はまかぜ" };
 
@@ -73,6 +78,13 @@ function rinjiVehText(vs) {
 }
 /** 仕業の予定の機関車・編成 (まだ車両を取っていないとき) */
 function rinjiPlanVeh(pt) {
+    if (pt.rv && typeof RV_STOCK_DEFS !== "undefined") {       // js/38k-rinji-variety.js の専用の車両
+        const head = pt.loco ? (RINJI_LOCO[pt.loco] || pt.loco) + " + " : "";
+        return head + pt.rv.map(k => ((RV_STOCK_DEFS[k] || [])[0] || {}).type || k).join(" + ");
+    }
+    if (pt.stock === "dan221") return "221系 (京都支所)";
+    if (pt.stock === "kiya141") return "キヤ141系 (軌道・信号の検測)";
+    if (pt.stock === "mizukaze") return "87系 (TWILIGHT EXPRESS 瑞風)";
     if (pt.loco) return (RINJI_LOCO[pt.loco] || pt.loco) + (pt.cars ? " + " + (RINJI_CARS[pt.cars] || pt.cars) : "");
     if (pt.stock && typeof NW_VEH_LABEL !== "undefined" && NW_VEH_LABEL[pt.stock]) return NW_VEH_LABEL[pt.stock];
     return RINJI_STOCK[pt.stock] || "";
@@ -85,6 +97,7 @@ function rinjiKindOfNo(no) {
 }
 /** 仕業の1区間の種別 */
 function rinjiKindOfLeg(run, L) {
+    if (run.pt && run.pt.rjKind) return run.pt.rjKind;          // js/38k-rinji-variety.js の組
     if (run.nwRole === "mv") return "mv";
     if (run.nwRole === "confirm") return "confirm";
     if (run.kr) return run.kr.kind === "light" ? "light" : (L.empty ? "empty" : "kourin");
@@ -97,11 +110,12 @@ function rinjiPurposeOfLeg(run, L, i, now) {
     const site = w ? `${w.site.line} ${w.site.from}〜${w.site.to}` : "";
     if (kr && kr.kind === "light") return `DD51 の単機回送 (${kr.why || "機関車の移動"})`;
     if (kr && kr.kind === "day") {
-        const rail0 = (w.detail && w.detail.rail) ? w.detail.rail.type : "レール";
+        const rail0 = (kr.load && kr.load !== "ロングレール") ? kr.load : (w.detail && w.detail.rail) ? w.detail.rail.type : "レール";
+        const what = kr.what || "ロングレール輸送";
         const rail = w.kind.kind.indexOf(rail0) >= 0 ? "" : "・" + rail0;
         return L.empty ? `返空 … 空のチキで${L.dest}へ戻る (${L.from}で取り卸し済み)`
-            : L.unload ? `ロングレール輸送 … ${L.dest}で取り卸し (${rinjiNightName(w, now)}の ${site} ${w.kind.kind}用${rail})`
-            : `ロングレール輸送 … ${L.dest}で機回し (${rinjiNightName(w, now)}の ${site}用)`;
+            : L.unload ? `${what} … ${L.dest}で取り卸し (${rinjiNightName(w, now)}の ${site} ${w.kind.kind}用${rail})`
+            : `${what} … ${L.dest}で機回し (${rinjiNightName(w, now)}の ${site}用)`;
     }
     if ((kr && kr.kind === "night") || run.nwRole === "rail") {
         return L.empty ? `返空 … 作業のあと ${L.dest}へ戻る (${site})`
@@ -322,7 +336,7 @@ function rinjiTableHtml(rows, now) {
     rows.forEach(r => { count[r.kind] = (count[r.kind] || 0) + 1; });
     const legend = Object.keys(RINJI_KINDS).filter(k => count[k])
         .map(k => rinjiChipHtml(k) + `<span class="rj-legend-n">${count[k]}</span>`).join(" ");
-    const head = `<div class="rj-head"><b>臨時の予定</b> <small>工臨・単機・業務回送・保守用車・臨時列車 (現在 ${esc(rinjiClock(now))})</small>` +
+    const head = `<div class="rj-head"><b>臨時の予定</b> <small>工臨・単機・検測・除雪・甲種・配給・試運転・団臨・業務回送・保守用車・臨時列車 (現在 ${esc(rinjiClock(now))})</small>` +
                  `<span class="rj-legend">${legend}</span></div>`;
     if (!rows.length) return head + '<p class="rj-empty">いま予定されている臨時の列車はありません。</p>';
     let html = head + '<table class="rj-table"><thead><tr><th class="rj-c-kind">種別</th><th class="rj-c-no">列車番号</th>' +

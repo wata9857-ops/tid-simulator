@@ -339,7 +339,7 @@ function nwPlanRailTrain(g, w) {
         const back = kourinLegs(dest, base);
         if (!back) continue;
         const runSec = kourinRunSec(base, blockStationName(wait)) + 900;
-        return { base: base, loco: "dd51", cars: d.ballast ? "hoki" : "chiki", dir: dir, track: tid,
+        return { base: base, loco: "dd51", cars: d.ballast ? "hoki" : d.rail === "short" ? "chiki6" : "chiki", dir: dir, track: tid,
                  spawnTrack: kourinTrackOf(base, dir), waitAt: blockStationName(wait), entry: entryName,
                  exit: exitName, dest: dest, runSec: runSec };
     }
@@ -347,7 +347,7 @@ function nwPlanRailTrain(g, w) {
 }
 /** 工臨の段取りの説明 (報告書) */
 function nwRailTrainText(rt) {
-    return `工臨 (DD51形 + ${rt.cars === "hoki" ? "ホキ800形 バラスト散布" : "チキ5500形 ロングレール輸送"}) ${rt.base}発 ` +
+    return `工臨 (DD51形 + ${rt.cars === "hoki" ? "ホキ800形 バラスト散布" : rt.cars === "chiki6" ? "チキ6000形 定尺レール輸送" : "チキ5500形 ロングレール輸送"}) ${rt.base}発 ` +
         `${stabledClock((rt.depart / 3600) % 24)} → ${rt.waitAt}で承認待ち → 作業後 ${rt.dest}で折り返し ${rt.base}へ (返空)`;
 }
 

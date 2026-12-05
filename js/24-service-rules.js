@@ -171,6 +171,8 @@ const WORK_LOCO_FLEET = {
 const WORK_CAR_FLEET = {
     /* ★ロングレールのチキは向日町操 (レールの溶接基地) に置く。昼の工臨・夜の工臨が同時に出られるよう6組 */
     chiki: { type: "チキ5500形", cars: 6, label: "ロングレール輸送", n: 6, at: "向日町操" },
+    /* ★定尺レール・分岐器のレール・PCまくらぎは、ロングレール用ではないチキ (チキ6000形) に積む (js/38h-kourin.js の kourinCarsOf) */
+    chiki6: { type: "チキ6000形", cars: 4, label: "定尺レール・PCまくらぎ・分岐器の輸送", n: 3, at: "向日町操" },
     hoki:  { type: "ホキ800形",  cars: 5, label: "バラスト散布", n: 3 },
     chiki2: { type: "チキ5500形", cars: 2, label: "乗務員訓練 (配給)", n: 1 },
     kei12: { type: "12系客車",   cars: 3, label: "訓練・試運転の客車", n: 1 }

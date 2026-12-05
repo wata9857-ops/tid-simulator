@@ -35,9 +35,9 @@ class TidRenderer {
         this.show = { signal: true, occupy: true, fleet: true, route: true,
                       platform: true, predict: true };
 
-        /* 表示する線区。全線を縦に並べると長くなりすぎるので、
-           実物の Super-TID と同じように線区ごとに切り替える。 */
-        this.areaId = "main";
+        /* 表示する線区。実物の Super-TID と同じように線区ごとに切り替えられる。
+           ★開いたときは「全線」(TID_AREAS の all) にする (利用者の指摘 2026-12)。 */
+        this.areaId = TID_DEFAULT_AREA;
         this.trackY = buildTidTrackY(TID_AREAS[0].groups);
         this.height = this.trackY.__height;
 
@@ -46,7 +46,7 @@ class TidRenderer {
         this.hitTrains = [];
         this.hitDepots = [];
 
-        this.applyArea("main");
+        this.applyArea(TID_DEFAULT_AREA);
         this.resize();
 
         if (typeof window !== "undefined" && window.addEventListener) {
