@@ -1648,12 +1648,16 @@ function canTurnBackOnPlatform(stName, trackId, lane, toTrackId) {
         const linked = pairs.some(c =>
             (c[0] === trackId && c[1] === toTrackId) ||
             (c[1] === trackId && c[0] === toTrackId));
-        if (linked) return true;
+        // ★渡り線が、ホームから来た方へ出る向きに渡れる形であること (灘の下り内 → 大阪方は渡れない)
+        if (linked && crossoverThroatAllows(stName, trackId, "depart")) return true;
     }
 
     // --- 引上線につながる番線か
     const drawUps = stationDrawUpTracks(stName);
     if (drawUps.length) return canUseDrawUp(stName, trackId, lane);
+    /* ★のどの渡り線の向きまで分かっている駅で、ここまでにつながりが見つからなければ折り返せない
+         (以前は下の「これまでどおり折り返せる」に落ちて、渡り線の無い所から発車していた) */
+    if (toTrackId && STATION_CROSSOVER_THROAT[stName] && !crossoverThroatAllows(stName, trackId, "depart")) return false;
 
     /* 渡り線の書き起こしが無い駅は、これまでどおり折り返せるものとする。
        (tools/check_turnouts.js が「折り返す駅はすべて渡り線か引上線を持つ」
@@ -1683,6 +1687,10 @@ function oppositeTrackLinked(stName, fromTrackId, lane, toTrackId, fromLanes, to
     // 折返線でしか上下がつながらない駅 (甲子園口) は、その折返線に居るときだけ
     const stubDef = STATION_STUB_LANES[stName];
     if (stubDef && stubDef.exitTo && !isStubLane(stName, fromTrackId, lane)) return false;
+    /* ★ホームで向きを変えて出るときに通るのど (着いた側) の渡り線が、その向きに渡れる形であること。
+         灘の下り内から大阪方へは渡れない (STATION_CROSSOVER_THROAT) */
+    if (trackDirOf(fromTrackId) && trackDirOf(fromTrackId) !== trackDirOf(toTrackId) &&
+        !crossoverThroatAllows(stName, fromTrackId, "depart")) return false;
     const pairs = STATION_REVERSE_BY_CROSSOVER[stName] || [];
     const sideless = (tid) => tid.replace(/_(In|Out)$/, "");
     const sw = typeof SWITCHABLE_STATIONS !== "undefined" && SWITCHABLE_STATIONS.indexOf(stName) >= 0;
@@ -1892,12 +1900,87 @@ function canCrossArriveAt(stName, dir) {
        発車のときに電車線どうしの渡り線を通る (実物もそう)。
        ここで反対側へ入れると、上り線のホームを長くふさいで
        JR神戸線・JR京都線の本数が落ちた (実測)。 */
-    if (!stationBranchLine(stName) && innerTrackExists(STATION_MAP[stName]) &&
-        STATION_CROSS_ARRIVE_QUAD.indexOf(stName) < 0) return false;
     const rt = STATION_ROUTES[stName];
     if (STATION_SHARED_LANES[stName] || (rt && (rt.arrive || rt.depart))) return false;
     if (STATION_NO_PLATFORM_TURNBACK.indexOf(stName) >= 0) return false;
+    // ★到着する側ののどの渡り線が、着く向きに渡れる形 (片渡りの向き) であること
+    const own = dir === 1 ? "Up_In" : "Down_In";
+    if (!crossoverThroatAllows(stName, own, "arrive")) return false;
+    /* ★複々線の中の駅でも、ホームのまま向きを変えられない (発車の向きに渡れない) 向きなら、
+         着くときに反対側のホームへ入るしかない (灘の下り。2026-12 利用者の指摘)。
+         引上線のある駅 (神戸) は引上線を使う */
+    if (!stationBranchLine(stName) && innerTrackExists(STATION_MAP[stName]) &&
+        STATION_CROSS_ARRIVE_QUAD.indexOf(stName) < 0 &&
+        !(mustCrossOnArrival(stName, dir))) return false;
     return dir === 1 ? !!c.up : !!c.down;
+}
+
+/* ------------------------------------------------------------------ のどの渡り線の向き (2026-12)
+
+   ■ 何を直すためのものか (利用者の指摘 ⑦)
+     人身事故で灘止まりになった下りの普通が、灘の2番 (下り内) に着いてすぐ大阪方へ発車していた。
+     灘の渡り線は 大阪方 (摩耶方) に片渡り1つ・三ノ宮方に両渡り1組 (スクリーンショット(698).png)。
+     大阪方の片渡りは「下り内を大阪方から来て上り内へ渡る」向きで、
+     下り内のホームから大阪方へ出て上り内へ渡ることはできない。
+     STATION_ARRIVAL_CROSSOVER / STATION_REVERSE_BY_CROSSOVER は
+     「どちらののどに上下の渡り線があるか」しか持たず、片渡りの向きを見ていなかったため、
+     ホームのまま向きを変えて渡り線の無い方向へ発車する (瞬間移動) ことを許していた。
+
+   ■ 表の意味 (Super-TID の TID_JUNCTIONS の形 "l"/"r"/"x" と置く場所から求めたもの。
+     tools/check_warp.js を --tid で走らせると食い違いを見張る)
+       up   … 上り列車が入ってくる側 (画面の右) ののど
+       down … 下り列車が入ってくる側 (画面の左) ののど
+       "a"  … 着く列車が、そののどで反対方向の線路へ渡れる (反対側のホームへ入る)
+       "d"  … 着いた線路のホームで向きを変えた列車が、そののどで反対方向の線路へ渡って出られる
+     表に無い駅・上下で番線を共有する駅・進路の表を持つ駅は、別の決まりで決める (ここでは止めない)。
+     甲子園口 (折返線) ・単線の交換駅 (大住・京田辺・JR三山木・祝園。両端で1線にまとまる)・
+     播州赤穂 (3線とも相生方につながる) は入れない。 */
+const STATION_CROSSOVER_THROAT = {
+    "上郡": { up: "ad", down: "ad" }, "相生": { up: "ad", down: "ad" }, "網干": { up: "ad", down: "ad" },
+    "英賀保": { up: "ad", down: "ad" }, "姫路": { up: "ad", down: "ad" },
+    "御着": { up: "d", down: "" }, "宝殿": { up: "ad", down: "ad" }, "加古川": { up: "ad", down: "ad" },
+    "東加古川": { up: "a", down: "" }, "土山": { up: "", down: "a" }, "大久保": { up: "ad", down: "ad" },
+    "西明石": { up: "", down: "a" }, "須磨": { up: "", down: "ad" }, "摩耶": { up: "d", down: "" },
+    "灘": { up: "ad", down: "a" }, "神戸": { up: "", down: "a" }, "芦屋": { up: "", down: "d" },
+    "吹田": { up: "ad", down: "" }, "京都": { up: "ad", down: "" }, "高槻": { up: "a", down: "" },
+    "草津": { up: "a", down: "ad" }, "野洲": { up: "ad", down: "ad" }, "篠原": { up: "ad", down: "" },
+    "近江八幡": { up: "", down: "d" }, "安土": { up: "a", down: "a" }, "能登川": { up: "", down: "a" },
+    "河瀬": { up: "ad", down: "ad" }, "彦根": { up: "ad", down: "ad" }, "米原": { up: "ad", down: "ad" },
+    "長浜": { up: "ad", down: "ad" }, "虎姫": { up: "", down: "a" }, "高月": { up: "ad", down: "ad" },
+    "木ノ本": { up: "ad", down: "ad" }, "新疋田": { up: "ad", down: "ad" }, "近江塩津": { up: "ad", down: "ad" },
+    "敦賀": { up: "ad", down: "ad" }, "大津京": { up: "ad", down: "" }, "堅田": { up: "ad", down: "ad" },
+    "和邇": { up: "a", down: "" }, "近江舞子": { up: "ad", down: "" }, "安曇川": { up: "ad", down: "" },
+    "近江今津": { up: "ad", down: "ad" }, "永原": { up: "ad", down: "" }, "塚口": { up: "a", down: "ad" },
+    "宝塚": { up: "a", down: "d" }, "道場": { up: "", down: "a" }, "新三田": { up: "", down: "ad" },
+    "京橋": { up: "ad", down: "ad" }, "放出": { up: "ad", down: "ad" }, "徳庵": { up: "a", down: "" },
+    "四条畷": { up: "ad", down: "d" }, "長尾": { up: "ad", down: "a" }, "松井山手": { up: "ad", down: "d" }
+};
+
+/**
+ * 線路 trackId に居る列車が、駅 stName ののどで上下の渡り線を渡れるか。
+ *   kind "arrive" … trackId の向きに進んで着くときに、反対方向の線路へ渡る
+ *        "depart" … trackId のホームで向きを変えて、来た方へ出るときに反対方向の線路へ渡る
+ * どちらも「trackId の列車が入ってくる側ののど」を通る。
+ */
+function crossoverThroatAllows(stName, trackId, kind) {
+    const t = STATION_CROSSOVER_THROAT[stName];
+    if (!t) return true;
+    const rt = STATION_ROUTES[stName];
+    if (STATION_SHARED_LANES[stName] || (rt && (rt.arrive || rt.depart))) return true;
+    const d = trackDirOf(trackId);
+    if (!d) return true;
+    const s = d === 1 ? t.up : t.down;
+    return s.indexOf(kind === "arrive" ? "a" : "d") >= 0;
+}
+
+/** dir の向きに着いて折り返す列車が、反対側のホームへ入るしかない駅か (ホームのままでは渡れない・引上線も無い) */
+function mustCrossOnArrival(stName, dir) {
+    const own = dir === 1 ? "Up_In" : "Down_In";
+    if (!STATION_CROSSOVER_THROAT[stName] || crossoverThroatAllows(stName, own, "depart")) return false;
+    if (!crossoverThroatAllows(stName, own, "arrive")) return false;
+    if (typeof SIDINGS !== "undefined" && SIDINGS[stName]) return false;
+    if (typeof stationDrawUpTracks === "function" && stationDrawUpTracks(stName).length) return false;
+    return true;
 }
 
 /* 引上線・車両基地で方転できる駅。
@@ -1981,6 +2064,10 @@ function canReverseAtDir(stName, dir) {
     if (typeof stationDrawUpTracks === "function" && stationDrawUpTracks(stName).length) return true;
     if (typeof DEPOTS !== "undefined" && DEPOTS[stName]) return true;
     if (typeof SIDINGS !== "undefined" && SIDINGS[stName]) return true;
+    // ★のどの渡り線が、着いても (反対側のホームへ入る) 発車でも (ホームで向きを変える) 渡れない形なら折り返せない
+    const own = dir === 1 ? "Up_In" : "Down_In";
+    if (STATION_CROSSOVER_THROAT[stName] && !crossoverThroatAllows(stName, own, "arrive") &&
+        !crossoverThroatAllows(stName, own, "depart")) return false;
     const side = STATION_REVERSE_SIDE[stName] || STATION_ARRIVAL_CROSSOVER[stName];
     if (!side) return true;
     return dir === 1 ? !!side.up : !!side.down;

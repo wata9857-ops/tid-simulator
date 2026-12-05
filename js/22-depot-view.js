@@ -39,7 +39,8 @@ function collectDepotItems(depotName) {
 const DEPOT_EXTRA_COLORS = {
     express: { bg: "#AB83B2", fg: "#ffffff" },
     loco:    { bg: "#8D4A1F", fg: "#ffffff" },
-    workcar: { bg: "#6D5D4B", fg: "#ffffff" }
+    workcar: { bg: "#6D5D4B", fg: "#ffffff" },
+    special: { bg: "#1F3A5F", fg: "#F2D68A" }      // 銀河・瑞風
 };
 
 /**
@@ -54,7 +55,7 @@ function assignDepotSlots(layout, items) {
         id: t.id, label: t.label, cars: t.cars, kind: t.kind, group: t.group, groupName: t.groupName,
         open: t.open, use: t.use, used: 0, items: [], pos: [], src: t
     }));
-    if (!P) return { tracks: tracks, overflow: (items || []).slice() };
+    if (!P) return { tracks: tracks, overflow: (items || []).slice(), staged: {}, moves: [] };
     // 表示用の文字 (sub) は items のほうにある
     const byKey = {};
     (items || []).forEach(it => { byKey[it.key] = it; });
@@ -71,7 +72,34 @@ function assignDepotSlots(layout, items) {
         });
     });
     const overflow = P.overflow.map(u => byKey[u.key] || u);
-    return { tracks: tracks, overflow: overflow };
+    (P.moves || []).forEach(m => { if (byKey[m.key]) m.item = byKey[m.key]; });
+    return { tracks: tracks, overflow: overflow, staged: P.staged || {}, moves: P.moves || [] };
+}
+
+/** 線 (DEPOT_LAYOUTS の線) の上の位置 c (両。使える区間の始まりから) を図の座標に。
+    使える区間 (転てつ器の前後を除いた所。js/04-depots.js の depotClearSections) の中に描く */
+function depotPointOn(src, c) {
+    const full = Math.max(1, src.full || src.cars || 1);
+    const fr = ((src.off || 0) + c) / full;
+    return { x: src.x1 + (src.x2 - src.x1) * fr, y: src.y1 + (src.y2 - src.y1) * fr };
+}
+
+/** 編成1本を描く (中心 cx,cy・長さ w・向き deg) */
+function depotUnitSvg(it, cx, cy, w, deg, title, cls) {
+    const f = (v) => (Math.round(v * 100) / 100);
+    const esc = escapeLogHtml;
+    const c = depotUnitColors(it);
+    const h = DEPOT_VIEW.unitH;
+    let svg = `<g class="dv-unit ${cls || ""}" data-key="${esc(it.key)}" transform="translate(${f(cx)} ${f(cy)}) rotate(${f(deg)})">`;
+    svg += `<title>${esc(title)}</title>`;
+    svg += `<rect x="${f(-w / 2)}" y="${-h / 2}" width="${f(w)}" height="${h}" rx="0.4" fill="${c.bg}"` +
+           ` class="${it.kind === "train" ? "dv-unit-out" : "dv-unit-idle"}"` +
+           (cls ? ` stroke="#FFD600" stroke-width="0.45" stroke-dasharray="${cls === "dv-moving" ? "0.9 0.5" : "none"}"` : "") + `/>`;
+    if (w > 3.2) {
+        const fs = Math.min(1.8, Math.max(1.1, w / Math.max(3, String(it.label).length) * 1.6));
+        svg += `<text x="0" y="${f(fs * 0.36)}" class="dv-unit-text" fill="${c.fg}" style="font-size:${f(fs)}px">${esc(it.label)}</text>`;
+    }
+    return svg + `</g>`;
 }
 
 /** "x1,y1,x2,y2 x1,y1,..." を線分の配列に */
@@ -146,29 +174,44 @@ function depotSvg(layout, placed, zoom) {
         svg += `<text x="${f(b.x)}" y="${f(b.y - 2.2)}" class="dv-group">${esc(n)}</text>`;
     });
 
-    // 在線している編成 (線の向きに沿って、両数に比例した長さで)
+    /* 在線している編成 (線の向きに沿って、両数に比例した長さで)。
+       ★転てつ器・はしごの上には描かない (線の使える区間 = 転てつ器の前後を除いた所に並べる)。
+       出発準備線へ移った編成はそこに、入換で動いている編成は動きの途中の位置に描く */
+    const trackSrc = {};
+    placed.tracks.forEach(t => { trackSrc[t.id] = t.src; });
+    const moving = {};
+    (placed.moves || []).forEach(m => { moving[m.key] = m; });
+    const staged = placed.staged || {};
+    const geomOf = (pos) => {
+        const src = trackSrc[pos.track];
+        if (!src) return null;
+        const a = depotPointOn(src, pos.from), b = depotPointOn(src, pos.to);
+        return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, w: Math.max(0.6, Math.hypot(b.x - a.x, b.y - a.y) - 0.3),
+                 deg: Math.atan2(src.y2 - src.y1, src.x2 - src.x1) * 180 / Math.PI };
+    };
     placed.tracks.forEach(t => {
-        const s = t.src;
-        const len = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
-        const per = len / Math.max(1, t.cars);
-        const deg = Math.atan2(s.y2 - s.y1, s.x2 - s.x1) * 180 / Math.PI;
         t.pos.forEach((p, i) => {
             const it = p.item;
-            const c = depotUnitColors(it);
-            const x = p.from * per + 0.15, w = Math.max(0.6, (p.to - p.from) * per - 0.3);
-            const h = DEPOT_VIEW.unitH;
-            const out = it.kind === "train";
-            svg += `<g class="dv-unit" data-key="${esc(it.key)}" transform="translate(${s.x1} ${s.y1}) rotate(${f(deg)})">`;
-            svg += `<title>${esc(t.label)} 前から${i + 1}番目 ／ ${esc(it.label)} ／ ${esc(it.sub || "")} ／ ${it.cars}両` +
-                   (p.blockers ? ` ／ 手前に${p.blockers}本 (出すには入換)` : " ／ 出口側に出られる") + `</title>`;
-            svg += `<rect x="${f(x)}" y="${-h / 2}" width="${f(w)}" height="${h}" rx="0.4" fill="${c.bg}"` +
-                   ` class="${out ? "dv-unit-out" : "dv-unit-idle"}"/>`;
-            if (w > 3.2) {
-                const fs = Math.min(1.8, Math.max(1.1, w / Math.max(3, String(it.label).length) * 1.6));
-                svg += `<text x="${f(x + w / 2)}" y="${f(fs * 0.36)}" class="dv-unit-text" fill="${c.fg}" style="font-size:${f(fs)}px">${esc(it.label)}</text>`;
-            }
-            svg += `</g>`;
+            if (moving[it.key] && !moving[it.key].waiting) return;
+            const st = staged[it.key];          // 出発準備線へ移った編成 (自分の線のまま出る編成は入らない)
+            const g = geomOf(st && !moving[it.key] ? st : { track: t.id, from: p.from, to: p.to });
+            if (!g) return;
+            const title = st && !moving[it.key]
+                ? `${st.track} (出発準備線) ／ ${it.label} ／ ${it.sub || ""} ／ ${it.cars}両 ／ 出区の準備ができている`
+                : `${t.label} 前から${i + 1}番目 ／ ${it.label} ／ ${it.sub || ""} ／ ${it.cars}両` +
+                  (p.blockers ? ` ／ 手前に${p.blockers}本 (出すには入換)` : " ／ 出口側に出られる");
+            svg += depotUnitSvg(it, g.cx, g.cy, g.w, g.deg, title, st && !moving[it.key] ? "dv-staged" : "");
         });
+    });
+    (placed.moves || []).forEach(m => {
+        if (m.waiting) return;
+        const a = geomOf(m.fromPos), b = geomOf(m.toPos);
+        if (!a || !b) return;
+        const q = m.toPos.back ? (m.progress < 0.5 ? m.progress * 2 : (1 - m.progress) * 2) : m.progress;
+        const cx = a.cx + (b.cx - a.cx) * q, cy = a.cy + (b.cy - a.cy) * q;
+        const title = `入換中 (${m.kind}) ／ ${m.item.label} ／ ${m.from}` + (m.kind === "入換" ? " → 引き出して戻す" : " → " + m.to) +
+                      ` ／ ${Math.round(m.progress * 100)}% ／ あと${Math.ceil(m.remain / 60)}分`;
+        svg += depotUnitSvg(m.item, cx, cy, a.w, a.deg, title, "dv-moving");
     });
 
     svg += `</svg>`;
@@ -195,7 +238,8 @@ function depotDetailTable(placed, overflow) {
             const form = veh ? veh.type : "―";
             const p = t.pos[i];
             const badge = it.kind === "train" ? '<span class="dt-badge dt-badge-out">出区待ち</span> '
-                : '<span class="dt-badge">' + (it.extra === "express" ? "特急留置" : it.extra ? "機関車留置" : "留置") + '</span> ';
+                : '<span class="dt-badge">' + (it.extra === "express" ? "特急留置" : it.extra === "loco" ? "機関車留置" :
+                   it.extra === "special" ? "臨時列車の編成" : it.extra ? "事業用車" : "留置") + '</span> ';
             html += '<tr class="' + (it.kind === "train" ? "is-train" : "is-idle") + '">' +
                 `<td class="dt-track">${escapeLogHtml(t.label)}<small> ${t.used}/${t.cars}両</small></td>` +
                 `<td class="dt-pos">${t.open === "LR" ? "通り抜け" : "前から"}${i + 1}` +
@@ -220,6 +264,23 @@ function depotDetailTable(placed, overflow) {
     if (!any) {
         html += '<tr><td colspan="6" class="dt-none">在線している編成はありません。（全て運用中）</td></tr>';
     }
+    return html + '</tbody></table>';
+}
+
+/** 構内の入換・入出庫の動き (動いているもの・これから動くもの) の表 */
+function depotMovesTable(moves) {
+    if (!moves || !moves.length) return '<p class="depot-note"><small>いま構内で動いている編成はありません。</small></p>';
+    const esc = escapeLogHtml;
+    let html = '<table class="depot-table depot-moves"><thead><tr><th>動き</th><th>編成</th><th>どこから → どこへ</th><th>進み</th><th>残り</th></tr></thead><tbody>';
+    moves.forEach(m => {
+        const what = m.kind === "入換" ? "入換 (手前の編成を引き出して戻す)" : m.kind === "出庫" ? "出庫準備 (出発準備線へ)" : "入庫 (着発線から留置線へ)";
+        const to = m.kind === "入換" ? m.from + " (元の位置へ戻す)" : m.to;
+        html += '<tr class="is-moving">' +
+            `<td>${esc(what)}</td><td class="dt-no">${esc(m.item.label)}</td>` +
+            `<td>${esc(m.from)} → ${esc(to)}</td>` +
+            `<td>${m.waiting ? "順番待ち" : Math.round(m.progress * 100) + "%"}</td>` +
+            `<td>${m.progress >= 1 ? "済み" : Math.ceil(m.remain / 60) + "分"}</td></tr>`;
+    });
     return html + '</tbody></table>';
 }
 
@@ -272,7 +333,8 @@ function showDepotModal(stationName) {
             `<span class="ds-item">図上 <b>${onTrack}</b> 両` +
                 (placed.overflow.length ? ` <small>＋その他の留置線 ${placed.overflow.length}編成</small>` : '') +
             '</span>' +
-            (st ? `<span class="ds-item">入換 <b>${st.shunts}</b> 回 <small>(${Math.round(st.shuntSec / 60)}分)</small></span>` : '') +
+            (st ? `<span class="ds-item">入換 <b>${st.shunts}</b> 回 <small>(${Math.round(st.shuntSec / 60)}分)</small>` +
+                  ` ／ 入換中 <b>${placed.moves.filter(m => !m.waiting && m.progress < 1).length}</b> 本</span>` : '') +
             '<span class="ds-zoom" onclick="event.stopPropagation()">' +
                 '<button type="button" onclick="depotZoom(-1, event)">縮小</button>' +
                 '<button type="button" onclick="depotZoom(0, event)">標準</button>' +
@@ -289,6 +351,9 @@ function showDepotModal(stationName) {
             '<span><i class="dl-box" style="background:#37474f"></i>留置(待機編成)</span>' +
             '<span><i class="dl-box" style="background:#AB83B2"></i>特急編成</span>' +
             '<span><i class="dl-box" style="background:#8D4A1F"></i>機関車</span>' +
+            '<span><i class="dl-box" style="background:#6D5D4B"></i>事業用車 (検測車・除雪車・クモヤ・工臨の貨車)</span>' +
+            '<span><i class="dl-box" style="background:#1F3A5F"></i>銀河・瑞風</span>' +
+            '<span><i class="dl-box" style="background:#fff;border:1px dashed #FFD600"></i>入換中</span>' +
             '<span><i class="dl-line dl-stab"></i>電留線</span>' +
             '<span><i class="dl-line dl-arr"></i>着発線</span>' +
             '<span><i class="dl-line dl-shed"></i>検修庫</span>' +
@@ -297,6 +362,7 @@ function showDepotModal(stationName) {
             '<span><i class="dl-line dl-loco"></i>機待線</span>' +
         '</div>' +
         '<div class="depot-diagram" onclick="event.stopPropagation()">' + depotSvg(layout, placed, DEPOT_VIEW.zoom) + '</div>' +
+        depotMovesTable(placed.moves) +
         depotDetailTable(placed, placed.overflow);
 
     document.getElementById('depot-modal').style.display = 'flex';

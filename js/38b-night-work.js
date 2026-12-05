@@ -307,7 +307,7 @@ Spawner.prototype.giveBackWorkSet = function (vs, at) {
         const src = v._workSrc;
         v._workSrc = null;
         if (src === "loco" || src === "express") ServiceRules.giveBack(v, at);
-        else if (src === "stock") workStockPool()[v.workStock].push(v);
+        else if (src === "stock") { v.at = at || v.at; workStockPool()[v.workStock].push(v); }   // 居場所 (構内図の在線。js/04-depots.js の depotExtraStock)
         else this.game.fleet.release(at, [v]);
     });
 };
