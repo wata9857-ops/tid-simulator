@@ -36,8 +36,11 @@ UIManager.prototype.showDepartureBoard = function (stName) {
         const t = first.train;
         if (t.type === "新快速" && t.dest === "野洲") extra += "新快速野洲行きの足元△印4番は有料座席「Ａシート」です。ご利用には乗車券のほかに指定席券が必要です。　";
         if (t.type === "新快速" && t.dest === "敦賀") extra += `${depBoardClock(first.sched)}発 新快速 敦賀・米原行き (${first.platform || "−"}番のりば) は、前4両が湖西線経由敦賀行き、後8両が琵琶湖線経由米原行きです。　`;
-        if (first.delayMin >= 1 && !this.game.isEmergency) extra += `${depBoardClock(first.sched)}発の${first.dest}行きは約${first.delayMin}分遅れて運転しています。　`;
     });
+    // 遅れている列車 (全部の面の全部の行)
+    if (!this.game.isEmergency) panels.forEach(panel => panel.rows.forEach(r => {
+        if (r.delayMin >= 1) extra += `${depBoardClock(r.sched)}発の${r.typeLabel} ${r.dest}行きは約${r.delayMin}分遅れて運転しています。　`;
+    }));
     const info = opInfo + extra + general;
 
     const box = document.getElementById("dep-board-panels");
