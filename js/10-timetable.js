@@ -142,7 +142,8 @@ const TIMETABLE = {
    ★以前は「22:45 を過ぎたら終点で折り返さずに消す」「留置場の出区待ちは 23時で消す」
      と一律に決めていたため、分岐線 (とくに学研都市線・JR宝塚線) の列車が 23時で
      ぱったり途切れ、0時台には線内に 0〜4本しか残っていなかった (実際は終電まで 15分おき前後)。 */
-const TT_SERVICE_END = { main: 24.25, tozai: 24.25, fukuchi: 24.0, kosei: 23.75, west: 23.9, ako: 23.9 };
+const TT_SERVICE_END = { main: 24.25, tozai: 24.25, fukuchi: 24.0, kosei: 23.75, west: 23.9, ako: 23.9,
+                         sagano: 24.0 };   // 嵯峨野線 … 京都 23時台の亀岡・園部行きが最終
 const TT_SERVICE_START = 4.5;
 
 /** 0〜4時を 24〜28時として扱った時刻 */
@@ -168,6 +169,7 @@ function ttDepotLine(depotName) {
     if (dep && dep.line === "Tozai") return "tozai";
     if (dep && dep.line === "Fukuchi") return "fukuchi";
     if (dep && dep.line === "Kosei") return "kosei";
+    if (dep && dep.line === "Sagano") return "sagano";
     return "main";
 }
 
@@ -275,6 +277,9 @@ const TT_ACTIVE_BUDGET = {
          松井山手・同志社前・木津まで走る (尼崎〜松井山手 片道約0.9時間、
          〜木津 約1.3時間)。そのぶん在線本数の目安を広げた。 */
     kosei:   { "普通": 8,  "快速": 4 },
+    /* 嵯峨野線 … 京都の時刻表で昼間 普通4本/時 (嵯峨嵐山・亀岡・園部行き)・快速1本/時。
+       京都〜園部 片道約45分なので、上下で 普通約8本・快速約2本が在線する */
+    sagano:  { "普通": 9,  "快速": 3 },
     fukuchi: { "普通": 12, "快速": 9 },
     /* ★快速は 14 → 20。尼崎〜同志社前・木津の快速は片道1時間を超えるので、
          4本/時を上下で回すと約20本が在線する (以前の 14 では同志社前が 1〜2本/時で頭打ち)。 */
@@ -301,6 +306,7 @@ function ttLineOf(t) {
     if (t.trackId.indexOf("Kosei") === 0)   return "kosei";
     if (t.trackId.indexOf("Fukuchi") === 0) return "fukuchi";
     if (t.trackId.indexOf("Tozai") === 0)   return "tozai";
+    if (t.trackId.indexOf("Sagano") === 0)  return "sagano";
     return "main";
 }
 
@@ -382,6 +388,7 @@ function ttStillNeeded(game, train, stName) {
     if (t0.indexOf("Kosei") === 0)        tid = newDir === 1 ? "Kosei_Up" : "Kosei_Down";
     else if (t0.indexOf("Fukuchi") === 0) tid = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
     else if (t0.indexOf("Tozai") === 0)   tid = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
+    else if (t0.indexOf("Sagano") === 0)  tid = newDir === 1 ? "Sagano_Up" : "Sagano_Down";
     else tid = (newDir === 1 ? "Up_" : "Down_") + (t0.indexOf("In") >= 0 ? "In" : "Out");
     const blks = game.trackMgr.blocks[tid];
     const idx = STATION_MAP[stName];

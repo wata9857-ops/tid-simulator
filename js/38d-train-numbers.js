@@ -62,6 +62,8 @@ function trainNoLineOf(type, trackId, startName, dest) {
     const tid = trackId || "";
     const ends = [startName, dest].filter(Boolean);
     const on = (set) => ends.some(n => set.has(n));
+    // 嵯峨野線 (京都〜園部)。普通 7xx・8xxM、快速 33xxM
+    if (tid.indexOf("Sagano") === 0 || ends.some(n => SAGANO_PLACES.indexOf(n) >= 0)) return "sagano";
     if (tid.indexOf("Tozai") === 0 || on(_TN_SETS.tozai) || ends.some(n => n === "奈良")) return "tozai";
     if (tid.indexOf("Fukuchi") === 0 || on(_TN_SETS.fukuchi)) return "fukuchi";
     if (tid.indexOf("Kosei") === 0 || on(_TN_SETS.kosei) && !ends.some(n => n === "米原" || n === "長浜")) return "kosei";
@@ -165,6 +167,13 @@ Spawner.prototype.generateTrainNumber = function (type, dir, startName, trackId,
                  ends.some(n => _TN_SETS.ako.has(n))) h = 7;
         const hs = [h].concat([3, 4, 6, 7, 5].filter(x => x !== h));
         return this.allocTrainNo("", 3, hs, "M", parity);
+    }
+    if (line === "sagano") {
+        if (type === "快速") return this.allocTrainNo("", 3, [3], "M", parity);
+        if (type === "普通") {
+            const far = ends.some(n => ["園部", "八木", "吉富"].indexOf(n) >= 0);
+            return this.allocTrainNo("", 0, far ? [8, 7] : [7, 8], "M", parity);
+        }
     }
     if (type === "快速") {
         if (line === "tozai") {

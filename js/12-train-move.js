@@ -106,7 +106,7 @@ Train.prototype.terminalCrossArrival = function (nextBlock) {
  */
 function sameSideTrackFor(trackId, dir, stIdx) {
     let tid;
-    if (/^(Kosei|Fukuchi|Tozai|Ako)_/.test(trackId)) {
+    if (/^(Kosei|Fukuchi|Tozai|Ako|Sagano)_/.test(trackId)) {
         tid = trackId.replace(/_(Up|Down)$/, dir === 1 ? "_Up" : "_Down");
     } else if (trackId.indexOf("Hoppo") >= 0) {
         tid = (dir === 1) ? "Up_Hoppo" : "Down_Hoppo";
@@ -497,7 +497,9 @@ Train.prototype.move = function () {
                  赤穂線   … 播州赤穂 (その先 日生・長船・岡山方面)
                  学研都市線 … 木津 (その先 関西本線・奈良線)
                になった。そこから先へ行く列車は端の駅で運転を打ち切る。 */
-            const beyondEnd = lineEndForBeyond(this.dest);
+            // 嵯峨野線の園部より先 (福知山・天橋立・東舞鶴など) は園部で線路図の外へ出る
+            const beyondEnd = (isSaganoTrack(this.trackId) && SAGANO_BEYOND.indexOf(this.dest) >= 0)
+                ? "園部" : lineEndForBeyond(this.dest);
             if (beyondEnd && st.name === beyondEnd && this.dest !== st.name) {
                 this.state = "stopped";
                 this.hasStoppedAtCurrent = true;
@@ -650,6 +652,19 @@ Train.prototype.shouldStop = function (st) {
             if (this.type === "快速" && koseiRapidsStop.includes(st.name)) return true;
             if (this.type === "新快速" && koseiSpecialRapidsStop.includes(st.name)) return true;
             return false;
+        }
+
+        /* 嵯峨野線。普通は各駅、快速 (京都〜園部) は 二条・嵯峨嵐山・亀岡と、亀岡から先の各駅に停まる。
+           特急 (きのさき・はしだて・まいづる) は 二条・亀岡・園部 (一部は嵯峨嵐山・八木も)。 */
+        if (this.trackId.indexOf("Sagano") === 0) {
+            if (["貨物", "回送", "臨時"].includes(this.type)) return false;
+            if (this.type === "特急") return ["二条", "嵯峨嵐山", "亀岡", "園部"].includes(st.name);
+            if (this.type === "快速") {
+                const si = STATION_MAP[st.name];
+                if (si !== undefined && si <= STATION_MAP["亀岡"]) return true;
+                return ["二条", "嵯峨嵐山", "亀岡"].includes(st.name);
+            }
+            return true;
         }
 
         // 赤穂線 (相生〜播州赤穂) は新快速も含めて各駅に停まる

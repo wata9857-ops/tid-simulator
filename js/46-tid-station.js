@@ -44,6 +44,7 @@ function tidDirectionLabel(trackId) {
     if (trackId.indexOf("Fukuchi") === 0) return up ? "尼崎・大阪方面" : "宝塚・新三田方面";
     if (trackId.indexOf("Tozai") === 0) return up ? "放出・四条畷・木津方面" : "京橋・北新地・尼崎方面";
     if (trackId.indexOf("Ako") === 0) return up ? "相生・姫路方面" : "播州赤穂方面";
+    if (trackId.indexOf("Sagano") === 0) return up ? "二条・京都方面" : "嵯峨嵐山・亀岡・園部方面";
     return up ? "京都・米原方面" : "大阪・神戸・姫路・上郡方面";
 }
 

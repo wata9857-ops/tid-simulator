@@ -299,6 +299,7 @@ class TidRenderer {
      * 表示していない線区なら null。
      */
     layoutFor(stName, trackId) {
+        stName = platKey(stName, trackId);   // 京都の嵯峨野線の線路は 31〜33番 (「京都 嵯峨野線」)
         if (!STATION_PLATFORM_RULES[stName]) return null;
         /* ★北方貨物線には本線の番線を当てはめない。
            _laneKeyOf() が Up_Hoppo を Up_Out と読み替えるため、
@@ -316,6 +317,7 @@ class TidRenderer {
             /* 分岐線の中の共有の駅 (学研都市線の単線の駅・播州赤穂) は分岐線の帯に描く */
             const bl = stationBranchLine(stName);
             const row = (bl === "tozai") ? "Tozai_Up" : (bl === "ako") ? "Ako_Up"
+                      : (bl === "sagano" || stName === SAGANO_KYOTO_KEY) ? "Sagano_Up"
                       : (bl === "kosei") ? "Kosei_Up" : (bl === "fukuchi") ? "Fukuchi_Up" : null;
             if (row) return (tY[row] === undefined) ? null : tidStationLayout(stName, tY[row], true);
             return (tY["Up_Out"] === undefined) ? null
@@ -336,6 +338,10 @@ class TidRenderer {
         if (trackId.indexOf("Ako") === 0) {
             return (tY["Ako_Up"] === undefined) ? null
                  : tidStationLayout(stName, tY["Ako_Up"], true);
+        }
+        if (trackId.indexOf("Sagano") === 0) {
+            return (tY["Sagano_Up"] === undefined) ? null
+                 : tidStationLayout(stName, tY["Sagano_Up"], true);
         }
         if (tY["Up_Out"] === undefined) return null;
         return tidStationLayout(stName, tY["Up_Out"], false);
@@ -571,6 +577,7 @@ class TidRenderer {
             return (STATIONS[i] && !STATIONS[i].branchOnly && !STATIONS[i].isSeparateLine) ? STATIONS[i].name : null;
         }
         if (group === "赤穂線") return AKO_STATIONS_MAP[i] || null;
+        if (group === "嵯峨野線") return SAGANO_STATIONS_MAP[i] || (i === SAGANO_JUNCTION_IDX ? "京都 (嵯峨野線)" : null);
         if (group === "湖西線") return KOSEI_STATIONS_MAP[i] || null;
         if (group === "JR宝塚線") return FUKUCHI_STATIONS_MAP[i] || null;
         if (group === "JR東西線") return TOZAI_STATIONS_MAP[i] || null;
@@ -635,12 +642,14 @@ class TidRenderer {
             [[KOSEI_STATIONS_MAP, "Kosei_Up", "湖西線"],
              [FUKUCHI_STATIONS_MAP, "Fukuchi_Up", "JR宝塚線"],
              [TOZAI_STATIONS_MAP, "Tozai_Up", "JR東西線"],
-             [AKO_STATIONS_MAP, "Ako_Up", "赤穂線"]].forEach(def => {
+             [AKO_STATIONS_MAP, "Ako_Up", "赤穂線"],
+             [tidGroupStationMap("嵯峨野線"), "Sagano_Up", "嵯峨野線"]].forEach(def => {
                 const n = def[0][i];
                 if (!n || tY[def[1]] === undefined) return;
                 this.drawJunctions(ctx, n, x);
                 this.drawStationLanes(ctx, n, x, tY[def[1]], true);
-                this.drawPredictions(ctx, n, x, def[2]);
+                // 京都の嵯峨野線ホームの予告は「京都」の名前で引く
+                this.drawPredictions(ctx, n === SAGANO_KYOTO_KEY ? "京都" : n, x, def[2]);
             });
 
             /* 駅名札は最後に描く (線路・ホーム・列車表示の上に出す)。
@@ -1009,6 +1018,11 @@ class TidRenderer {
             let y;
             if (dep.line === "Tozai") y = this.trackY["Tozai_Up"] + 30;
             else if (dep.line === "Fukuchi") y = this.trackY["Fukuchi_Up"] + 30;
+            else if (dep.line === "Sagano") {
+                // 嵯峨野線の留置場 (園部)。嵯峨野線を表示していなければ出さない
+                if (this.trackY["Sagano_Up"] === undefined) continue;
+                y = this.trackY["Sagano_Up"] + 30;
+            }
             else if (dep.line === "Kosei") {
                 // 湖西線の留置場 (近江今津)。湖西線を表示していなければ出さない
                 if (this.trackY["Kosei_Up"] === undefined) continue;
@@ -1240,7 +1254,7 @@ class TidRenderer {
             /* ★分岐線の駅 (京橋など) の番線表は Up_Out/Down_Out で持っているが、線路図の行は Tozai_Up などなので読み替える。
                  読み替えずに本線の行の高さを使っていたため、京橋の引上線が東海道本線の上に描かれていた (2026-10) */
             const bl = stationBranchLine(stName);
-            const pre = { tozai: "Tozai", fukuchi: "Fukuchi", kosei: "Kosei", ako: "Ako" }[bl];
+            const pre = { tozai: "Tozai", fukuchi: "Fukuchi", kosei: "Kosei", ako: "Ako", sagano: "Sagano" }[bl];
             const rowOf = (t) => pre ? (pre + (/^Up_/.test(t) ? "_Up" : "_Down")) : t;
             const ys = tids.map(t => this.trackY[rowOf(t)]).filter(y => y !== undefined);
             if (!ys.length) return;

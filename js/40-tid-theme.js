@@ -89,6 +89,9 @@ const TID_ROWS = [
     { id: "Down_In",    label: "下り内",     dir: -1, group: "本線", gap: 59 },
     { id: "Up_In",      label: "上り内",     dir: 1,  group: "本線", gap: 73 },
     { id: "Up_Out",     label: "上り外",     dir: 1,  group: "本線", gap: 72 },
+    /* 嵯峨野線 (京都〜園部)。京都の下・学研都市線 (河内磐船) の上に出し、京都から右 (梅小路京都西・園部方) へ伸びる */
+    { id: "Sagano_Down", label: "嵯峨野下り", dir: -1, group: "嵯峨野線", gap: 72 },
+    { id: "Sagano_Up",   label: "嵯峨野上り", dir: 1,  group: "嵯峨野線", gap: 72 },
     { id: "Kosei_Down", label: "湖西下り",   dir: -1, group: "湖西線", gap: 72 },
     { id: "Kosei_Up",   label: "湖西上り",   dir: 1,  group: "湖西線", gap: 72 },
     { id: "Fukuchi_Down", label: "宝塚下り", dir: -1, group: "JR宝塚線", gap: 72 },
@@ -170,9 +173,10 @@ const TID_AREAS = [
     { id: "fukuchi", label: "本線 ＋ JR宝塚線",     groups: ["本線", "JR宝塚線"] },
     { id: "tozai",   label: "本線 ＋ JR東西線・学研都市線", groups: ["本線", "JR東西線"] },
     { id: "ako",     label: "本線 ＋ 赤穂線 (姫路以西)",   groups: ["本線", "赤穂線"] },
+    { id: "sagano",  label: "本線 ＋ 嵯峨野線 (京都〜園部)", groups: ["本線", "嵯峨野線"] },
     { id: "hoppo",   label: "本線 ＋ 北方貨物線",   groups: ["北方貨物線", "本線"] },
     { id: "all",     label: "全線",
-      groups: ["北方貨物線", "本線", "湖西線", "JR宝塚線", "JR東西線", "赤穂線"] }
+      groups: ["北方貨物線", "本線", "嵯峨野線", "湖西線", "JR宝塚線", "JR東西線", "赤穂線"] }
 ];
 /* 画面を開いたときの線区。全線を見渡せるように「全線」から始める (利用者の指摘 2026-12)。
    線区の選択は覚えていない (前に開いたときの選択には戻さない)。 */
@@ -211,6 +215,7 @@ function tidGroupStationMap(group) {
         return m;
     }
     if (group === "赤穂線") return AKO_STATIONS_MAP;
+    if (group === "嵯峨野線") { const m = Object.assign({}, SAGANO_STATIONS_MAP); m[SAGANO_JUNCTION_IDX] = SAGANO_KYOTO_KEY; return m; }
     if (group === "湖西線") return KOSEI_STATIONS_MAP;
     if (group === "JR宝塚線") return FUKUCHI_STATIONS_MAP;
     if (group === "JR東西線") return TOZAI_STATIONS_MAP;
@@ -223,6 +228,7 @@ function tidGroupRange(group) {
     if (group === "JR宝塚線") return tidTrackRange("Fukuchi_Up");
     if (group === "JR東西線") return tidTrackRange("Tozai_Up");
     if (group === "赤穂線") return tidTrackRange("Ako_Up");
+    if (group === "嵯峨野線") return tidTrackRange("Sagano_Up");
     if (group === "北方貨物線") return tidTrackRange("Up_Hoppo");
     return [0, STATIONS.length - 1];
 }
@@ -737,6 +743,7 @@ function tidTrackRange(trackId) {
     if (trackId.indexOf("Fukuchi") === 0) return [W(23), W(36)];
     if (trackId.indexOf("Tozai") === 0)  return [W(36), TOZAI_EAST_IDX];
     if (trackId.indexOf("Ako") === 0)    return [AKO_WEST_IDX, AKO_JUNCTION_IDX];
+    if (trackId.indexOf("Sagano") === 0) return [SAGANO_WEST_IDX, SAGANO_JUNCTION_IDX];
     if (trackId.indexOf("In") >= 0)      return [STATION_MAP["西明石"], STATION_MAP["草津"]];
     // 本線の西の端は上郡 (播州赤穂の位置は赤穂線だけ)
     return [STATION_MAP["上郡"], STATIONS.length - 1];
@@ -1359,9 +1366,20 @@ const TID_JUNCTIONS = {
     "京都":   { crossovers: [["Up_Out", "Up_In", "x"], ["Down_In", "Down_Out", "x"], ["Down_In", "Up_In", "x", "R"]],
                 /* 奈良線は山科 (画面左) 側の上、山陰本線は西大路 (画面右) 側の上へ出る
                    (スクリーンショット(693).png)。以前は左右が逆だった。 */
+                /* ★2026-12: 山陰本線 (嵯峨野線) を線路図に入れた。梅小路方 (画面右) の渡り線で、30番 (はるか) の隣の
+                     31番と上り外側線・下り外側線がつながる (配線略図.net 山陰本線 図01)。回送・工臨だけが通る。 */
+                junctions: [["Up_Out", "Sagano_Up", "out", "R"], ["Down_Out", "Sagano_Down", "in", "R"]],
                 stubs: [{ side: "L", from: "Down_Out", up: true,  label: "奈良線 東福寺方" },
-                        { side: "R", from: "Down_Out", up: true,  label: "山陰本線 梅小路京都西方" },
                         { side: "R", from: "Up_Out",   up: false, label: "東海道新幹線 京都駅" }] },
+    /* ---------------- 嵯峨野線 (配線略図.net 山陰本線 図01〜04)。画面の左が京都方、右が園部方。
+       渡り線は嵯峨嵐山・亀岡の京都方 (片渡り) と、園部の両側 (両渡り) だけ。園部より先 (船岡方) は単線。 */
+    "嵯峨嵐山": { crossovers: [["Sagano_Down", "Sagano_Up", "l", "L"]],
+                  stubs: [{ side: "L", from: "Sagano_Down", up: true, label: "嵯峨野観光鉄道 トロッコ嵯峨" }] },
+    "亀岡":     { crossovers: [["Sagano_Down", "Sagano_Up", "l", "L"]],
+                  stubs: [{ side: "R", from: "Sagano_Down", up: true, label: "亀岡 保守用車側線" }] },
+    "園部":     { crossovers: [["Sagano_Down", "Sagano_Up", "x", "L"], ["Sagano_Down", "Sagano_Up", "x", "R"]],
+                  stubs: [{ side: "R", from: "Sagano_Up", up: false, label: "山陰本線 船岡・福知山方 (単線)" },
+                          { side: "R", from: "Sagano_Down", up: true, label: "園部 電留線" }] },
     // 山科 — 湖西線との分岐
     /* ★山科 — 湖西線は駅の草津 (画面左) 側で分かれ、上り線は東海道本線を
        乗り越して外側線につながる (スクリーンショット(692).png / (703).png)。

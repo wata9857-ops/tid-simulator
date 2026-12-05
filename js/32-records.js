@@ -66,7 +66,8 @@ function recTrackName(trackId) {
         Kosei_Up: "湖西線 上り", Kosei_Down: "湖西線 下り",
         Fukuchi_Up: "JR宝塚線 上り", Fukuchi_Down: "JR宝塚線 下り",
         Tozai_Up: "JR東西線 上り", Tozai_Down: "JR東西線 下り",
-        Ako_Up: "赤穂線 上り", Ako_Down: "赤穂線 下り"
+        Ako_Up: "赤穂線 上り", Ako_Down: "赤穂線 下り",
+        Sagano_Up: "嵯峨野線 上り", Sagano_Down: "嵯峨野線 下り"
     };
     if (map[trackId]) return map[trackId];
     // 貨物ターミナルの着発線 (js/03-stations.js の FREIGHT_TERMINALS)
@@ -77,6 +78,7 @@ function recTrackName(trackId) {
 /** 線区名 (その場所の線路と駅の位置から) */
 function recLineName(trackId, stIdx) {
     if (trackId.indexOf("Kosei") === 0) return "湖西線";
+    if (trackId.indexOf("Sagano") === 0) return "山陰本線 (嵯峨野線)";
     if (trackId.indexOf("Fukuchi") === 0) return "福知山線 (JR宝塚線)";
     if (trackId.indexOf("Tozai") === 0) return "JR東西線・片町線";
     if (trackId.indexOf("Hoppo") >= 0) return "東海道本線 (北方貨物線)";
