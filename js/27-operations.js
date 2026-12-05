@@ -1053,6 +1053,163 @@ class OperationsManager {
    実際の運用でも、京都・高槻・西明石などに着いた列車の大半は
    すぐ折り返して次の運用に入り、車両所へ戻るのは運用の最後だけ。
 */
+/* ------------------------------------------------------------------ 線路の上で行けるか (利用者の指摘 2026-12)
+
+   ■ 何が起きていたか
+     渡り線の無い所で線路を移らない (ワープしない) ようにしたあと、行先・進路の決め方が追いついていなかった。
+       ・甲子園口の2番 (行き止まりの折返線) の列車が、行き止まりの方の「回送 西明石行き」になって動けなくなった
+       ・西明石から神戸へ送り込む回送が外側線を走り、神戸で内側線へ移れず (渡り線が無い) 消えていた
+       ・大阪に着いて宮原へ引き上げる列車が、引上線を使えずに「神戸行き」に書き換えられて消えていた
+     どれも「駅で向きを変えられるか」を駅単位 (canReverseAtDir) でしか見ず、
+     着いた線路・番線で向きを変えられるか (渡り線・引上線がその番線につながっているか) を見ていなかった。
+   ■ ここに置くもの
+     ・その番線で向きを変えられるか (laneReversible)
+     ・行先で向きを変えるには、どの線路で着けばよいか (reverseTracksAt) と、
+       その線路へ移れる最後の駅 (内外の渡り線のある駅) で前もって移る (Train.routeNeedTrack・js/11-train-core.js)
+     tools/check_reachability.js が、これとは別に線路のブロックをたどって総点検する。 */
+
+/** その番線から引上線で向きを変えられるか (SIDINGS の from / labels) */
+function sidingTurnAllowed(stName, trackId, lane) {
+    const sd = SIDINGS[stName];
+    if (!sd || sd.from.indexOf(trackId) < 0) return false;
+    if (sd.labels && sd.labels.indexOf(platformLabelOf(stName, trackId, lane)) < 0) return false;
+    return true;
+}
+
+/** その駅のその線路・番線で、反対向き (newDir) へ配線の上で向きを変えられるか */
+function laneReversible(game, stName, trackId, lane, newDir) {
+    if (!stName) return false;
+    if (STATION_REVERSE_SINGLE_LINE[stName]) return true;
+    if ((STATION_PLATFORM_RULES[stName] || {}).type === "yard" || FREIGHT_TERMINALS[stName]) return true;
+    if (sidingTurnAllowed(stName, trackId, lane)) return true;
+    const blks = game.trackMgr.blocks[trackId];
+    const b = blks ? blks.find(x => x.x !== -1000 && isRealStationBlock(x) && blockStationName(x) === stName) : null;
+    if (!b) return false;
+    const to = oppositeTrackAt(trackId, newDir, stName);
+    const tb = (game.trackMgr.blocks[to] || [])[b.index];
+    if (!tb || tb.x === -1000) return false;
+    if (tb.lanes === b.lanes) return canDepartTo(stName, trackId, lane, to);
+    return oppositeTrackLinked(stName, trackId, lane, to, b.lanes, tb.lanes);
+}
+
+/**
+ * その駅に dir の向きで着いて折り返すとき、向きを変えられる番線のある線路の一覧。
+ * 車両基地のある駅 (入区して向きを変える) は null (= どの線路でもよい)。
+ */
+const _reverseTracksCache = {};
+function reverseTracksAt(game, stName, dir) {
+    const key = stName + "|" + dir;
+    if (_reverseTracksCache[key] !== undefined) return _reverseTracksCache[key];
+    let out = null;
+    if (!DEPOTS[stName] && stName !== "向日町操" && stName !== "宮原操") {
+        out = [];
+        for (const tid of Object.keys(game.trackMgr.blocks)) {
+            if (trackDirOf(tid) !== dir || /^(Sid|Frt)_/.test(tid)) continue;
+            const b = game.trackMgr.blocks[tid].find(x => x.x !== -1000 && isRealStationBlock(x) && blockStationName(x) === stName);
+            if (!b) continue;
+            for (let l = 0; l < b.lanes.length; l++) {
+                if (!canArriveAt(stName, tid, l)) continue;
+                if (laneReversible(game, stName, tid, l, -dir)) { out.push(tid); break; }
+            }
+        }
+    }
+    _reverseTracksCache[key] = out;
+    return out;
+}
+
+/**
+ * 内外の渡り線のある駅で、向きを変えられる同じ向きの番線 (空いているもの) を探す。
+ * 駅の中の渡り線で移れる範囲 (いまの線路と、その内側線⇔外側線) だけ。
+ */
+function reversibleSlotNearby(game, train, stName, blk, newDir) {
+    if (SWITCHABLE_STATIONS.indexOf(stName) < 0 || !blk) return null;
+    const tid0 = train.trackId;
+    const cands = [tid0];
+    if (/^(Up|Down)_(In|Out)$/.test(tid0)) {
+        const o = tid0.indexOf("In") >= 0 ? tid0.replace("In", "Out") : tid0.replace("Out", "In");
+        cands.push(o);
+    }
+    for (const tid of cands) {
+        const b = (game.trackMgr.blocks[tid] || [])[blk.index];
+        if (!b || b.x === -1000 || blockStationName(b) !== stName) continue;
+        for (let l = 0; l < b.lanes.length; l++) {
+            if (b.lanes[l] !== null) continue;
+            if (tid === tid0 && l === train.lane) continue;
+            if (!canArriveAt(stName, tid, l)) continue;
+            if (laneReversible(game, stName, tid, l, newDir)) return { trackId: tid, lane: l, block: b };
+        }
+    }
+    return null;
+}
+
+/**
+ * その駅で、いまの線路 (内外の渡り線のある駅なら隣の線路も) のどこかの番線から向きを変えられるか。
+ * 番線がふさがっているかは見ない (空くのを待てば向きを変えられるか、の判定)。
+ */
+OperationsManager.prototype.reversibleHereAtAll = function (train, stName, newDir) {
+    if (!stName) return true;
+    if ((STATION_PLATFORM_RULES[stName] || {}).type === "yard" || FREIGHT_TERMINALS[stName] || STATION_REVERSE_SINGLE_LINE[stName]) return true;
+    const blks = this.game.trackMgr.blocks[train.trackId];
+    const blk = blks ? blks[train.currBlockIndex] : null;
+    if (!blk) return true;
+    const tids = [train.trackId];
+    if (SWITCHABLE_STATIONS.indexOf(stName) >= 0 && /^(Up|Down)_(In|Out)$/.test(train.trackId))
+        tids.push(train.trackId.indexOf("In") >= 0 ? train.trackId.replace("In", "Out") : train.trackId.replace("Out", "In"));
+    for (const tid of tids) {
+        const b = (this.game.trackMgr.blocks[tid] || [])[blk.index];
+        if (!b || b.x === -1000 || blockStationName(b) !== stName) continue;
+        for (let l = 0; l < b.lanes.length; l++) {
+            if (tid === train.trackId && l === train.lane) { if (laneReversible(this.game, stName, tid, l, newDir)) return true; continue; }
+            if (!canArriveAt(stName, tid, l)) continue;
+            if (laneReversible(this.game, stName, tid, l, newDir)) return true;
+        }
+    }
+    return false;
+};
+
+/**
+ * いまの線路のまま前へ進んで、向きを変えられる駅 (または車両所) を探し、そこまで延長する。
+ * 送り込み (serviceChange) なら、営業列車に変わる駅もそこへ移す。延長したら true。
+ *   ★神戸の外側線に着いた送り込み回送・折り返し列車のように、着いた線路では向きを変えられないとき、
+ *     以前は10分待ってから運用を打ち切って消していた (利用者の指摘 2026-12)。
+ */
+OperationsManager.prototype.extendToReversibleAhead = function (train, stName) {
+    const blks = this.game.trackMgr.blocks[train.trackId];
+    if (!blks) return false;
+    let switchable = SWITCHABLE_STATIONS.indexOf(stName) >= 0;
+    let found = null;
+    for (let i = train.currBlockIndex + train.dir; i >= 0 && i < blks.length; i += train.dir) {
+        const b = blks[i];
+        if (!b || b.x === -1000) break;
+        if (!isRealStationBlock(b)) continue;
+        const n = blockStationName(b);
+        if (!n || n === stName) continue;
+        if (DEPOTS[n] && train.type !== "貨物") { found = n; break; }
+        const list = reverseTracksAt(this.game, n, train.dir);
+        if (list && (list.indexOf(train.trackId) >= 0 || (switchable && list.some(x => /^(Up|Down)_(In|Out)$/.test(x))))) { found = n; break; }
+        if (SWITCHABLE_STATIONS.indexOf(n) >= 0) switchable = true;
+    }
+    if (!found) return false;
+    const revenue = ["普通", "快速", "新快速"].indexOf(train.type) >= 0;
+    if (revenue && !train.serviceChange && train.vehicles && train.vehicles.length &&
+        !this.game.fleet.canServe(train.vehicles, stName, train.type, train.trackId, found, train.dutyName)) {
+        return false;
+    }
+    const oldNo = train.trainNo;
+    if (train.serviceChange) train.serviceChange.at = found;
+    train.dest = found;
+    train.isFinalStop = false;
+    train.hasStoppedAtCurrent = false;
+    train.state = "running";
+    train.timer = 15;
+    train.turnbackStall = 0;
+    if (train.updateKoseiRoute) train.updateKoseiRoute();
+    this.stats.extendReverse = (this.stats.extendReverse || 0) + 1;
+    this.game.ui.updateBanner(
+        `【運転整理】${stName}駅は着いた線路から向きを変えられない配線のため、${oldNo} は ${found}まで延長します。`, "banner-orange");
+    return true;
+};
+
 /**
  * 列車をその駅で反対方向の線路へ移す (折り返しの「線路を移る」部分だけ)。
  * 行先や列車番号は変えない。移せたら true。
@@ -1062,7 +1219,7 @@ class OperationsManager {
  * 「宮原操発 尼崎行きの回送」が尼崎で四条畷行きに変わっても
  * 下り方向のまま走り続け、行先にたどり着けなかった。
  */
-OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDir) {
+OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDir, _noShift) {
     /* ★実物の配線で方転できない駅 (上下をつなぐ渡り線も引上線も無い駅) では
        反対方向の線路へ移さない (js/03-stations.js の canReverseAt)。
        以前はここで確かめていなかったので、回送への変更 (tryConvertDeadhead) を
@@ -1078,6 +1235,7 @@ OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDi
     if (train.trackId.indexOf("Kosei") === 0)        newTrackId = newDir === 1 ? "Kosei_Up" : "Kosei_Down";
     else if (train.trackId.indexOf("Fukuchi") === 0) newTrackId = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
     else if (train.trackId.indexOf("Tozai") === 0)   newTrackId = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
+    else if (train.trackId.indexOf("Ako") === 0)     newTrackId = newDir === 1 ? "Ako_Up" : "Ako_Down";   // ★赤穂線 (以前は本線の外側線になっていた)
     else if (train.trackId.indexOf("Hoppo") >= 0)    newTrackId = newDir === 1 ? "Up_Hoppo" : "Down_Hoppo";
     else newTrackId = (newDir === 1 ? "Up_" : "Down_") + (train.trackId.indexOf("In") >= 0 ? "In" : "Out");
 
@@ -1114,6 +1272,31 @@ OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDi
                  (typeof FREIGHT_TERMINALS !== "undefined" && !!FREIGHT_TERMINALS[stName]);
     if (!yard) {
         if (!oppositeTrackLinked(stName, train.trackId, train.lane, newTrackId, blk.lanes, newB.lanes)) {
+            /* ★渡り線が無くても、その番線から引上線へ入れるなら、引上線で向きを変える (利用者の指摘 2026-12)。
+                 大阪 (6番・7番 → 西引上線) は渡り線で上下がつながっていないので、以前はここで必ず false になり、
+                 大阪に着いて宮原へ引き上げる列車が「宮原操行き」→「神戸行き」に書き換えられて消えていた。
+                 向きと発車の線路だけ先に決め、引上線へ入って戻るまで発車させない (sidingTurnPending・js/35-sidings.js) */
+            if (sidingTurnAllowed(stName, train.trackId, train.lane) && !isSidingTrack(train.trackId)) {
+                train.dir = newDir;
+                train.turnbackTrack = newTrackId;
+                train.sidingTurnPending = stName;
+                train.turnbackAt = stName;
+                return true;
+            }
+            /* ★内外の渡り線のある駅 (SWITCHABLE_STATIONS) では、駅の中で向きを変えられる番線へ移ってから向きを変える
+                 (大阪の5番 → 6番、神戸方面の外側線 → 内側線 など)。移る先は同じ向きの線路の空いた番線だけ */
+            if (!_noShift) {
+                const slot = reversibleSlotNearby(this.game, train, stName, blk, newDir);
+                if (slot) {
+                    freeOwnLane(blk.lanes, train);
+                    train.trackId = slot.trackId;
+                    train.currBlockIndex = slot.block.index;
+                    train.lane = slot.lane;
+                    slot.block.lanes[slot.lane] = train;
+                    this.stats.reverseShift = (this.stats.reverseShift || 0) + 1;
+                    return this.moveToOppositeTrack(train, stName, newDir, true);
+                }
+            }
             if (SIDINGS[stName] && !isSidingTrack(train.trackId)) train.turnbackAt = stName;
             return false;
         }
@@ -1176,6 +1359,7 @@ OperationsManager.prototype.preferTurnback = function (train, stName) {
     if (train.trackId.indexOf("Kosei") === 0)        newTrackId = newDir === 1 ? "Kosei_Up" : "Kosei_Down";
     else if (train.trackId.indexOf("Fukuchi") === 0) newTrackId = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
     else if (train.trackId.indexOf("Tozai") === 0)   newTrackId = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
+    else if (train.trackId.indexOf("Ako") === 0)     newTrackId = newDir === 1 ? "Ako_Up" : "Ako_Down";   // ★赤穂線 (以前は本線の外側線になっていた)
     else if (train.trackId.indexOf("Hoppo") >= 0)    newTrackId = newDir === 1 ? "Up_Out" : "Down_Out";
     else newTrackId = (newDir === 1 ? "Up_" : "Down_") + (train.trackId.indexOf("In") >= 0 ? "In" : "Out");
 
@@ -1346,11 +1530,23 @@ OperationsManager.prototype.preferTurnback = function (train, stName) {
    個々の書き換えは正しくしたうえで、最後の関門としてここで必ず直す。
    実際の指令でも「この列車はここまで」と行先を整理するので、
    動きとしても不自然ではない。 */
+/** 行き止まりの折返線 (甲子園口の2番) に居て、行き止まりの方を向いているか */
+function trainFacingDeadEnd(train) {
+    const blks = train.game.trackMgr.blocks[train.trackId];
+    const b = blks ? blks[train.currBlockIndex] : null;
+    if (!b || !isRealStationBlock(b) || train.turnbackTrack) return false;
+    const st = blockStationName(b);
+    const stub = STATION_STUB_LANES[st];
+    return !!stub && train.dir === stub.deadEnd && isStubLane(st, train.trackId, train.lane);
+}
+
 OperationsManager.prototype.canReach = function (train) {
     const blks = this.game.trackMgr.blocks[train.trackId];
     if (!blks) return true;
     const here = blks[train.currBlockIndex];
     if (!here || here.stationIdx === undefined) return true;
+    // 行き止まりの方を向いた折返線の列車は、当駅止まりのほかはどこへも行けない
+    if (trainFacingDeadEnd(train)) return isRealStationBlock(here) && blockStationName(here) === train.dest;
     const hereIdx = here.stationIdx;
     const amaIdx = STATION_MAP["尼崎"];
     const yamaIdx = STATION_MAP["山科"];
@@ -1432,11 +1628,25 @@ OperationsManager.prototype.fixIllegalStock = function (train) {
 
 /** たどり着けない行先を直す。直したら true。 */
 OperationsManager.prototype.fixUnreachableDest = function (train) {
+    /* ★駅で折り返し・回送への変更の手順の途中にいる列車は見ない (向きを変える前に行先だけ見て、
+         宮原操行きを神戸行きに書き換えていた)。引上線で向きを変える途中の列車も同じ */
+    if (train.state === "turning_back" || train.sidingTurnPending || isSidingTrack(train.trackId)) return false;
     if (this.canReach(train)) return false;
     const blks = this.game.trackMgr.blocks[train.trackId];
     const here = blks ? blks[train.currBlockIndex] : null;
     const hereName = here ? (blockStationName(here) || train.startName) : train.startName;
-    const newDest = this.game.spawner.fallbackTerminal(train.dir, hereName, train.trackId);
+    let newDest = this.game.spawner.fallbackTerminal(train.dir, hereName, train.trackId);
+    /* ★行き止まりの番線 (甲子園口の2番) で行き止まりの方を向いている列車は、先に向きを変える。
+         行き止まりの方の行先を付けても進めない (利用者の指摘: 回送 西明石行きのまま動けなかった) */
+    if (trainFacingDeadEnd(train)) {
+        if (!this.moveToOppositeTrack(train, hereName, -train.dir)) return false;
+        newDest = this.game.spawner.fallbackTerminal(train.dir, hereName, train.trackId);
+    }
+    /* ★回送は車両所へ向ける (車両所でない駅への回送は、着いたところで消えていた) */
+    if (train.type === "回送" && train.nextAction === "depot") {
+        const nd = this.nearestDepotAhead(train, hereName);
+        if (nd && nd.ahead) newDest = nd.name;
+    }
     if (!newDest || newDest === train.dest) return false;
     const oldDest = train.dest;
     train.dest = newDest;
@@ -1607,6 +1817,7 @@ function oppositeTrackAt(trackId, newDir, stName) {
     if (trackId.indexOf("Kosei") === 0)        id = newDir === 1 ? "Kosei_Up" : "Kosei_Down";
     else if (trackId.indexOf("Fukuchi") === 0) id = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
     else if (trackId.indexOf("Tozai") === 0)   id = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
+    else if (trackId.indexOf("Ako") === 0)     id = newDir === 1 ? "Ako_Up" : "Ako_Down";
     else if (trackId.indexOf("Hoppo") >= 0)    id = newDir === 1 ? "Up_Hoppo" : "Down_Hoppo";
     else id = (newDir === 1 ? "Up_" : "Down_") + (trackId.indexOf("In") >= 0 ? "In" : "Out");
     const hereIdx = STATION_MAP[stName];

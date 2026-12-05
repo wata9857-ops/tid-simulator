@@ -22,10 +22,18 @@ Train.prototype.sidingStep = function () {
     /* ★必ず使う引上線 (sd.mustUse。京橋・大阪・京都・尼崎・吹田) は、待ちが短くてもいったん引上線に入って向きを変える
          (入換の時間を足す)。以前の引上線 (神戸・松井山手) は待ちが長いときだけ入る */
     const minWait = sd.mustUse ? 0 : SIDING_MIN_LAYOVER;
-    if (this.state !== "waiting_start" || (this.timer || 0) < minWait) return;
-    if (["普通", "快速", "新快速", "回送"].indexOf(this.type) < 0) return;
-    if (sd.from.indexOf(this.trackId) < 0) return;
-    if (sd.labels && sd.labels.indexOf(platformLabelOf(st, this.trackId, this.lane)) < 0) return;
+    /* ★引上線で向きを変える列車 (sidingTurnPending。js/27-operations.js の moveToOppositeTrack) は、
+         渡り線で反対方向へ出られないので、待ちの長さ・種別にかかわらず引上線に入る (入るまで発車しない) */
+    const pend = this.sidingTurnPending === st;
+    if (pend) {
+        const pb = (g.trackMgr.blocks[this.trackId] || [])[this.currBlockIndex];
+        if (!pb || blockStationName(pb) !== st || this.state === "finished" || this.state === "in_depot") { this.sidingTurnPending = null; return; }
+    } else {
+        if (this.state !== "waiting_start" || (this.timer || 0) < minWait) return;
+        if (["普通", "快速", "新快速", "回送"].indexOf(this.type) < 0) return;
+    }
+    if (sd.from.indexOf(this.trackId) < 0) { if (pend) this.sidingTurnPending = null; return; }
+    if (sd.labels && sd.labels.indexOf(platformLabelOf(st, this.trackId, this.lane)) < 0) { if (pend) this.sidingTurnPending = null; return; }
     const blks = g.trackMgr.blocks[this.trackId];
     const blk = blks ? blks[this.currBlockIndex] : null;
     if (!blk || blockStationName(blk) !== st) return;
@@ -41,7 +49,9 @@ Train.prototype.sidingStep = function () {
     this.lane = lane;
     sb.lanes[lane] = this;
     this.turnbackTrack = null;
-    if (sd.mustUse) this.timer = Math.max(this.timer || 0, SIDING_RETURN_SEC + 90);   // 引上線での入換・向きを変える時間
+    if (sd.mustUse || pend) this.timer = Math.max(this.timer || 0, SIDING_RETURN_SEC + 90);   // 引上線での入換・向きを変える時間
+    if (pend) { this.state = "waiting_start"; this.sidingTurned = st; }
+    this.sidingTurnPending = null;
     g.sidingStats = g.sidingStats || { enter: 0, back: 0 };
     g.sidingStats.enter++;
 };
@@ -59,12 +69,23 @@ Train.prototype.sidingReturn = function (force) {
     if (!force && !moved && (this.timer || 0) > SIDING_RETURN_SEC) return false;
     // 戻る先: 折り返して発車する線路 (向きの合う線路) のホームのある線
     const toTrack = back.turnbackTrack || back.trackId;
-    const cands = [toTrack, back.trackId].filter((x, i, a) => a.indexOf(x) === i);
+    /* ★引上線で向きを変えた列車 (sidingTurned) は、向きを変えたあとの線路にだけ戻る。
+         元の線路へ戻すと、そこから反対方向の線路へ渡る渡り線が無い (それで引上線を使った) */
+    const turned = this.sidingTurned === st && back.turnbackTrack;
+    const cands = turned ? [toTrack] : [toTrack, back.trackId].filter((x, i, a) => a.indexOf(x) === i);
     for (const tid of cands) {
         const blk = (g.trackMgr.blocks[tid] || [])[back.index];
         if (!blk) continue;
         const hour = (g.currentTime / 3600) % 24;
         let lane = pickRouteLane(blk, st, tid, "depart", this.type, hour, false);
+        // 引上線につながる番線 (labels) だけに戻る
+        const sdL = SIDINGS[st] && SIDINGS[st].labels;
+        if (turned && sdL && lane >= 0 && sdL.indexOf(platformLabelOf(st, tid, lane)) < 0) {
+            lane = -1;
+            for (let l = 0; l < blk.lanes.length; l++) {
+                if (blk.lanes[l] === null && sdL.indexOf(platformLabelOf(st, tid, l)) >= 0) { lane = l; break; }
+            }
+        }
         if (lane >= 0 && !laneHasPlatform(st, tid, lane)) {
             lane = -1;
             for (let l = 0; l < blk.lanes.length; l++) {
@@ -82,6 +103,7 @@ Train.prototype.sidingReturn = function (force) {
         blk.lanes[lane] = this;
         this.turnbackTrack = (tid === toTrack) ? null : toTrack;
         this.sidingBack = null;
+        this.sidingTurned = null;
         this.state = "waiting_start";
         this.timer = Math.max(this.timer || 0, 90);             // ホームでの乗車の時間
         g.sidingStats = g.sidingStats || { enter: 0, back: 0 };

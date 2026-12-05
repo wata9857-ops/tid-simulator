@@ -17,6 +17,10 @@ Train.prototype.executeTurnBack = function () {
             const wantDir = this.game.ops.directionFor(stName, this.serviceChange.dest);
             if (wantDir !== 0 && wantDir !== this.dir) {
                 if (!this.game.ops.moveToOppositeTrack(this, stName, wantDir)) {
+                    /* ★この線路ではどの番線からも向きを変えられないなら、待たずに前方の向きを変えられる駅まで延長し、
+                         そこで営業列車に変わる (神戸の上り外側線に着いた送り込み回送。以前は10分待って消えていた) */
+                    if (!this.game.ops.reversibleHereAtAll(this, stName, wantDir) &&
+                        this.game.ops.extendToReversibleAhead(this, stName)) return;
                     this.timer = 30;
                     // 反対方向の番線が10分空かないときは、番線を空ける処置に切り替える
                     this.turnbackStall = (this.turnbackStall || 0) + 2;
@@ -145,24 +149,17 @@ Train.prototype.executeTurnBack = function () {
             ["大阪", "新大阪"].indexOf(stName) >= 0 &&
             ["普通", "快速", "新快速"].indexOf(this.type) >= 0) {
             const oldNo = this.trainNo;
-            this.game.spawner.activeTrainNos.delete(this.trainNo);
-            this.type = "回送";
-            // 番号の奇偶は宮原へ向かう向きで決める (向きを変えるなら変えたあとの向き)
-            this.trainNo = this.game.ops.deadheadNo("M", (fleetIndexOf("宮原操") > fleetIndexOf(stName)) ? 1 : -1);
-            this.dutyName = this.trainNo;
-            this.game.spawner.activeTrainNos.add(this.trainNo);
-            this.dest = "宮原操";
-            this.startName = stName || this.startName;
-            this.nextAction = "depot";
-            this.isFinalStop = false;
-            this.hasStoppedAtCurrent = false;
-            /* 宮原操は新大阪の位置で本線につながる。大阪からは上り方向。
-               向きを変える必要があるときは、その場で反対方向の線路へ移す。 */
-            const wantDir = (fleetIndexOf("宮原操") > fleetIndexOf(stName)) ? 1 : -1;
+            /* 宮原操への連絡線は新大阪の京都方 (上り方) で本線から分かれる (js/04-depots.js の miyaharaJunctionIndex)。
+               ★以前は fleetIndexOf で向きを決めていたので、新大阪に着いた上り列車まで「向きを変える」扱いになり、
+                 向きを変えられないまま行先だけ宮原操にして、行先の見張りに書き換えられて消えていた。 */
+            const wantDir = 1;
+            /* ★向きを変えるのが先。変えられないうちは行先・種別を書き換えない
+                 (書き換えると「宮原操行きの下り」になり、行先の見張り (fixUnreachableDest) が神戸行きに変え、
+                  車両所でない駅への回送として消えていた)。大阪は 6番・7番から西引上線で向きを変える
+                 (js/27-operations.js の moveToOppositeTrack。ほかの番線なら駅の中で 6番・7番へ移ってから) */
             if (this.dir !== wantDir && !this.game.ops.moveToOppositeTrack(this, stName, wantDir)) {
                 // 反対方向の番線が空くまで待つ (進路が開いてから動かす)
                 this.timer = 30;
-                this.type = "回送";
                 this.turnbackStall = (this.turnbackStall || 0) + 2;
                 if (this.turnbackStall * 15 >= 600) {
                     this.turnbackStall = 0;
@@ -170,9 +167,19 @@ Train.prototype.executeTurnBack = function () {
                 }
                 return;
             }
+            this.game.spawner.activeTrainNos.delete(this.trainNo);
+            this.type = "回送";
+            this.trainNo = this.game.ops.deadheadNo("M", wantDir);
+            this.dutyName = this.trainNo;
+            this.game.spawner.activeTrainNos.add(this.trainNo);
+            this.dest = "宮原操";
+            this.startName = stName || this.startName;
+            this.nextAction = "depot";
+            this.isFinalStop = false;
+            this.hasStoppedAtCurrent = false;
             // 回送は列車線 (外側線) を走らせる
             this.rerouteToOuter = true;
-            if (!/Kosei|Fukuchi|Tozai|Hoppo/.test(this.trackId) && this.trackId.indexOf("In") >= 0) {
+            if (!this.sidingTurnPending && !/Kosei|Fukuchi|Tozai|Hoppo/.test(this.trackId) && this.trackId.indexOf("In") >= 0) {
                 this.attemptTrackSwitch(this.trackId.replace("In", "Out"), 20, true);
             }
             this.state = "waiting_start";
@@ -600,6 +607,8 @@ Train.prototype.executeTurnBack = function () {
             newTrackId = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
         } else if (this.trackId.includes("Tozai")) {
             newTrackId = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
+        } else if (this.trackId.indexOf("Ako") === 0) {
+            newTrackId = newDir === 1 ? "Ako_Up" : "Ako_Down";      // ★赤穂線 (以前は本線の外側線になっていた)
         } else {
             newTrackId = this.trackId.includes("Hoppo") ?
                 (newDir===1?"Up_Out":"Down_Out") : (newDir===1 ? "Up_"+(this.trackId.includes("In")?"In":"Out") : "Down_"+(this.trackId.includes("In")?"In":"Out"));
@@ -662,10 +671,26 @@ Train.prototype.executeTurnBack = function () {
         const sameSpot = !!(newB && newB.index === this.currBlockIndex &&
                             (newTrackId === this.trackId || newB.lanes === blk.lanes));
 
-        if (canTurnInPlace) {
+        const yardHere = (STATION_PLATFORM_RULES[stName] || {}).type === "yard" || stName === "向日町操" ||
+                         this.startName === "向日町操" || blk.hoppoStationName === "向日町操";
+        /* ★ホームのまま折り返せないときは、引上線で向きを変える・駅の中で向きを変えられる番線へ移る
+             (js/27-operations.js の moveToOppositeTrack。大阪の 6番・7番 → 西引上線、内外の渡り線のある駅の隣の線路)。
+             以前はここで10分待ってから運用を打ち切り、列車を消していた */
+        let viaOps = false;
+        if (!canTurnInPlace && newB && !sameSpot && !yardHere && !globalThis.__TB_OFF &&
+            this.game.ops.moveToOppositeTrack(this, stName, newDir)) {
+            viaOps = true;
+            newTrackId = this.turnbackTrack || newTrackId;
+        }
+        /* ★この駅のこの線路では、どの番線からも向きを変えられない (渡り線・引上線がつながっていない) とき、
+             空くのを待っても無駄なので、前方で向きを変えられる駅まで延長する (神戸の外側線に着いた列車など) */
+        if (!canTurnInPlace && !viaOps && newB && !sameSpot && !yardHere && !this.game.ops.reversibleHereAtAll(this, stName, newDir)) {
+            if (this.game.ops.extendToReversibleAhead(this, stName)) return;
+        }
+        if (canTurnInPlace || viaOps) {
             // 到着した番線のまま、向きと運用だけを変える
             this.dir = newDir;
-            this.turnbackTrack = newTrackId;      // 発車のときに入る線路
+            if (!viaOps) this.turnbackTrack = newTrackId;      // 発車のときに入る線路
             this.maybeSwitchTozaiType(stName, newTrackId);
             if (!["回送", "貨物", "臨時", "特急"].includes(this.type)) {
                 this.dest = this.pickServableDest(stName, newTrackId);
@@ -715,8 +740,6 @@ Train.prototype.executeTurnBack = function () {
              同じ番線のまま折り返せる (上下で番線を共有する) とき・車両基地の構内 (向日町操) のときだけ下へ進む。
              それ以外は、引上線 (js/35-sidings.js) で向きを変えるか、つながる番線が空くのを待つ。
              待っても変わらなければ、番線を空ける処置 (resolveStall) に切り替える。 */
-        const yardHere = (STATION_PLATFORM_RULES[stName] || {}).type === "yard" || stName === "向日町操" ||
-                         this.startName === "向日町操" || blk.hoppoStationName === "向日町操";
         if (newB && !sameSpot && !yardHere) {
             if (SIDINGS[stName] && !isSidingTrack(this.trackId)) this.turnbackAt = stName;
             this.timer = 30;
@@ -890,7 +913,8 @@ Train.prototype.resolveStall = function (stName, reason) {
         this.enterDepot(stName);
         return true;
     }
-    if (this.type !== "貨物" && this.type !== "回送" && stName && this.tryConvertDeadhead(stName)) {
+    // ★回送も車両所へ向かわせる (以前は回送ならその場で消していた。js/15-train-depot.js の tryConvertDeadhead)
+    if (this.type !== "貨物" && stName && this.tryConvertDeadhead(stName)) {
         note("回送に変更して車両所へ向かわせます");
         return true;
     }

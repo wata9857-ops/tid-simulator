@@ -419,13 +419,21 @@ Train.prototype.tryDepotOut = function (depotName, force = false, prepSec = 0) {
  *   という順にした。
  */
 Train.prototype.tryConvertDeadhead = function (stName) {
-        if (this.type === "貨物" || this.type === "回送") return false;
+        if (this.type === "貨物") return false;
+        /* ★回送も、車両所でない駅に着いたら近くの車両所へ向かわせる (利用者の指摘 2026-12)。
+             以前は回送ならすぐ false を返し、呼び出し側がその場で消していた
+             (神戸・大阪で回送が消える原因)。続けて何度も車両所が満線なら、そこで運用を終える (無限に走らせない) */
+        const deadhead = this.type === "回送";
+        if (deadhead) {
+            this.deadheadHops = (this.deadheadHops || 0) + 1;
+            if (this.deadheadHops > 3) return false;
+        }
 
         /* --- 1. まず折り返しを試す
            ★ただし「その種別が走りすぎているので運用を終える」と決められた列車
              (js/14-train-turnback.js の retiredByBudget) は折り返さない。
              ここで折り返してしまうと、在線本数の目安がまったく効かなくなる。 */
-        if (!this.retiredByBudget && this.game.ops.preferTurnback(this, stName)) return true;
+        if (!deadhead && !this.retiredByBudget && this.game.ops.preferTurnback(this, stName)) return true;
 
         /* --- 2. その駅に留置線があるなら、まずそこへ入れる。
            ★以前はここが「決め打ちの回送先」の表だけだった。
@@ -482,6 +490,9 @@ Train.prototype.tryConvertDeadhead = function (stName) {
             this.deadheadWait = (this.deadheadWait || 0) + 1;
             if (this.deadheadWait <= 8) { this.timer = 20; return true; }
             this.deadheadWait = 0;
+            /* ★行き止まりの折返線 (甲子園口の2番) では、前方 (行き止まりの方) へは出られない。
+                 以前はここで「回送 西明石行き」にして、行き止まりの方を向いたまま永久に動けなくなっていた */
+            if (trainFacingDeadEnd(this)) return false;
             const fwd = this.game.ops.nearestDepotAhead(this, stName);
             if (!fwd || !fwd.ahead) return false;
             targetDest = fwd.name;
@@ -492,7 +503,7 @@ Train.prototype.tryConvertDeadhead = function (stName) {
         /* 入区を兼ねた営業列車 (普通) にできるなら、そうする (js/27-operations.js の asRevenue)。
            例) 塚口 → 新三田、西明石 → 姫路 の入区は、回送ではなく普通として走る。 */
         const rev = { type: "回送", dir: nextDir, startName: stName, dest: targetDest, vehicles: this.vehicles };
-        const asRev = (this.dir === nextDir) && this.game.ops.asRevenue(rev);
+        const asRev = !deadhead && (this.dir === nextDir) && this.game.ops.asRevenue(rev);
         this.game.ui.updateBanner(asRev
             ? `【運転整理】${stName}駅で折り返せないため、${this.trainNo} を ${targetDest} 行きの普通 (入区を兼ねる) として延長運転します。`
             : `【運転整理】${stName}駅で折り返せないため、${this.trainNo} を ` +
@@ -501,7 +512,7 @@ Train.prototype.tryConvertDeadhead = function (stName) {
         this.game.spawner.activeTrainNos.delete(this.trainNo);
         this.type = asRev ? "普通" : "回送";
         this.dest = targetDest;
-        this.trainNo = asRev ? rev.name : this.game.ops.deadheadNo("M", nextDir);
+        this.trainNo = asRev ? rev.name : (deadhead && this.dir === nextDir ? this.trainNo : this.game.ops.deadheadNo("M", nextDir));
         this.dutyName = this.trainNo;
         this.game.spawner.activeTrainNos.add(this.trainNo);
         this.nextAction = "depot";

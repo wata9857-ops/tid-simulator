@@ -177,6 +177,8 @@ Train.prototype.relabelAtSharedJunction = function () {
 Train.prototype.move = function () {
         const blks = this.game.trackMgr.blocks[this.trackId];
         const nextIdx = this.currBlockIndex + this.dir;
+        /* ★引上線で向きを変える列車は、引上線へ入って戻るまで発車しない (渡り線が無いので、そのまま出るとワープになる) */
+        if (this.sidingTurnPending && !isSidingTrack(this.trackId)) { this.state = "holding"; this.timer = 15; return; }
         if (nextIdx < 0 || nextIdx >= blks.length) { this.remove(); return; }
 
         /* ★折り返した直後は、到着した番線 (反対方向の線路) に留まっている。
@@ -197,6 +199,12 @@ Train.prototype.move = function () {
                 if (this.stubBlocked >= 8 && this.game.ops.moveToOppositeTrack(this, stn0, -this.dir)) {
                     this.stubBlocked = 0;
                     if (["回送", "貨物"].indexOf(this.type) < 0) this.dest = this.game.spawner.fallbackTerminal(this.dir, stn0, this.trackId);
+                    else if (this.type === "回送") {
+                        /* ★回送も、向きを変えたあとの前方の車両所へ向ける (以前は行き止まりの方の行先のまま残った) */
+                        const nd = this.game.ops.nearestDepotAhead(this, stn0);
+                        this.dest = (nd && nd.ahead) ? nd.name : this.game.spawner.fallbackTerminal(this.dir, stn0, this.trackId);
+                        this.nextAction = "depot";
+                    }
                 }
                 return;
             }

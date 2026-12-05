@@ -354,6 +354,8 @@ class Train {
         // 貨物ターミナルの着発線にいるあいだは、出ていく本線を決めておく (js/34-freight-terminals.js)
         if (this.terminalWork || isFreightTerminalTrack(this.trackId)) this.syncFreightTerminalExit();
         // 駅の引上線を使う折り返し (js/35-sidings.js)
+        // 引上線で向きを変える列車は、引上線に入れるまで毎回試す (js/27-operations.js の moveToOppositeTrack)
+        if (this.sidingTurnPending && !isSidingTrack(this.trackId)) this.turnbackAt = this.sidingTurnPending;
         if (this.turnbackAt || isSidingTrack(this.trackId)) this.sidingStep();
         
         // ★修正: 留置場内での待機・出区処理 (緊急停止等の影響を受けないように最優先で処理)
@@ -1000,7 +1002,10 @@ class Train {
            (js/13-train-hold.js) が受け持つ。以前はここで駅に着くたびに
            転線を試し、指定のレーンを見ないうえに予約も消さなかった。 */
 
-        if (this.type === "回送" && this.trackId.includes("In")) this.rerouteToOuter = true;
+        /* ★行先で向きを変えるのに要る線路 (routeNeedTrack) に乗っている列車は、外側線へ戻さない */
+        const need = this.routeNeedTrack();
+        if (this.type === "回送" && this.trackId.includes("In") && need !== this.trackId) this.rerouteToOuter = true;
+        if (need === this.trackId) this.rerouteToOuter = false;
         if (this.rerouteToOuter && this.trackId.includes("In")) {
             const stName = blockStationName(blk);
             /* ★転線できる駅を待避駅だけに限っていたため、京都は
@@ -1011,6 +1016,55 @@ class Train {
                 this.attemptTrackSwitch(this.trackId.replace("In", "Out"), 20, true);
             }
         }
+
+        /* ★行先で向きを変えるのに要る線路へ、内外の渡り線のある最後の駅で移っておく (利用者の指摘 2026-12)。
+             例) 西明石から神戸へ送り込む回送 (神戸から上りの営業列車になる) は、神戸の渡り線・引上線が
+                 内側線にしかつながっていないので、須磨で上り内側線へ移る。以前は外側線のまま神戸に着き、
+                 向きを変えられずに消えていた。
+             最後の駅より手前ではふだんの規則 (回送は外側線など) のまま走り、最後の駅で移る。 */
+        if (need && need !== this.trackId && isRealStationBlock(blk) &&
+            SWITCHABLE_STATIONS.indexOf(blockStationName(blk)) >= 0 && this.routeLastSwitchHere(need)) {
+            this.needSwitchTries = (this.needSwitchTries || 0) + 1;
+            // 移る先の番線が空くまで少し待つ (待ちすぎて線区を止めない)
+            this.attemptTrackSwitch(need, 20, this.needSwitchTries > 8);
+        } else if (!need) this.needSwitchTries = 0;
+    }
+
+    /**
+     * 行先 (送り込み先・終着駅) で向きを変えるのに要る線路。要らなければ null。
+     * 行先の駅で、いまの線路のどの番線からも向きを変えられない (渡り線・引上線がつながっていない) とき、
+     * 向きを変えられる番線のある同じ向きの線路を返す (js/27-operations.js の reverseTracksAt)。
+     */
+    routeNeedTrack() {
+        if (!/^(Up|Down)_(In|Out)$/.test(this.trackId) || this.turnbackTrack) return null;
+        const sc = this.serviceChange;
+        const T = sc && sc.at ? sc.at : this.dest;
+        if (!T || STATION_MAP[T] === undefined) return null;
+        let reverse = false;
+        if (sc && sc.at === T) reverse = this.game.ops.directionFor(T, sc.dest) === -this.dir;
+        else if (["普通", "快速", "新快速"].indexOf(this.type) >= 0 && (!this.nextAction || this.nextAction === "turnback") && !DEPOTS[T]) reverse = true;
+        if (!reverse) return null;
+        const list = reverseTracksAt(this.game, T, this.dir);
+        if (!list || !list.length || list.indexOf(this.trackId) >= 0) return null;
+        const cand = list.filter(x => /^(Up|Down)_(In|Out)$/.test(x));
+        return cand.length ? cand[0] : null;
+    }
+
+    /** 行先までのあいだに、ここより先で線路 need へ移れる駅 (内外の渡り線のある駅) が無いか */
+    routeLastSwitchHere(need) {
+        const sc = this.serviceChange;
+        const T = sc && sc.at ? sc.at : this.dest;
+        const nb = this.game.trackMgr.blocks[need];
+        if (!nb) return false;
+        for (let i = this.currBlockIndex + this.dir; i >= 0 && i < nb.length; i += this.dir) {
+            const b = nb[i];
+            if (!b || b.x === -1000) return true;            // need の線路がここより先で途切れる
+            if (!isRealStationBlock(b)) continue;
+            const n = blockStationName(b);
+            if (n === T) return true;
+            if (SWITCHABLE_STATIONS.indexOf(n) >= 0) return false;
+        }
+        return true;
     }
 
     /* ------------------------------------------------------------ 折り返しと番線
