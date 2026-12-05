@@ -666,18 +666,18 @@ function depBoardTypeLabelHtml(r) {
         return `<span class="dbd-chip-sub">特急</span><span class="dbd-chip-main is-name">${esc(r.typeLabel)}</span>`;
     return depBoardTypeHtml(r.typeLabel);
 }
-/** 備考の字 (遅れは赤、ほかは橙。入らないぶんは省略記号) */
+/** 数字だけを時刻と同じ大きさにする (掲示板に出る数字はすべて。利用者の指摘 2026-12) */
+function depBoardNumHtml(text) {
+    return escapeLogHtml(String(text)).replace(/[0-9０-９]+/g, m => `<span class="dbd-num">${m}</span>`);
+}
+/** 遅れの欄。出すのは「遅れ約N分」だけ (待ち合わせ・当駅始発などの備考は掲示板には出さない。利用者の指摘 2026-12) */
 function depBoardNotesHtml(r) {
-    const esc = escapeLogHtml;
-    return r.notes.map(n => {
-        const cls = /^遅れ/.test(n) ? "is-delay" : /待/.test(n) ? "is-wait" : "";
-        return `<span class="dbd-note ${cls}">${esc(n)}</span>`;
-    }).join("");
+    return r.notes.filter(n => /^遅れ/.test(n)).map(n => `<span class="dbd-note is-delay">${depBoardNumHtml(n)}</span>`).join("");
 }
 /** 乗車位置 (LED の「列車名／乗車位置」の欄。印 + 1〜両数) */
 function depBoardPosHtml(r) {
     const mark = { "新快速": "白△", "快速": "黄◇", "特急": "", "普通": "白○" }[r.train.type];
-    return (mark ? `<span class="dbd-pos-mark">${mark}</span>` : "") + (r.cars ? `<span class="dbd-pos-cars">1〜${r.cars}</span>` : "");
+    return (mark ? `<span class="dbd-pos-mark">${mark}</span>` : "") + (r.cars ? `<span class="dbd-pos-cars">${depBoardNumHtml("1〜" + r.cars)}</span>` : "");
 }
 /** 行先 (日本語と英語を交互に。写真の「京都方面」「湖西線経由」の小さな前置きは、経由の情報が無いので出さない) */
 function depBoardDestHtml(r) {
@@ -708,8 +708,8 @@ function depBoardRowHtml(r, kind) {
         depBoardAltHtml(depBoardTypeLabelHtml(r), typeEn) + `</span></div>` +
         `<div class="dbd-c dbd-notes">${depBoardNotesHtml(r)}</div>` + time +
         `<div class="${destCls}">${depBoardDestHtml(r)}</div>` +
-        `<div class="dbd-c dbd-cars">${r.cars ? r.cars + "<small>両</small>" : ""}</div>` +
-        `<div class="dbd-c dbd-plat${pl.length > 2 ? " is-long" : ""}">${esc(pl)}</div></div>`;
+        `<div class="dbd-c dbd-cars">${r.cars ? depBoardNumHtml(r.cars) + "<small>両</small>" : ""}</div>` +
+        `<div class="dbd-c dbd-plat${pl.length > 2 ? " is-long" : ""}">${depBoardNumHtml(pl)}</div></div>`;
 }
 
 /** 面1つぶんの見出し (路線記号・線名・方面・英語、欄の名前) */
@@ -745,6 +745,9 @@ function depBoardPanelHtml(panel, stDisplay, opts) {
     let body = rows.map(r => depBoardRowHtml(r, kind)).join("");
     if (!rows.length) body += `<div class="dbd-row is-blank"><div class="dbd-empty">${esc(panel.emptyText || "")}</div></div>`;
     for (let i = Math.max(rows.length, 1); i < n; i++) body += '<div class="dbd-row is-blank"></div>';
+    // 欄の名前の行と各行は1つの格子 (dbd-body) の中に入れて、列の幅を全部の行でそろえる (CSS の subgrid)
+    const head = depBoardHeadHtml(Object.assign({ kind: kind }, panel), stDisplay);
+    const k = head.indexOf('<div class="dbd-cols">');
     return `<section class="dep-board is-${kind}${o.compact ? " is-compact" : ""}" data-line="${esc(panel.key || "")}">` +
-        depBoardHeadHtml(Object.assign({ kind: kind }, panel), stDisplay) + body + `</section>`;
+        head.slice(0, k) + `<div class="dbd-body">` + head.slice(k) + body + `</div></section>`;
 }
