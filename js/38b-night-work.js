@@ -122,7 +122,7 @@ OperationsManager.prototype.checkRepairs = function (ct) {
         const day = a >= 9.5 && a < 16.0;
         if (!(night || (r.runnable && day))) continue;
         if (ct < (r.retryAt || 0)) continue;
-        const cands = r.level === "major" ? [REPAIR_MAJOR_SHOP[group], "吹田", "網干"]
+        const cands = r.level === "major" ? [REPAIR_MAJOR_SHOP[group]]     // 受け持ちの工場だけ (js/38j-works.js が引き取る)
             : REPAIR_MINOR_SHOPS.slice().sort((x, y) => Math.abs(fleetIndexOf(x) - fleetIndexOf(r.at)) - Math.abs(fleetIndexOf(y) - fleetIndexOf(r.at)));
         let sent = false;
         for (const to of cands) {
