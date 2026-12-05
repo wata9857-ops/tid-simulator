@@ -303,7 +303,13 @@ class TidDuty {
         let ahead = "";
         if (t && t.state !== "in_depot") {
             const last = evs.length ? evs[evs.length - 1].st : null;
-            ahead = this.aheadList(t, last).map(r =>
+            /* ★着く見込みは js/38m-eta.js (実測の所要・待避・続行・抑止を見込む。利用者の指摘 ④ 2026-12)。無ければ aheadList */
+            const eRows = (typeof etaTrainRows === "function") ? etaTrainRows(game, t).filter(r => r.name !== last) : null;
+            if (eRows) ahead = eRows.map(r =>
+                "<tr" + (r.stops ? "" : ' class="is-pass"') + "><td>" + esc(r.name) + "</td><td>" +
+                (r.stops ? esc(dutyTime(r.at)) + "頃" + (r.platform ? " " + esc(platformText(r.platform)) : "") : "通過") + "</td><td>" +
+                (r.term ? "終着" : esc(r.note)) + "</td></tr>").join("");
+            else ahead = this.aheadList(t, last).map(r =>
                 "<tr" + (r.stops ? "" : ' class="is-pass"') + "><td>" + esc(r.name) + "</td><td>" +
                 (r.stops ? esc(dutyTime(r.at)) + "頃" : "通過") + "</td><td>" + (r.name === t.dest ? "終着" : "") + "</td></tr>").join("");
         }

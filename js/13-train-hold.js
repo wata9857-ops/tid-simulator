@@ -1797,7 +1797,7 @@ function localUseLane(stName, trackId, lane) {
  * 外側線を走る列車は外側線の駅までしか出なかった。ここでは列車の動き (move / checkLogicUpdates) と同じ決まりで
  *   尼崎 … amaOutTrack (宝塚線・東西線・本線の振り分け) / 山科・近江塩津 … 湖西線の分岐・合流 /
  *   線路の端 (複々線の端・分岐線の端) … 同じ向きの続いている線路 (内側線⇔外側線・本線)
- * へ乗り移りながら進む。戻り値 [{ name, blocks, trackId }] (blocks はいまの位置からの閉塞の数)。
+ * へ乗り移りながら進む。戻り値 [{ name, blocks, trackId, idx }] (blocks はいまの位置からの閉塞の数、idx はその駅のブロック番号)。
  */
 function trainRouteAhead(game, t, maxN) {
     const out = [];
@@ -1811,7 +1811,7 @@ function trainRouteAhead(game, t, maxN) {
         if (!b || b.x === -1000) break;
         if (isRealStationBlock(b)) {
             const n = blockStationName(b);
-            if (n && (!out.length || out[out.length - 1].name !== n)) out.push({ name: n, blocks: steps, trackId: tid });
+            if (n && (!out.length || out[out.length - 1].name !== n)) out.push({ name: n, blocks: steps, trackId: tid, idx: i });
             if (n === t.dest) break;
             // 分岐・合流
             if (n === "尼崎" && typeof amaOutTrack === "function") {

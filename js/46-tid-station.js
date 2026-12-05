@@ -20,6 +20,9 @@
      指令の着発番線変更 (予約) があればそれを優先する。
      在線の状況で番線は変わるので、あくまで「いまの状況で入る見込みの番線」であり、
      画面にもそう書く。
+     ★2026-12 から、着く時刻と番線は js/38m-eta.js の見込み (etaSnapshot / etaLaneOf) を使う。
+       着く時刻にまだ残っている列車・先に着く列車で番線をふさいだ形で findFreeLane を呼ぶので、
+       「いまの在線のまま」よりよく当たる (tools/check_eta.js)。
 */
 
 /** その駅へ進入するときに乗る線路 (尼崎の分岐・合流を move() と同じ規則で見る) */
@@ -102,6 +105,8 @@ function stationPlatformPlan(game, stName, opts) {
         const self = (typeof t[fn] === "function") ? t : Object.assign(Object.create(t), { game: game });
         try { return Train.prototype[fn].apply(self, args); } catch (e) { return null; }
     };
+    // ★着く時刻・番線は、発車標・編成検索と同じ見込みを使う (js/38m-eta.js。利用者の指摘 ④ 2026-12)
+    const snap = (typeof etaSnapshot === "function") ? etaSnapshot(game) : null;
     game.trains.forEach(t => {
         if (t.state === "finished" || t.state === "in_depot") return;
         const blks = game.trackMgr.blocks[t.trackId];
@@ -126,7 +131,12 @@ function stationPlatformPlan(game, stName, opts) {
 
         let trackId, lane, how;
         const res = t.trackChangeReservation;
-        if (d === 0) {
+        const plan = snap ? snap.plans.get(t) : null;
+        const pe = (plan && d > 0) ? plan.stops.find(s => s.name === stName && !s.here) : null;
+        if (pe && !(res && res.status === "pending" && res.stationName === stName)) {
+            trackId = pe.trackId; lane = etaLaneOf(snap, pe); how = "predicted";
+            if (lane === null || lane < 0) lane = 0;
+        } else if (d === 0) {
             trackId = t.trackId; lane = t.lane; how = "here";
         } else if (res && res.status === "pending" && res.stationName === stName) {
             trackId = res.targetTrackId; lane = res.targetLane; how = "reserved";
@@ -154,7 +164,9 @@ function stationPlatformPlan(game, stName, opts) {
 
         // 着く (通る) 時刻の見込み
         let eta = 0;
-        if (d > 0) {
+        if (pe) {
+            eta = Math.max(0, pe.arr - now);
+        } else if (d > 0) {
             const run = BLOCK_RUN_SEC[t.type] || BLOCK_RUN_SEC["普通"];
             eta = Math.max(0, t.timer || 0) + Math.max(0, d - 1) * run;
             for (let k = 1; k < d; k++) {
@@ -170,6 +182,7 @@ function stationPlatformPlan(game, stName, opts) {
             here: d === 0, terminates: terminates, stops: stops,
             delayMin: Math.floor((t.delayTime || 0) / 60),
             held: !!t.isManuallySuspended, trouble: !!t.minorTrouble,
+            waitFor: pe && pe.waitFor ? pe.waitFor : null,
             vehicles: (t.vehicles || []).map(v => v.fullId || v.id)
         };
         (stops ? p.arrivals : p.passes).push(item);
@@ -232,6 +245,7 @@ TidUI.prototype.renderStation = function () {
         if (x.held) notes.push("抑止");
         if (x.trouble) notes.push("障害");
         if (x.delayMin >= 1) notes.push(x.delayMin + "分延");
+        if (x.waitFor) notes.push(x.waitFor.trainNo + "の" + x.waitFor.kind);
         return `<tr class="${kind === "pass" ? "is-pass" : ""}${x.here ? " is-here" : ""}">` +
             `<td class="tid-pl-time">${esc(when)}</td>` +
             `<td>${chip(x)}</td>` +
@@ -254,8 +268,16 @@ TidUI.prototype.renderStation = function () {
                `<button id="tid-station-close" class="tid-x">閉じる</button></div>` +
                `<div class="tid-pl-legend"><span class="tid-pl-b tid-pl-stop">停車</span>` +
                `<span class="tid-pl-b tid-pl-term">当駅止</span><span class="tid-pl-b tid-pl-pass">通過</span>` +
-               `<span class="tid-pl-hint">番線はいまの在線状況で入る見込み。時刻は目安です。</span></div>`;
+               `<span class="tid-pl-hint">番線・時刻は、先に着く列車・待避・続行を見込んだ目安です。</span></div>`;
 
+    /* 発車標 (方面ごとの先発・次発・次々発。js/38m-eta.js) */
+    if (typeof departureBoardData === "function" && !ftHere && !yardHere) {
+        try {
+            const panels = departureBoardData(this.game, name, 3).filter(p => p.rows.length);
+            if (panels.length) html += `<div class="tid-station-sub">発車標 <small>(発車の見込みの順。待避で後から出る列車は後ろ)</small></div>` +
+                panels.map(p => depBoardPanelHtml(p, name, { compact: true })).join("");
+        } catch (er) { /* 発車標を作れないときは番線の表だけ出す */ }
+    }
     if (!plan.platforms.length) {
         html += '<p class="tid-empty">この駅の番線情報はありません。</p>';
     }
