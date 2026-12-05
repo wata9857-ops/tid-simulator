@@ -4,7 +4,10 @@
    ・列車が京都〜園部を行き来し、嵯峨野線の中で瞬間移動・立ち往生しない
    ・本線⇔嵯峨野線は京都の梅小路方の渡り線 (31番) だけで、回送・工臨だけが通る
    ・園部の電留線が描け、出区・入区がある
-   ・両方の画面 (旅客向け・Super-TID) が描ける */
+   ・両方の画面 (旅客向け・Super-TID) が描ける
+   ・京都は頭端式の 30〜33番 (4線とも嵯峨野線の上下から入れる)。はるかは 30番 (本線から渡り線) に着いて折り返す
+   ・朝4時と夜中1時に、京都 31〜33番・嵯峨嵐山・亀岡・園部で編成が夜を明かしている
+   ・京都発の本数・種別ごとの行先の比率が時刻表 (嵯峨野線時刻表kyouto.pdf) と合う。両数 (快速 4/6/8両・普通はおもに4両) */
 'use strict';
 __boot();
 const g = game, tm = g.trackMgr;
@@ -19,20 +22,73 @@ const up = tm.blocks['Sagano_Up'], dn = tm.blocks['Sagano_Down'];
 ok('Sagano_Up / Sagano_Down の線路がある', !!up && !!dn);
 const seq = up.filter(b => b.x !== -1000 && isRealStationBlock(b)).sort((a, b) => b.index - a.index).map(blockStationName);
 ok('駅が京都から園部へ順に並ぶ', JSON.stringify(seq) === JSON.stringify(ORDER), seq.join('・'));
-ok('京都の嵯峨野線ホームは 31〜33番 (本線の番線とは別)', [0, 1, 2].map(l => platformLabelOf('京都', 'Sagano_Up', l)).sort().join(',') === '31,32,33');
+ok('京都の嵯峨野線ホームは 30〜33番 (本線の番線とは別)', [0, 1, 2, 3].map(l => platformLabelOf('京都', 'Sagano_Up', l)).sort().join(',') === '30,31,32,33');
+ok('京都の 30〜33番はどれも嵯峨野線の上り・下りの両方から入れる (頭端式・のどで全線につながる)',
+   ['30', '31', '32', '33'].every(lb => stationLaneIndexOf('京都', 'Sagano_Up', lb) >= 0 &&
+       stationLaneIndexOf('京都', 'Sagano_Up', lb) === stationLaneIndexOf('京都', 'Sagano_Down', lb)) &&
+   STATION_SHARED_LANES['京都 嵯峨野線'] === 'all' && !stationRouteLanes('京都', 'Sagano_Up', 'arrive') && !stationRouteLanes('京都', 'Sagano_Down', 'depart'));
 const kb = up.find(b => b.stationIdx === STATION_MAP['京都']), kd = dn.find(b => b.stationIdx === STATION_MAP['京都']);
 const km = tm.blocks['Up_Out'].find(b => b.stationIdx === STATION_MAP['京都']);
-ok('京都の嵯峨野線ホームは上下で共有・本線とは別', kb.lanes === kd.lanes && kb.lanes !== km.lanes && kb.lanes.length === 3);
+ok('京都の嵯峨野線ホームは上下で共有・本線とは別', kb.lanes === kd.lanes && kb.lanes !== km.lanes && kb.lanes.length === 4);
 ok('園部より先・京都より先に嵯峨野線の線路は無い', up[STATION_MAP['園部'] * UNITS_PER_STATION - 1].x === -1000 && up[STATION_MAP['京都'] * UNITS_PER_STATION + 1].x === -1000);
 ok('折り返せる駅 (嵯峨嵐山・亀岡は京都方から、園部は両方)', canReverseAtDir('嵯峨嵐山', -1) && canReverseAtDir('亀岡', -1) && canReverseAtDir('園部', 1) && !canReverseAt('二条'));
 ok('園部の電留線がある', !!DEPOTS['園部'] && !!DEPOT_LAYOUTS['園部'] && DEPOT_LAYOUTS['園部'].tracks.length >= 5);
+
+// ------------------------------------------------------------------ 朝4時の駅泊
+const STABLE_ST = ['嵯峨嵐山', '亀岡', '園部'];
+function stableSnap() {
+    const kyoto = g.trains.filter(t => t.state !== 'finished' && t.saganoStable && isSaganoTrack(t.trackId)).map(t => platformLabelOf('京都', t.trackId, t.lane));
+    const st = {};
+    STABLE_ST.forEach(n => { st[n] = g.trains.filter(t => t.state !== 'finished' && t.overnightStable && t.overnightStable.st === n).length; });
+    return { kyoto: kyoto.sort(), st: st };
+}
+__run(120);
+{
+    const sn = stableSnap();
+    ok('朝4時: 京都 31〜33番に夜を明かした編成が居る', sn.kyoto.length >= 2 && sn.kyoto.every(l => ['31', '32', '33'].indexOf(l) >= 0), sn.kyoto.join(','));
+    ok('朝4時: 嵯峨嵐山・亀岡・園部のホームに夜を明かした編成が居る', STABLE_ST.every(n => sn.st[n] >= 1), JSON.stringify(sn.st));
+}
 
 // ------------------------------------------------------------------ 1日走らせる
 const LINK = STATION_MAP['京都'] * UNITS_PER_STATION - 1;
 const prev = new Map();
 const stat = { runs: 0, reachSonobe: 0, reachKyoto: 0, warp: [], linkUse: [], badLink: [], stuck: [], types: {}, depotOut: 0, depotIn: 0, kourin: 0 };
 const seenDest = new Set();
+const KIDX = kd.index;
+const deps = [];                // 京都 (嵯峨野線) を出た下り { h, type, dest, cars, name }
+const haruka = { arr30: 0, arrOther: 0, dep: 0, depLanes: {} };
+const kyLane = new Map();       // 京都の嵯峨野線ホームに居た列車 → 番線
+let night = null;
+const day0 = Math.floor(g.currentTime / 86400);
 __run(24 * 3600, (gg) => {
+    const hh = (gg.currentTime / 3600) % 24;
+    if (!night && Math.floor(gg.currentTime / 86400) > day0 && hh >= 1.0) night = stableSnap();
+    for (const t of gg.trains) {
+        if (t.state !== 'finished' && isSaganoTrack(t.trackId)) {
+            const at = t.currBlockIndex === KIDX;
+            const was = kyLane.get(t);
+            if (at && was === undefined) {
+                const lb = platformLabelOf('京都', t.trackId, t.lane);
+                kyLane.set(t, lb);
+                if (/はるか/.test(t.trainNo) && t.dir === 1) (lb === '30' ? haruka.arr30++ : haruka.arrOther++);
+            } else if (!at && was !== undefined) {
+                kyLane.delete(t);
+                if (t.dir === -1 && t.trackId === 'Sagano_Down') {
+                    if (/はるか/.test(t.trainNo)) { haruka.dep++; haruka.depLanes[was] = (haruka.depLanes[was] || 0) + 1; }
+                    else if (['普通', '快速', '特急'].indexOf(t.type) >= 0)
+                        deps.push({ h: t.saganoLastSlot ? Math.floor((t.saganoLastSlot.at / 3600) % 24) : Math.floor(hh),
+                                    late: t.saganoLastSlot ? (gg.currentTime - t.saganoLastSlot.at) / 60 : null, type: t.type, dest: t.dest, cars: (t.vehicles || []).reduce((a, v) => a + v.cars, 0), name: t.trainNo,
+                                    veh: (t.vehicles || []).map(v => v.type).join('+') });
+                    t.saganoLastSlot = null;
+                }
+            }
+        } else if (kyLane.has(t) && t.state === 'finished') kyLane.delete(t);
+        else if (kyLane.has(t) && !isSaganoTrack(t.trackId)) {
+            // 京都の 30番・31番から渡り線で本線へ出た (はるか)
+            const was = kyLane.get(t); kyLane.delete(t);
+            if (/はるか/.test(t.trainNo)) { haruka.dep++; haruka.depLanes[was] = (haruka.depLanes[was] || 0) + 1; }
+        }
+    }
     for (const t of gg.trains) {
         if (t.state === 'finished') { prev.delete(t); continue; }
         const p = prev.get(t);
@@ -58,7 +114,7 @@ __run(24 * 3600, (gg) => {
             if (ps !== sag) {
                 // 本線⇔嵯峨野線: 京都の梅小路方の渡り線 (そのブロック) でだけ・回送か工臨だけ
                 const where = (p.idx === LINK || t.currBlockIndex === LINK) && Math.abs(t.currBlockIndex - p.idx) <= 1;
-                const who = t.type === '回送' || t.type === '臨時';
+                const who = t.type === '回送' || t.type === '臨時' || /はるか/.test(t.trainNo);
                 (where && who ? stat.linkUse : stat.badLink).push(t.trainNo + ' ' + t.type + ' ' + p.tid + '→' + t.trackId + ' idx' + p.idx + '→' + t.currBlockIndex);
                 if (t.workTrain) stat.kourin++;
             } else if (sag && p.tid !== undefined && Math.abs(t.currBlockIndex - p.idx) > 1) {
@@ -73,9 +129,79 @@ ok('普通・快速・特急が走る', (stat.types['普通'] || 0) > 20 && (sta
 ok('園部・京都 (嵯峨野線ホーム) に列車が着く', stat.reachSonobe > 0 && stat.reachKyoto > 0, '園部 ' + stat.reachSonobe + ' / 京都 ' + stat.reachKyoto);
 ok('嵯峨野線の中で瞬間移動しない', stat.warp.length === 0, stat.warp.slice(0, 5).join(' / '));
 ok('30分以上動けない列車がいない', stat.stuck.length === 0, stat.stuck.join(' / '));
-ok('本線⇔嵯峨野線は京都の梅小路方の渡り線だけ・回送か工臨だけ', stat.badLink.length === 0, stat.badLink.slice(0, 5).join(' / '));
+ok('本線⇔嵯峨野線は京都の梅小路方の渡り線だけ・はるか・回送・工臨だけ', stat.badLink.length === 0, stat.badLink.slice(0, 5).join(' / '));
 ok('京都の渡り線を回送・工臨が使った', stat.linkUse.length >= 2, stat.linkUse.length + '回 ' + stat.linkUse.slice(0, 4).join(' / '));
 ok('園部の電留線から出区・入区がある', stat.depotOut > 0 && stat.depotIn > 0, '出区 ' + stat.depotOut + ' / 入区 ' + stat.depotIn);
+
+
+// ------------------------------------------------------------------ はるか (京都 30番)
+console.log('  はるか: 30番に着 ' + haruka.arr30 + ' / ほかの番線に着 ' + haruka.arrOther + ' / 発 ' + haruka.dep + ' ' + JSON.stringify(haruka.depLanes));
+ok('はるかが京都 30番 (嵯峨野線側) に着いて折り返す', haruka.arr30 >= 3 && haruka.dep >= 3 && haruka.arr30 >= haruka.arrOther * 2);
+ok('はるかは 30・31番 (渡り線につながる番線) からだけ出る', Object.keys(haruka.depLanes).every(l => l === '30' || l === '31'));
+
+// ------------------------------------------------------------------ 夜中1時の駅泊
+if (night) {
+    ok('夜中1時: 京都 31〜33番で編成が夜を明かしている', night.kyoto.length >= 1 && night.kyoto.every(l => ['31', '32', '33'].indexOf(l) >= 0), night.kyoto.join(','));
+    ok('夜中1時: 嵯峨嵐山・亀岡・園部のどこかで駅泊がある', STABLE_ST.some(n => night.st[n] >= 1), JSON.stringify(night.st));
+} else ok('夜中1時の様子を取れた', false);
+
+// ------------------------------------------------------------------ 時刻表との比較
+/* 時間帯は枠 (時刻表) の時刻で数える (遅れて出た列車も、その枠の列車として数える)。
+   京都駅 嵯峨野線 平日 (嵯峨野線時刻表kyouto.pdf) から数えた本数: 普通 69 (園部33・亀岡29・嵯峨嵐山7)、
+   快速 14 (園部12・福知山2)、特急 13 */
+const PDF = { '普通': { '園部': 33, '亀岡': 29, '嵯峨嵐山': 7 }, '快速': { '園部': 12, '福知山': 2 }, '特急': 13 };
+const tt = saganoTimetable();
+const cnt = (arr, ty, d) => arr.filter(e => e.type === ty && (d === undefined || e.dest === d)).length;
+ok('書き起こした時刻表 (SAGANO_KYOTO_TT) の本数が PDF と合う',
+   Object.keys(PDF['普通']).every(d => cnt(tt, '普通', d) === PDF['普通'][d]) && Object.keys(PDF['快速']).every(d => cnt(tt, '快速', d) === PDF['快速'][d]) &&
+   cnt(tt, '特急') === PDF['特急'], ['普通', '快速', '特急'].map(ty => ty + cnt(tt, ty)).join(' '));
+const BANDS = [['朝', 5, 10], ['昼', 10, 17], ['夕', 17, 21], ['夜', 21, 24]];
+let worstShare = 0, worstCnt = 0;
+const lines = [];
+for (const ty of ['普通', '快速', '特急']) {
+    for (const [bn, a, b] of BANDS) {
+        const want = tt.filter(e => e.type === ty && e.h >= a && e.h < b);
+        const got = deps.filter(e => e.type === ty && e.h >= a && e.h < b);
+        if (!want.length && !got.length) continue;
+        worstCnt = Math.max(worstCnt, Math.abs(got.length - want.length) / Math.max(want.length, 1));
+        const dests = new Set(want.map(e => e.dest).concat(got.map(e => e.dest)));
+        const parts = [];
+        for (const d of dests) {
+            const ws = want.filter(e => e.dest === d).length / Math.max(want.length, 1);
+            const gs = got.filter(e => e.dest === d).length / Math.max(got.length, 1);
+            if (want.length >= 3) worstShare = Math.max(worstShare, Math.abs(ws - gs));
+            parts.push(d + ' ' + Math.round(ws * 100) + '%→' + Math.round(gs * 100) + '%');
+        }
+        lines.push(ty + ' ' + bn + ' 時刻表' + want.length + '本→' + got.length + '本 (' + parts.join(' ') + ')');
+    }
+}
+lines.forEach(l => console.log('  ' + l));
+{
+    const late = deps.filter(e => e.late !== null).map(e => e.late).sort((a, b) => a - b);
+    console.log('  京都発の遅れ (枠の時刻から): 中央 ' + (late[Math.floor(late.length / 2)] || 0).toFixed(1) + '分 / 9割 ' + (late[Math.floor(late.length * 0.9)] || 0).toFixed(1) + '分 / 枠の無い発車 ' + deps.filter(e => e.late === null).length + '本');
+}
+ok('京都発の本数が種別・時間帯ごとに時刻表と合う (差が2割以内)', worstCnt <= 0.2, '最大の差 ' + Math.round(worstCnt * 100) + '%');
+ok('京都発の行先の比率が種別・時間帯ごとに時刻表と合う (差が15ポイント以内)', worstShare <= 0.15, '最大の差 ' + Math.round(worstShare * 100) + 'ポイント');
+{
+    const hours = {};
+    deps.forEach(e => { hours[e.h] = (hours[e.h] || 0) + 1; });
+    const bad = Object.keys(SAGANO_KYOTO_TT).filter(h => Math.abs((hours[h] || 0) - tt.filter(e => e.h === Number(h)).length) > 1);
+    ok('毎時の本数が時刻表と合う (差が1本を超える時間が2つまで)', bad.length <= 2, '外れた時間 ' + bad.map(h => h + '時 ' + (hours[h] || 0) + '/' + tt.filter(e => e.h === Number(h)).length).join(' '));
+}
+
+// ------------------------------------------------------------------ 両数・特急の車両
+{
+    const dist = (ty, pred) => { const m = {}; deps.filter(e => e.type === ty && (!pred || pred(e))).forEach(e => { m[e.cars] = (m[e.cars] || 0) + 1; }); return m; };
+    const rush = e => (e.h >= 7 && e.h < 9) || (e.h >= 17 && e.h < 19);
+    const rap = dist('快速'), loc = dist('普通'), locRush = dist('普通', rush), exp = dist('特急');
+    console.log('  両数 快速 ' + JSON.stringify(rap) + ' / 普通 ' + JSON.stringify(loc) + ' (ラッシュ ' + JSON.stringify(locRush) + ') / 特急 ' + JSON.stringify(exp));
+    const n = o => Object.values(o).reduce((a, b) => a + b, 0);
+    ok('快速は 4・6・8両 (ほかの両数が無い・2種類以上)', Object.keys(rap).every(c => ['4', '6', '8'].indexOf(c) >= 0) && Object.keys(rap).length >= 2);
+    ok('普通はおもに4両 (6割以上)・4/6/8両だけ', (loc[4] || 0) >= n(loc) * 0.6 && Object.keys(loc).every(c => ['4', '6', '8'].indexOf(c) >= 0));
+    const expVeh = deps.filter(e => e.type === '特急');
+    ok('特急は 289系 4両 (3両の増結で7両)', expVeh.length > 0 && expVeh.every(e => /^289系/.test(e.veh) && (e.cars === 4 || e.cars === 7)),
+       [...new Set(expVeh.map(e => e.veh + ' ' + e.cars + '両'))].join(' / '));
+}
 
 // ------------------------------------------------------------------ 描画
 let err = null;

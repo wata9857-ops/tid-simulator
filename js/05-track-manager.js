@@ -183,8 +183,8 @@ class TrackManager {
                     }
                     else { stName = "赤穂線通過"; laneCount = 1; specialStation = true; }
                 } else if (isSagano) {
-                    /* 京都は頭端式の 31〜33番 (本線の番線とは別のレーン。shareStationLanes で上下共有にする) */
-                    if (i === SAGANO_JUNCTION_IDX) { stName = "京都"; laneCount = 3; specialStation = true; }
+                    /* 京都は頭端式の 30〜33番 (本線の番線とは別のレーン。shareStationLanes で上下共有にする) */
+                    if (i === SAGANO_JUNCTION_IDX) { stName = "京都"; laneCount = 4; specialStation = true; }
                     else if (SAGANO_STATIONS_MAP[i]) {
                         stName = SAGANO_STATIONS_MAP[i];
                         laneCount = branchLanes(stName, trk.id, 1);

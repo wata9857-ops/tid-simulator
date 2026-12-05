@@ -1800,7 +1800,12 @@ const STATION_STABLING = {
          どの駅も stablingSafe で最後の列車の番線を残し、翌朝の向きの番線にだけ置く。
          大阪は終電まで下りの本数が多いので、下りの番線を3本以上空けておけるときだけ置く (minFree)。 */
     "大阪":     { max: 2, dir: -1, leave: [4.9, 5.2], as: "普通", dest: ["西明石", "須磨", "姫路"], line: "main", minFree: 3 },
-    "草津":     { max: 2, dir: -1, leave: [4.95, 5.25], as: "普通", dest: ["京都", "高槻", "西明石"], line: "main" }
+    "草津":     { max: 2, dir: -1, leave: [4.95, 5.25], as: "普通", dest: ["京都", "高槻", "西明石"], line: "main" },
+    /* ★嵯峨野線 (2026-12)。嵯峨嵐山・亀岡・園部のホームで夜を明かし、朝の京都行きの始発になる。
+         京都の 31〜33番 (頭端式) の駅泊は番線の札が別 (「京都 嵯峨野線」) なので js/38l-sagano.js で扱う */
+    "嵯峨嵐山": { max: 1, dir: 1, leave: [5.15],       as: "普通", dest: ["京都"], line: "Sagano" },
+    "亀岡":     { max: 2, dir: 1, leave: [5.0, 5.45],  as: "普通", dest: ["京都"], line: "Sagano" },
+    "園部":     { max: 2, dir: 1, leave: [4.9, 5.35],  as: "普通", dest: ["京都"], line: "Sagano" }
 };
 
 /** 線区の線路か (駅泊の設定の line) */
@@ -1810,7 +1815,7 @@ function stablingLineTrack(line, trackId) {
 }
 /** 駅泊の線区の終電 (js/10-timetable.js の TT_SERVICE_END) */
 function stablingLineEnd(line) {
-    const k = { main: "main", Tozai: "tozai", Kosei: "kosei", Fukuchi: "fukuchi" }[line] || "main";
+    const k = { main: "main", Tozai: "tozai", Kosei: "kosei", Fukuchi: "fukuchi", Sagano: "sagano" }[line] || "main";
     return TT_SERVICE_END[k] !== undefined ? TT_SERVICE_END[k] : 24.0;
 }
 /** 上り線・下り線をひとまとめにした線路の組 (Up_In と Down_In、Tozai_Up と Tozai_Down) */
