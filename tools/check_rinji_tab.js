@@ -90,7 +90,7 @@ let opt = '';
 try { tui.renderTrainSelect(); opt = __elements['tid-train'].innerHTML; } catch (e) { err = err || e; console.log(e && e.stack); }
 const work = game.trains.filter(t => t.state !== 'finished' && rinjiKindOfTrain(t));
 console.log('  ラベルの付く列車: ' + work.map(t => `[${rinjiLabelOfTrain(t)}]${t.trainNo}`).join(' '));
-check(work.length === 0 || /\[(工臨|返空|単機|回送|配給|試運転|臨時|保守用車|確認車)\]/.test(opt), 'Super-TID の列車一覧に種別ラベルが付く');
+check(work.length === 0 || /\[(工臨|返空|単機|回送|配給|試運転|臨時|保守用車|確認車|検測|除雪|甲種|団臨)\]/.test(opt), 'Super-TID の列車一覧に種別ラベルが付く');
 
 console.log('\n--- 5. 翌日 10:00 (到着済・取消が残り、例外が出ない) ---');
 runTo(10);

@@ -121,10 +121,19 @@ function kourinRunSec(a, b) {
     if (pa === null || pb === null) return 3600;
     return Math.max(900, Math.abs(pa - pb) * UNITS_PER_STATION * (BLOCK_RUN_SEC["臨時"] || 44) * 1.3);
 }
-/** レールを運ぶ作業か */
+/** レールを運ぶ作業か (まくらぎの交換は PCまくらぎを運ぶ。2026-12) */
 function kourinNeedsRail(w) {
     const d = NW_KIND_DETAIL[w.kind.kind] || {};
-    return !!d.rail || w.kind.kind === "分岐器の更新工事";
+    return !!d.rail || w.kind.kind === "分岐器の更新工事" || w.kind.kind === "まくらぎの交換";
+}
+/** 昼の工臨の貨車と積み荷 (2026-12)。
+   ロングレール … チキ5500形 (ロンチキ)。定尺レール・分岐器のレール・PCまくらぎ … チキ6000形 */
+function kourinCarsOf(w) {
+    const d = NW_KIND_DETAIL[w.kind.kind] || {};
+    if (w.kind.kind === "まくらぎの交換") return { cars: "chiki6", load: "PCまくらぎ", what: "PCまくらぎ輸送" };
+    if (w.kind.kind === "分岐器の更新工事") return { cars: "chiki6", load: "分岐器用のレール", what: "分岐器のレール輸送" };
+    if (d.rail === "short") return { cars: "chiki6", load: "定尺レール", what: "定尺レール輸送" };
+    return { cars: "chiki", load: "ロングレール", what: "ロングレール輸送" };
 }
 /** 昼の工臨でレールを卸す駅 (作業の区間の端の駅で、向日町操から行って帰れる所) */
 function kourinUnloadOf(site) {
@@ -255,9 +264,10 @@ function kourinDayRun(g, w, at, today) {
         t += kourinRunSec(L.from, L.dest) + (L.unload ? KOURIN_CONFIG.unloadMin[1] * 60 : 600);
     });
     const night = kourinNightLabel(Math.floor(w.base / 86400), today);
-    const rail = (w.detail && w.detail.rail) ? w.detail.rail.type : "分岐器用のレール";
+    const co = kourinCarsOf(w);
+    const rail = (co.cars === "chiki" && w.detail && w.detail.rail) ? w.detail.rail.type : co.load;
     const run = kourinPushRun(g, { id: "kourin_day", name: `工臨 (${night}の${w.site.line} ${w.site.from}〜${w.site.to} ${w.kind.kind}用 ${rail})`,
-                                   loco: "dd51", cars: "chiki" }, legs, times, { kind: "day", work: w, unloadAt: st });
+                                   loco: "dd51", cars: co.cars }, legs, times, { kind: "day", work: w, unloadAt: st, what: co.what, load: co.load });
     w.delivery = { run: run, at: st, no: legs[0].no, back: back[back.length - 1].no, depart: at, done: false };
     if (w.detail) w.detail.preDeliveryText = `${legs[0].no} ${base}発 ${stabledClock((at / 3600) % 24)} → ${st}で取り卸し → ` +
         `返空 ${back[back.length - 1].no} で${base}へ (作業の${Math.floor(w.base / 86400) - today === 1 ? "前日" : "前々日"}の昼)`;
@@ -367,7 +377,7 @@ OperationsManager.prototype.krStray = function (ct) {
                 if (w.delivery) w.delivery.done = now;
                 const C = KOURIN_CONFIG;
                 this.game.ui.updateBanner(`【工臨】${L.no} は${L.dest}に着き、${w.site.line} ${w.site.from}〜${w.site.to}の${w.kind.kind}に使う` +
-                    `${(w.detail && w.detail.rail) ? w.detail.rail.type : "レール"}を構内の側線で取り卸します (約${C.unloadMin[0]}〜${C.unloadMin[1]}分)。`, "banner-blue");
+                    `${run.kr.load && run.kr.load !== "ロングレール" ? run.kr.load : (w.detail && w.detail.rail) ? w.detail.rail.type : "レール"}を構内の側線で取り卸します (約${C.unloadMin[0]}〜${C.unloadMin[1]}分)。`, "banner-blue");
             }
             if (next) {
                 const U = KOURIN_CONFIG.unloadMin;

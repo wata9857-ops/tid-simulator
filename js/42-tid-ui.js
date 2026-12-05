@@ -127,7 +127,7 @@ class TidUI {
         const area = this.el("tid-area");
         if (area) {
             area.innerHTML = TID_AREAS.map(a => opt(a.id, a.label)).join("");
-            area.value = "main";
+            area.value = TID_DEFAULT_AREA;          // 開いたときは全線 (js/40-tid-theme.js)
         }
 
         /* 抑止する駅・見合わせ区間の駅。
@@ -758,7 +758,7 @@ class TidUI {
             ((typeof freightTerminalStage === "function" && freightTerminalStage(t, this.game.currentTime))
                 ? row("構内作業", escapeLogHtml(FREIGHT_TERMINALS[freightTerminalOfTrack(t.trackId)].name + " " +
                       (trainPlatformLabel(this.game, t) || "") + " … " + freightTerminalStage(t, this.game.currentTime))) : "") +
-            (t.workTrain ? row("列車の種類", escapeLogHtml(t.workTrain === "工臨"
+            (t.workTrain ? row("列車の種類", escapeLogHtml(typeof rvWorkTrainText === "function" ? rvWorkTrainText(t) : t.workTrain === "工臨"
                 ? "工事用臨時列車 (工臨) … " + (t.vehicles || []).map(v => v.type + (v.isWorkCar ? " " + v.cars + "両" : "")).join(" + ")
                 : "単機回送 … " + ((t.vehicles || [])[0] || {}).type + " (" + (((t.vehicles || [])[0] || {}).base || "") + ")")) : "") +
             (isEventSpecialTrain(t)
