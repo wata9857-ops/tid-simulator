@@ -172,3 +172,7 @@
 }
 .depot-table .dt-pos { width: 76px; white-space: nowrap; color: #45525f; }
 .depot-table .dt-blk { color: #c62828; }
+
+/* 構内の入換の一覧・入換中の編成 */
+.depot-moves { margin-top: 6px; font-size: 12px; }
+.is-moving { outline: 1px dashed #ffd600; }
