@@ -128,6 +128,42 @@ function miyaharaViaHoppo(dest, type) {
     return idx !== undefined && idx !== null && idx <= STATION_MAP["尼崎"];
 }
 
+/* ------------------------------------------------------------------ 宮原の連絡線の分岐
+
+   ★宮原操から本線へ出る列車は、宮原〜新大阪の連絡線を通って新大阪の京都方 (北の端) で本線に出る。
+     以前は新大阪の駅ブロックに直接置いていたので、宮原からの回送 (大阪始発の送り込みなど) が
+     新大阪のホームにいきなり現れ、宮原操行きも新大阪のホームで消えていた (利用者の指摘 2026-12)。
+     線路図の上では、新大阪の京都方の駅間ブロック (新大阪のすぐ隣) を連絡線の分岐とし、
+       ・出区する列車はそこに現れて走り出す (下りは新大阪を通って大阪へ、上りは京都方へ)
+       ・宮原操行きはそこまで走って連絡線へ入る (上りは新大阪を通り抜けてから)
+     神戸・宝塚・東西線方は北方貨物線を通り、塚本〜尼崎の駅間 (塚本信号場の分岐) で本線に出入りする。 */
+/** 宮原〜新大阪の連絡線が本線につながるブロックの番号 (新大阪の京都方の駅間) */
+function miyaharaJunctionIndex() {
+    return STATION_MAP["新大阪"] * UNITS_PER_STATION + 1;
+}
+/** そのブロックが宮原〜新大阪の連絡線の分岐か (本線の4線) */
+function isMiyaharaJunction(trackId, blk) {
+    return !!blk && /^(Up|Down)_(In|Out)$/.test(trackId || "") && blk.index === miyaharaJunctionIndex();
+}
+/** そのブロックが塚本〜尼崎の駅間 (北方貨物線が塚本信号場で本線と分かれる所) か */
+function isTsukamotoAmagasakiGap(blk) {
+    if (!blk || blk.isStation || blk.x === -1000) return false;
+    const a = STATION_MAP["尼崎"] * UNITS_PER_STATION;
+    return blk.index > a && blk.index < a + UNITS_PER_STATION;
+}
+/**
+ * 宮原操から本線 (北方貨物線でない線路) へ出る列車の最初のブロック。
+ * 新大阪始発の上りの営業列車だけは、連絡線から新大阪のホームに据え付けてから客扱いをして出る。
+ */
+function miyaharaMainStartBlock(blks, dir, type) {
+    if (!blks) return null;
+    if (dir === 1 && PASSENGER_TYPES.indexOf(type) >= 0) {
+        return blks.find(b => b.isStation && b.stationIdx === STATION_MAP["新大阪"]) || null;
+    }
+    const b = blks[miyaharaJunctionIndex()];
+    return (b && b.x !== -1000) ? b : null;
+}
+
 function depotTrackId(depotName, dir, type, dest) {
     const dep = DEPOTS[depotName];
     const line = dep && dep.line;

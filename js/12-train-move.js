@@ -430,19 +430,26 @@ Train.prototype.move = function () {
             // 満線の場合や転線先が見つからない場合は移動せずに手前で待機
             this.state = "holding";
             this.timer = 15;
-            return; 
+            return;
+        }
+
+        /* ★宮原操行きは、新大阪の京都方の連絡線の分岐 (js/04-depots.js の isMiyaharaJunction) まで走って
+             宮原へ入る。上りは新大阪を通り抜けてから、京都方からの下りは新大阪の手前で入る。
+             以前は新大阪の駅の中で着いたことにして消していた (利用者の指摘 2026-12)。 */
+        if (this.dest === "宮原操" && isMiyaharaJunction(this.trackId, nextBlock)) {
+            this.enterMiyaharaLink();
+            return;
         }
 
         if (nextBlock.isStation || nextBlock.hoppoStationName) {
             let st = (nextBlock.hoppoStationName) ? {name: nextBlock.hoppoStationName, stopTime:60} : STATIONS[nextBlock.stationIdx];
             if (!st) st = {name: "Unknown", stopTime: 60, type: 0};
 
-            /* ★宮原操は北方貨物線の上にしか駅ブロックが無いが、
-               旅客車の出入区は本線 (新大阪の位置) からつながっている。
-               本線を走る宮原操行きは、新大阪の位置で到着扱いにする。
-               これをしないと、宮原操行きの回送が新大阪を通り越して
-               いつまでも終点に着けなかった。 */
-            if (this.dest === "宮原操" && st.name === "新大阪" &&
+            /* ★宮原操は北方貨物線の上にしか駅ブロックが無い。本線を走る宮原操行きは、
+               以前は新大阪の位置で到着扱いにしていたが、いまは新大阪の京都方の連絡線の分岐
+               (上の isMiyaharaJunction) まで走って入る。新大阪では止まらずに通り抜ける。
+               分岐を過ぎてから (分岐の上で) 宮原操行きになった下りの列車 (保険) だけは、いままでどおり新大阪で着いたことにする。 */
+            if (this.dest === "宮原操" && st.name === "新大阪" && this.dir === -1 &&
                 this.trackId.indexOf("Hoppo") < 0) {
                 st = { name: "宮原操", stopTime: 60, type: 0 };
             }

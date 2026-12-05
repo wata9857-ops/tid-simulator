@@ -174,8 +174,8 @@ class Train {
             } else if (actualStart === "向日町操") {
                 startBlock = blks.find(b => b.hoppoStationName === "向日町操");
             } else if (actualStart === "宮原操") {
-                // 旅客の出区は本線経由。新大阪の位置から本線へ出る。
-                startBlock = blks.find(b => b.stationIdx === STATION_MAP["新大阪"]);
+                // 旅客の出区は本線経由。新大阪の京都方の連絡線の分岐から本線へ出る (js/04-depots.js の miyaharaMainStartBlock)
+                startBlock = miyaharaMainStartBlock(blks, this.dir, this.type);
             }
         }
 
@@ -224,7 +224,9 @@ class Train {
 
         if (startBlock) {
              let lanes = startBlock.lanes;
-             if (startBlock.freightTerminal) {
+             if (isMiyaharaJunction(this.trackId, startBlock)) {
+                 freeLane = (lanes[0] === null) ? 0 : -1;    // 駅間の1線 (宮原の連絡線の分岐)
+             } else if (startBlock.freightTerminal) {
                  // 貨物ターミナル発は、着発線・E&S の線から出る (js/34-freight-terminals.js)
                  freeLane = freightTerminalLaneFor(startBlock, "depart");
              } else if (actualStart === "向日町操") { for(let l=lanes.length-1; l>=0; l--) if(lanes[l]===null) { freeLane=l; break; } }
@@ -946,17 +948,22 @@ class Train {
                      以前は吹田でも入れていたが、吹田では本線と貨物線はつながっていない。 */
                 if (this.dir===-1 && this.trackId==="Down_Out" && blk.stationIdx === W(44)) this.attemptTrackSwitch("Down_Hoppo", 200);
             } else if (this.dest === "宮原操" && this.dir === 1 && this.trackId === "Up_Out" &&
-                       blk.stationIdx >= W(36) && blk.stationIdx <= W(37)) {
+                       (isTsukamotoAmagasakiGap(blk) || blk.stationIdx === W(37))) {
                 /* ★神戸・宝塚方から宮原へ入る回送は、尼崎から北方貨物線 (塚本信号場) を通って宮原に入る。
                      大阪を通って新大阪の位置から入るのは、大阪で折り返して引き上げる列車と京都方からの列車だけ
                      (js/04-depots.js の miyaharaViaHoppo)。
-                     尼崎で北方貨物線が塞がっていれば、塚本 (塚本信号場の手前) で空くのを待つ。 */
-                this.attemptTrackSwitch("Up_Hoppo", 200, blk.stationIdx < W(37));
+                     ★北方貨物線へ分かれるのは塚本〜尼崎の駅間 (塚本信号場)。以前は尼崎の駅の中で
+                       北方貨物線へ飛び移っていた (利用者の指摘 2026-12)。駅間の同じ位置のブロックへ移り、
+                       北方貨物線が塞がっていれば駅間 (分岐の手前) で空くのを待つ。
+                       塚本まで来てしまったときだけ、塚本から入る (保険)。 */
+                this.attemptTrackSwitch("Up_Hoppo", isTsukamotoAmagasakiGap(blk) ? 5 : 200, false);
             }
             // 北方貨物線は idx36-44 のみ実体ブロックを持ち、その先はプレースホルダ(x:-1000)。
             // 端で本線へ復帰させないと不可視区間へ進入し、列車が消滅していた。両端で本線へ戻す。（既に北方貨物線にいる列車が対象）
             if (this.dir===1 && this.trackId==="Up_Hoppo" && blk.stationIdx>=W(43) && blk.stationIdx<=W(44)) this.attemptTrackSwitch("Up_Out", 200);
-            if (this.dir===-1 && this.trackId==="Down_Hoppo" && blk.stationIdx>=W(36) && blk.stationIdx<=W(37)) this.attemptTrackSwitch("Down_Out", 200);
+            /* 下りは塚本〜尼崎の駅間 (塚本信号場) で列車線に合流する。駅間の同じ位置のブロックへ移る。
+               駅間で移れずに北方貨物線の尼崎の位置まで来たときは、尼崎の駅へ入る (北方貨物線はその先が無い) */
+            if (this.dir===-1 && this.trackId==="Down_Hoppo" && (isTsukamotoAmagasakiGap(blk) || blk.stationIdx === W(36))) this.attemptTrackSwitch("Down_Out", 5, isTsukamotoAmagasakiGap(blk));
         }
 
         // ★湖西線の分岐・合流ロジック
