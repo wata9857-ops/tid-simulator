@@ -599,7 +599,8 @@ function departureBoardData(game, stName, maxRows) {
                 train: t, dep: e.dep, sched: sched, label: DEP_BOARD_ROW_LABELS[i] || "",
                 typeLabel: (t.type === "特急" ? (t.trainNo || "特急") : trainTypeLabel(t)),
                 colorKey: trainColorKey(t), dest: t.dest || "", cars: depBoardCars(t),
-                platform: etaPlatformOf(snap, e), delayMin: delayMin, notes: notes, here: !!e.here
+                platform: etaPlatformOf(snap, e), delayMin: delayMin, notes: notes, here: !!e.here,
+                via: depBoardViaRoute(x.plan, x.plan.stops.indexOf(e), stName, key)
             };
         });
         const info = depBoardPanelInfo(stName, key);
@@ -659,14 +660,24 @@ function depBoardAltHtml(ja, en) {
    列の幅が行ごとに変わらないので、列の間隔を等分にできる。 */
 /* 列ごとの幅 (時刻の数字の大きさを 1 とした字の数) */
 const DEP_BOARD_CAP = {
-    lcd: { type: 5.6, delay: 3.4, dest: 5.6, cars: 1.8, plat: 1.3 },
-    led: { type: 3.6, pos: 3.6, dest: 4.6, delay: 3.0, plat: 1.3 }
+    lcd: { type: 5.6, delay: 3.4, time: 2.9, dest: 5.6, cars: 2.2, plat: 1.3 },
+    led: { type: 3.6, pos: 3.6, time: 2.9, dest: 4.6, delay: 3.4, plat: 1.3 }
 };
-/** 字の幅 (全角 = 1、半角 = 0.55、小さな「方面」= 0.6) */
+/** 字の幅 (全角 = 1、半角 = 0.62。少し広めに見積もって、字が欠けないようにする) */
 function depBoardTextWidth(text) {
     let w = 0;
-    for (const ch of String(text)) w += /[\x20-\x7e]/.test(ch) ? 0.55 : 1;
+    for (const ch of String(text)) w += /[\x20-\x7e]/.test(ch) ? 0.62 : 1;
     return w;
+}
+/** 数字は時刻と同じ大きさ、ほかの字 (「遅れ約」「分」「両」) は「方面」と同じ小さな字 (0.6倍)。{ html, w } */
+function depBoardUnitHtml(text) {
+    let html = "", w = 0;
+    String(text).split(/([0-9]+)/).forEach((part, i) => {
+        if (!part) return;
+        if (i % 2) { html += `<span class="dbd-num">${part}</span>`; w += part.length * 0.62; }
+        else { html += `<small class="dbd-unit">${escapeLogHtml(part)}</small>`; w += depBoardTextWidth(part) * 0.6; }
+    });
+    return { html: html, w: w };
 }
 /**
  * 決まった幅 (cap 字ぶん) に収める。はみ出すときは横に詰める。
@@ -674,7 +685,7 @@ function depBoardTextWidth(text) {
  */
 function depBoardSqueezeHtml(html, w, cap, align) {
     const sx = w > cap ? Math.max(0.35, cap / w) : 1;
-    return `<span class="dbd-sq${align === "left" ? " is-left" : ""}" style="--w:${cap};--sx:${sx.toFixed(3)}"><span>${html}</span></span>`;
+    return `<span class="dbd-sq${align === "left" ? " is-left" : align === "right" ? " is-right" : ""}" style="--w:${cap};--sx:${sx.toFixed(3)}"><span>${html}</span></span>`;
 }
 
 /* 主要駅の発車標の行先の「○○方面」(利用者の指摘 2026-12)。
@@ -700,15 +711,38 @@ function depBoardViaOf(panelKey, stName, dest) {
     if (sPos === undefined) return "";
     if (dPos === undefined) {
         // 線路図の外 (福知山・城崎温泉・金沢など) はこの向きの先。ほかの分岐線の駅なら付けない
-        const onOther = Object.keys(DEP_BOARD_BRANCH).some(f => f !== fam && depBoardBranchPos(f, dest) !== undefined);
-        if (onOther) return "";
-        dPos = d * Infinity;
+        // ほかの分岐線の駅なら、分岐する駅のすぐ先として数える。線路図の外は、この向きの先
+        const JCT = { kosei: "山科", fukuchi: "尼崎", tozai: "尼崎", sagano: "京都", ako: "相生" };
+        const other = Object.keys(DEP_BOARD_BRANCH).find(f => f !== fam && depBoardBranchPos(f, dest) !== undefined);
+        dPos = other ? depBoardPos(fam, JCT[other]) + d * 0.5 : d * Infinity;
     }
     const hit = hubs.filter(h => {
         const hp = depBoardPos(fam, h);
         return hp !== undefined && h !== dest && (hp - sPos) * d > 0 && (dPos - hp) * d > 0;
     });
     return hit.length ? hit[hit.length - 1] : "";
+}
+
+/* 行先の前に付ける方面の駅 (列車の道筋で決める。利用者の指摘 2026-12: 線区の判定によっては付かない列車があった)。
+   この駅から行先までに通る駅のうち、いちばん行先に近い方面の駅。道筋が行先まで届かない
+   (見込みの先が線路図の外) ときは、行先が線路図の中なら駅の位置で決める (depBoardViaOf) */
+const DEP_BOARD_HUB_SET = ["姫路", "大阪", "京都", "米原", "敦賀", "近江今津", "宝塚", "京橋", "松井山手", "亀岡"];
+function depBoardViaRoute(plan, k, stName, panelKey) {
+    const t = plan.train, dest = t.dest || "";
+    if (!dest || dest === stName || k < 0) return "";
+    // 湖西線経由の列車 (isKoseiRoute) は湖西線の方面 (近江今津方面敦賀 など)。米原方面は琵琶湖線経由のときだけ
+    if (t.isKoseiRoute && /\|1$/.test(panelKey)) {
+        const kv = depBoardViaOf("kosei|1", stName, dest);
+        if (kv) return kv;
+    }
+    const names = plan.stops.slice(k + 1).map(e => e.name);
+    const di = names.indexOf(dest);
+    const route = di >= 0 ? names.slice(0, di) : names;
+    const hubs = route.filter(n => n !== stName && n !== dest && DEP_BOARD_HUB_SET.indexOf(n) >= 0 && !(t.isKoseiRoute && n === "米原"));
+    if (hubs.length) return hubs[hubs.length - 1];
+    if (di >= 0) return "";
+    const onMap = STATION_MAP[dest] !== undefined || Object.keys(DEP_BOARD_BRANCH).some(f => depBoardBranchPos(f, dest) !== undefined);
+    return onMap ? depBoardViaOf(panelKey, stName, dest) : "";
 }
 
 /** 種別の文字 (1段。長いものは横に詰める) */
@@ -741,17 +775,24 @@ function depBoardRowHtml(r, kind, panel) {
     const typeCell = depBoardAltHtml(depBoardSqueezeHtml(esc(typeText), depBoardTextWidth(typeText), cap.type, "center"),
                                      typeEn && depBoardSqueezeHtml(esc(typeEn), depBoardTextWidth(typeEn), cap.type, "center"));
     // 行先 (主要駅は「○○方面○○」。「方面」の字だけ小さく)
-    const via = kind === "lcd" && panel ? depBoardViaOf(panel.key, panel.station, r.dest) : "";
-    const destJa = (via ? `${esc(via)}<small class="dbd-hou">方面</small>` : "") + esc(r.dest);
-    const destW = depBoardTextWidth(via + r.dest) + (via ? 1.2 : 0);
+    const via = kind === "lcd" ? (r.via !== undefined ? r.via : panel ? depBoardViaOf(panel.key, panel.station, r.dest) : "") : "";
+    // 方面の付かない2〜3字の行先は、4字ぶんの幅に均等割り付け (「京　都」「西 明 石」。利用者の指摘 2026-12)
+    const jt = !via && r.dest.length >= 2 && r.dest.length <= 3 && !/[\x20-\x7e]/.test(r.dest);
+    const destJa = jt ? `<span class="dbd-jt">${esc(r.dest)}</span>`
+                      : (via ? `${esc(via)}<small class="dbd-hou">方面</small>` : "") + esc(r.dest);
+    const destW = jt ? 4 : depBoardTextWidth(via + r.dest) - (via ? 0.8 : 0);
     const destEn = depBoardDestEn(r.dest);
-    const destCell = depBoardAltHtml(depBoardSqueezeHtml(destJa, destW, cap.dest, "left"),
-                                     destEn && depBoardSqueezeHtml(esc(destEn), depBoardTextWidth(destEn), cap.dest, "left"));
+    const destCell = depBoardAltHtml(depBoardSqueezeHtml(destJa, destW, cap.dest, "center"),
+                                     destEn && depBoardSqueezeHtml(esc(destEn), depBoardTextWidth(destEn), cap.dest, "center"));
     const delay = depBoardDelayText(r);
-    const delayCell = `<div class="dbd-c dbd-notes">${delay ? depBoardSqueezeHtml(`<span class="dbd-note is-delay">${depBoardNumHtml(delay)}</span>`, depBoardTextWidth(delay), cap.delay, "center") : ""}</div>`;
+    // 遅れの欄は遅れが無くても出す (空白のまま。列の位置が変わらないように)
+    const du = depBoardUnitHtml(delay);
+    const delayCell = `<div class="dbd-c dbd-notes">${depBoardSqueezeHtml(delay ? `<span class="dbd-note is-delay">${du.html}</span>` : "", du.w, cap.delay, "center")}</div>`;
     const pl = r.platform === null || r.platform === undefined ? "−" : String(r.platform);
-    const platCell = `<div class="dbd-c dbd-plat">${depBoardSqueezeHtml(depBoardNumHtml(pl), depBoardTextWidth(pl), cap.plat, "center")}</div>`;
-    const time = `<div class="dbd-c dbd-time">${depBoardNumHtml(depBoardClock(r.sched))}</div>`;
+    // のりばは右端にぴったり (右寄せ)
+    const platCell = `<div class="dbd-c dbd-plat">${depBoardSqueezeHtml(depBoardNumHtml(pl), depBoardTextWidth(pl), cap.plat, "right")}</div>`;
+    const clk = depBoardClock(r.sched);
+    const time = `<div class="dbd-c dbd-time">${depBoardSqueezeHtml(depBoardNumHtml(clk), depBoardTextWidth(clk), cap.time, "center")}</div>`;
     const typeStyle = kind === "led" ? `color:${col.led}` : `background:${col.lcd}`;
     const typeDiv = `<div class="dbd-c dbd-type"><span class="dbd-chip" style="${typeStyle}" title="${esc(r.typeLabel)}">${typeCell}</span></div>`;
     const head = `<div class="dbd-row${r.label === "先発" ? " is-first" : ""}">`;
@@ -762,10 +803,10 @@ function depBoardRowHtml(r, kind, panel) {
             `<div class="dbd-c dbd-pos">${depBoardSqueezeHtml(posHtml, depBoardTextWidth(p.mark + p.cars), cap.pos, "left")}</div>` + time +
             `<div class="dbd-c dbd-dest">${destCell}</div>` + delayCell + platCell + `</div>`;
     }
-    const cars = r.cars ? r.cars + "両" : "";
+    const cu = depBoardUnitHtml(r.cars ? r.cars + "両" : "");
     return head + typeDiv + delayCell + time +
         `<div class="dbd-c dbd-dest">${destCell}</div>` +
-        `<div class="dbd-c dbd-cars">${cars ? depBoardSqueezeHtml(depBoardNumHtml(cars), depBoardTextWidth(cars), cap.cars, "center") : ""}</div>` +
+        `<div class="dbd-c dbd-cars">${depBoardSqueezeHtml(cu.html, cu.w, cap.cars, "center")}</div>` +
         platCell + `</div>`;
 }
 

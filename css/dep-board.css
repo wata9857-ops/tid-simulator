@@ -52,16 +52,35 @@
 .dbd-st { margin-left: auto; text-align: right; }
 .dbd-st b { font-size: 1em; color: #9aa0aa; font-weight: 400; }
 
-/* ---- 欄の名前と行を入れる格子。列は決まった幅、余りは列の間に等分 (のりばは右端) */
-.dbd-body { display: grid; justify-content: space-between; column-gap: calc(var(--dbd-big) * 0.2); padding: 0 0.6em 0.3em;
-            grid-template-columns: repeat(6, auto); }
-.dbd-cols, .dbd-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-width: 0; }
+/* ---- 列の並び (両方の発車標で同じ作り方。利用者の指摘 2026-12)
+   欄の名前の行と各行は、同じ列の決まり (grid-template-columns) を持つ格子。
+   中身の列は決まった幅 (時刻の数字の大きさ --dbd-big の何字ぶんか。js/38m-eta.js の DEP_BOARD_CAP と同じかそれより広く)、
+   そのあいだに 1fr のすき間の列を挟むので、余りはのりばより左の列のあいだに等分に配られ、のりばは右端にぴったり付く。
+     主要駅:       種別 5.8 | 遅れ 3.4 | 時刻 2.9 | 行先 5.6 | 両数 2.2 | のりば 1.3
+     それ以外の駅: 種別 3.6 | 乗車位置 3.6 | 時刻 2.9 | 行先 4.6 | 遅れ 3.4 | のりば 1.3
+   360px の画面 (面の中身 約 320px・--dbd-big 13.8px) で 主要駅 21.95字 = 303px、それ以外 19.65字 = 271px で収まる。 */
+.dbd-body { padding: 0 0.15em 0.3em 0.4em; }
+.dbd-cols, .dbd-row { display: grid; align-items: center; min-width: 0; --g: minmax(calc(var(--dbd-big) * 0.15), 1fr); }
+.is-lcd .dbd-cols, .is-lcd .dbd-row {
+    grid-template-columns: calc(var(--dbd-big) * 5.8) var(--g) calc(var(--dbd-big) * 3.4) var(--g) calc(var(--dbd-big) * 2.9) var(--g)
+                           calc(var(--dbd-big) * 5.6) var(--g) calc(var(--dbd-big) * 2.2) var(--g) calc(var(--dbd-big) * 1.3);
+}
+.is-led .dbd-cols, .is-led .dbd-row {
+    grid-template-columns: calc(var(--dbd-big) * 3.6) var(--g) calc(var(--dbd-big) * 3.6) var(--g) calc(var(--dbd-big) * 2.9) var(--g)
+                           calc(var(--dbd-big) * 4.6) var(--g) calc(var(--dbd-big) * 3.4) var(--g) calc(var(--dbd-big) * 1.3);
+}
+.dbd-cols > *, .dbd-row > .dbd-c { grid-row: 1; }
+.dbd-type { grid-column: 1; } .dbd-time { grid-column: 5; } .dbd-dest { grid-column: 7; } .dbd-plat { grid-column: 11; }
+.is-lcd .dbd-notes { grid-column: 3; } .is-lcd .dbd-cars { grid-column: 9; }
+.is-led .dbd-pos { grid-column: 3; } .is-led .dbd-notes { grid-column: 9; }
 
-/* 欄の名前 (どれも「遅れ Delay」と同じ大きさ・高さ・色) */
+/* 欄の名前 (どれも「遅れ Delay」と同じ大きさ・高さ・色。列の中央。のりばは右寄せ。狭い列からは左右のすき間へはみ出してよい) */
 .dbd-cols { padding: 0.2em 0 0.25em; align-items: end; }
 .dbd-cols > span { font: 400 1em/1.2 "Meiryo UI", "Hiragino Kaku Gothic ProN", sans-serif; color: #fff; letter-spacing: 0.05em;
-                   text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 0; min-width: 100%; }
+                   text-align: center; white-space: nowrap; overflow: visible; min-width: 0; }
+.dbd-cols > .dbd-plat { text-align: right; direction: rtl; }
 .dbd-cols small { font-size: 1em; letter-spacing: 0; margin-left: 0.3em; }
+.dbd-cols > .dbd-plat small { margin-left: 0; margin-right: 0.3em; }
 .is-lcd .dbd-cols { border-bottom: 2px solid #d8d8d8; }
 
 /* ---- 行 (字はすべて時刻の数字と同じ大きさ) */
@@ -69,7 +88,9 @@
 .dbd-c { text-align: center; min-width: 0; overflow: hidden; white-space: nowrap; line-height: 1; font-weight: 700; }
 .dbd-num { font-variant-numeric: tabular-nums; }
 .dbd-row .dbd-time { letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
-.dbd-row .dbd-dest { text-align: left; }
+.dbd-row .dbd-dest { text-align: center; }
+/* 2〜3字の行先は4字ぶんの幅に均等割り付け (「京　都」「西 明 石」) */
+.dbd-jt { display: inline-block; width: 4em; text-align: justify; text-align-last: justify; vertical-align: top; }
 .dbd-row .dbd-plat { font-family: Arial, sans-serif; }
 .dbd-row .dbd-dest .dbd-hou { font-size: 0.6em; }
 .dbd-row .dbd-notes { text-align: center; }
@@ -78,6 +99,9 @@
 .dbd-sq { display: inline-block; width: calc(var(--w) * 1em); overflow: hidden; white-space: nowrap; vertical-align: middle; line-height: 1.1; }
 .dbd-sq > span { display: inline-block; width: calc(var(--w) / var(--sx) * 1em); transform: scaleX(var(--sx)); transform-origin: left center; text-align: center; }
 .dbd-sq.is-left > span { text-align: left; }
+.dbd-sq.is-right > span { text-align: right; }
+.dbd-row .dbd-plat { text-align: right; }
+.dbd-unit, .dbd-row .dbd-dest .dbd-hou { font-size: 0.6em; }
 .dbd-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; line-height: 1.05; white-space: nowrap; overflow: hidden; }
 .dbd-empty { grid-column: 1 / -1; text-align: center; color: var(--dbd-yellow); font-size: 0.6em; font-weight: 700;
              letter-spacing: 0.12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -134,8 +158,4 @@
     .dep-board-wrap { width: calc(100vw - 12px); gap: 8px; }
     .dep-board-panels { gap: 8px; }
     .dbd-msg { gap: 6px; padding: 4px 6px; }
-}
-/* subgrid の無いブラウザ: 列は決まった幅のまま左から並べる */
-@supports not (grid-template-columns: subgrid) {
-    .dbd-cols, .dbd-row { grid-template-columns: repeat(6, auto); justify-content: space-between; }
 }

@@ -122,6 +122,63 @@ tryRun('LED の電光掲示板 (山崎) で例外が出ない', () => {
     const html = P.map(p => depBoardPanelHtml(p, '山崎駅')).join('');
     ok('山崎は LED の電光掲示板 (列車名／乗車位置・遅れの欄)', P.length > 0 && P.every(p => p.kind === 'led') && /列車名／乗車位置/.test(html) && /dbd-pos/.test(html));
 });
+// ------------------------------------------------------------------ 列の幅 (CSS の計算): 360px と PC で、どの列も切れない
+{
+    const colsOf = (kind) => {
+        const m = new RegExp('\\.is-' + kind + ' \\.dbd-cols, \\.is-' + kind + ' \\.dbd-row \\{\\s*grid-template-columns:([^;]+);').exec(css);
+        return m ? [...m[1].matchAll(/calc\(var\(--dbd-big\) \* ([\d.]+)\)/g)].map(x => Number(x[1])) : [];
+    };
+    const big = (w) => Math.min(48, Math.max(12, w * 0.042));
+    const names = { lcd: ['type', 'delay', 'time', 'dest', 'cars', 'plat'], led: ['type', 'pos', 'time', 'dest', 'delay', 'plat'] };
+    ['lcd', 'led'].forEach(kind => {
+        const cols = colsOf(kind);
+        ok(kind + ': 列は6つ (のりばが右端)', cols.length === 6, cols.join(' '));
+        const narrow = names[kind].filter((n, i) => !(cols[i] >= DEP_BOARD_CAP[kind][n])).map(n => n);
+        ok(kind + ': 列の幅が中身の幅 (DEP_BOARD_CAP) 以上', narrow.length === 0, narrow.join(','));
+        const need = cols.reduce((a, b) => a + b, 0) + 5 * 0.15;
+        // 面の中身の幅: 360px の画面 → 約 320px、PC (1100px) → 約 1060px
+        [[320, '360px'], [1060, 'PC']].forEach(([w, lb]) => ok(kind + ': ' + lb + ' で全部の列が入る', need * big(w) <= w, (need * big(w)).toFixed(0) + 'px / ' + w + 'px'));
+    });
+}
+
+// ------------------------------------------------------------------ 主要駅の行先の「○○方面」の抜け (主要駅すべて × 時間帯)
+const checkVia = (label) => {
+    const miss = [], badKosei = [], noShow = [];
+    let n = 0, withVia = 0;
+    for (const st of DEP_BOARD_MAJOR) {
+        if (STATION_MAP[st] === undefined && !Object.keys(DEP_BOARD_BRANCH).some(f => depBoardBranchPos(f, st) !== undefined)) continue;
+        const P = departureBoardData(g, st, 4);
+        const snap = g._etaSnap;
+        P.forEach(p => p.rows.forEach(r => {
+            n++;
+            const plan = snap.plans.get(r.train);
+            const k = plan ? plan.stops.findIndex(e => e.name === st) : -1;
+            const names = plan && k >= 0 ? plan.stops.slice(k + 1).map(e => e.name) : [];
+            const di = names.indexOf(r.dest);
+            const route = di >= 0 ? names.slice(0, di) : names;
+            const hub = route.some(x => x !== r.dest && DEP_BOARD_HUB_SET.indexOf(x) >= 0 && !(r.train.isKoseiRoute && x === '米原'));
+            if (r.via) withVia++;
+            if (hub && !r.via) miss.push(st + ' ' + r.typeLabel + ' ' + r.dest);
+            if (r.train.isKoseiRoute && r.via === '米原') badKosei.push(st + ' ' + r.dest);
+            if (r.via) {
+                const h = depBoardRowHtml(r, 'lcd', p);
+                if (h.indexOf(r.via + '<small class="dbd-hou">方面</small>') < 0) noShow.push(st + ' ' + r.dest);
+            }
+        }));
+    }
+    ok(label + ' 方面の駅を通る列車には「○○方面」が付く (' + n + '本中 ' + withVia + '本に方面)', miss.length === 0, miss.slice(0, 8).join(' / '));
+    ok(label + ' 湖西線経由の列車に「米原方面」が付かない', badKosei.length === 0, badKosei.join(' / '));
+    ok(label + ' 方面が行先の欄に出る', noShow.length === 0, noShow.join(' / '));
+};
+checkVia(clock(g.currentTime));
+{
+    const P = departureBoardData(g, '大阪', 4).concat(departureBoardData(g, '山崎', 4));
+    const rows = P.filter(p => p.rows.length).map(p => depBoardRowHtml(p.rows[0], p.kind, p));
+    ok('遅れの欄は遅れが無くても出る (両方の発車標)', rows.length >= 2 && rows.every(h => /dbd-notes/.test(h)));
+}
+__run(4.5 * 3600); g._etaSnap = null; checkVia(clock(g.currentTime));
+__run(5 * 3600); g._etaSnap = null; checkVia(clock(g.currentTime));
+
 // 全部の駅で例外が出ない
 tryRun('全部の駅の発車標で例外が出ない', () => {
     let n = 0, empty = [];
