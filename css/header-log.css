@@ -372,3 +372,12 @@
 .rj-row-rj-st-done td, .rj-row-rj-st-cancel td { color: #8a94a3; }
 .rj-row-rj-st-done .rj-chip, .rj-row-rj-st-cancel .rj-chip { opacity: .55; }
 .rj-row:hover td { background: #f2f7fd; }
+
+/* 臨時の記録欄 (クラシック画面の列の幅) */
+.rj-classic { width: 100%; }
+.rj-c-kind { width: 4.5em; }
+.rj-c-no { width: 6em; white-space: nowrap; }
+.rj-c-st { white-space: nowrap; }
+.rj-c-veh { white-space: nowrap; }
+.rj-c-why { min-width: 10em; }
+.rj-c-state { width: 4.5em; white-space: nowrap; }
