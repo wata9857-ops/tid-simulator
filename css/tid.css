@@ -511,3 +511,11 @@ body.tid-dock-tall .tid-grow { background: #0E58C8; color: #fff; }
 .tid-nw-head small { color: #aaa; font-weight: normal; }
 .tid-nw-row:hover { background: rgba(255, 140, 0, 0.12); }
 .nw-report th { width: 9em; }
+
+/* 記録の「臨時」(js/38i-rinji.js。表の形は css/header-log.css の .rj-*) — 指令卓の幅に合わせて詰める */
+.rj-tid { padding: 4px 2px 8px; }
+.rj-tid .rj-head { font-size: 12px; }
+.rj-tid .rj-table { font-size: 11px; }
+.rj-tid .rj-table th { background: #3A4560; font-size: 10px; padding: 3px 4px; }
+.rj-tid .rj-table td { padding: 3px 4px; border-bottom-color: #D6DCEA; }
+.rj-tid .rj-group td { background: #DCE4F5; color: #0E2A66; border-top-color: #0E58C8; font-size: 11px; }
