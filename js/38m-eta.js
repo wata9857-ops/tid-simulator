@@ -379,11 +379,20 @@ function etaTrainRows(game, t) {
 
 /* ================================================================== 発車標
 
-   JR西日本の駅の LCD の発車標にならって、方面ごとに
+   JR西日本の駅の LCD の発車標にならって、線区・方面ごとに1面ずつ
      先発・次発・次々発 … 種別 (色の帯)・時刻・行先・両数・のりば・備考
-   を並べ、先発の下に停車駅の案内を流す。
-   並びは「発車の見込み」の順 (待避で後から出る普通は、先に出る新快速の後ろ)。
+   を並べる。並びは「発車の見込み」の順 (待避で後から出る普通は、先に出る新快速の後ろ)。
    備考は「遅れ約N分」「通過待ち」「待ち合わせ」「当駅始発」など。
+   ★線区・方面の分け方 (利用者の指摘 2026-12)
+     いろいろな線が出る駅 (大阪・京都・尼崎・山科・相生 など) は、線ごとに別の発車標にする。
+       京都 … 琵琶湖線 米原方面 / 湖西線 / JR京都線 大阪方面 / 嵯峨野線
+       尼崎 … JR京都線 / JR神戸線 / JR宝塚線 / JR東西線
+       大阪 … JR京都線 / JR神戸線 / JR宝塚線
+     どの面が要るかは、その駅にホームのある線路 (stationBlockOn) と分岐線の駅の表から決める
+     (depBoardPanelKeys)。列車をどの面に出すかは、その列車がこの駅から先に走る線で決める
+     (depBoardRouteOf。分岐線の駅に近いうちに入る列車はその線の面、それ以外は本線の面)。
+     列車が1本も無い面も、空の発車標として出す (夜中は「本日の運転は終了しました」)。
+   ★停車駅の案内 (流れる行) は出さない (利用者の指摘 2026-12。狭い画面で読めないため)。
    ★他の機能が備考を足すときは DEP_BOARD_REMARK_HOOKS に関数を足す
      (fn(train, 駅名, game) → 文字列 または null。Aシート など)。 */
 const DEP_BOARD_REMARK_HOOKS = [];
@@ -398,21 +407,145 @@ const DEP_BOARD_TYPE_STYLE = {
     "回送": { bg: "#555555", fg: "#FFFFFF" },
     "貨物": { bg: "#6B4A18", fg: "#FFFFFF" }
 };
-/** 線区の記号と色 (JR西日本の路線記号) */
-function depBoardLineMark(tid) {
-    if (/^Kosei/.test(tid)) return { s: "B", c: "#00A7DB" };
-    if (/^Fukuchi/.test(tid)) return { s: "G", c: "#F6AA00" };
-    if (/^Tozai/.test(tid)) return { s: "H", c: "#E4007F" };
-    return { s: "A", c: "#0072BC" };
+/* 分岐線 (線路の名前の頭 → 線の名前・JR西日本の路線記号と色・方面)。本線は depBoardMainLine で決める */
+const DEP_BOARD_BRANCH = {
+    kosei:   { s: "B", c: "#00A7DB", name: "湖西線", up: "近江今津・敦賀方面", down: "山科・京都方面" },
+    fukuchi: { s: "G", c: "#F6AA00", name: "JR宝塚線", up: "尼崎・大阪方面", down: "宝塚・新三田方面" },
+    tozai:   { s: "H", c: "#E4007F", name: "JR東西線", up: "京橋・放出・木津方面", down: "北新地・尼崎方面" },
+    sagano:  { s: "E", c: "#8E3E97", name: "嵯峨野線", up: "京都方面", down: "嵯峨嵐山・亀岡・園部方面" },
+    ako:     { s: "A", c: "#0072BC", name: "赤穂線", up: "相生・姫路方面", down: "播州赤穂方面" }
+};
+/* 分岐線の列車を、分岐線の面に出す範囲 (この駅から、分岐線の最初の駅までの駅の数)。
+   大阪の宝塚線 (塚口まで3駅)・京都の湖西線 (大津京まで2駅) を拾い、新大阪・西大路は拾わない */
+const DEP_BOARD_LOOK = { kosei: 2, fukuchi: 3, tozai: 1, sagano: 1, ako: 1 };
+/* 面の並び (本線上り・湖西線・本線下り・宝塚線・東西線・嵯峨野線・赤穂線) */
+const DEP_BOARD_ORDER = ["main|1", "kosei|1", "main|-1", "fukuchi|-1", "fukuchi|1", "tozai|1", "tozai|-1",
+                         "sagano|-1", "sagano|1", "kosei|-1", "ako|-1", "ako|1"];
+/* 駅にホームが無くても、乗り入れる列車がふつうにある面 (列車が無い時間も空の発車標を出す) */
+const DEP_BOARD_EXTRA = { "大阪": ["fukuchi|-1"], "京都": ["kosei|1"] };
+/* 方面の英語 (見出しの下に小さく出す) */
+const DEP_BOARD_EN = {
+    "大阪": "Ōsaka", "京都": "Kyōto", "新大阪": "Shin-Ōsaka", "高槻": "Takatsuki", "草津": "Kusatsu", "米原": "Maibara",
+    "長浜": "Nagahama", "敦賀": "Tsuruga", "三ノ宮": "Sannomiya", "明石": "Akashi", "姫路": "Himeji", "相生": "Aioi",
+    "上郡": "Kamigōri", "近江今津": "Ōmi-Imazu", "山科": "Yamashina", "尼崎": "Amagasaki", "宝塚": "Takarazuka",
+    "新三田": "Shin-Sanda", "京橋": "Kyōbashi", "放出": "Hanaten", "木津": "Kizu", "北新地": "Kitashinchi",
+    "松井山手": "Matsuiyamate", "嵯峨嵐山": "Saga-Arashiyama", "亀岡": "Kameoka", "園部": "Sonobe", "播州赤穂": "Banshū-Akō"
+};
+const DEP_BOARD_MAIN_TRACKS = ["Up_In", "Up_Out", "Down_In", "Down_Out", "Up_Hoppo", "Down_Hoppo"];
+
+/** 線路の名前 → 線の種類 ("main" / "kosei" / "fukuchi" / "tozai" / "ako" / "sagano") */
+function depBoardFamily(tid) {
+    const m = /^(Kosei|Fukuchi|Tozai|Ako|Sagano)_/.exec(tid || "");
+    return m ? m[1].toLowerCase() : "main";
 }
-/** 方面の呼び方 (日本語・英語) */
+/** 分岐線の駅の表 (本線のインデックス → 駅名。js/03-stations.js) */
+function depBoardBranchMap(fam) {
+    if (fam === "kosei") return typeof KOSEI_STATIONS_MAP !== "undefined" ? KOSEI_STATIONS_MAP : null;
+    if (fam === "fukuchi") return typeof FUKUCHI_STATIONS_MAP !== "undefined" ? FUKUCHI_STATIONS_MAP : null;
+    if (fam === "tozai") return typeof TOZAI_STATIONS_MAP !== "undefined" ? TOZAI_STATIONS_MAP : null;
+    if (fam === "ako") return typeof AKO_STATIONS_MAP !== "undefined" ? AKO_STATIONS_MAP : null;
+    if (fam === "sagano") return typeof SAGANO_STATIONS_MAP !== "undefined" ? SAGANO_STATIONS_MAP : null;
+    return null;
+}
+/** 分岐線の駅の位置 (本線のインデックスと同じ目盛り)。その線の駅でなければ undefined */
+function depBoardBranchPos(fam, name) {
+    const map = depBoardBranchMap(fam);
+    if (!map) return undefined;
+    for (const k in map) if (map[k] === name) return Number(k);
+    return undefined;
+}
+/** 駅の位置 (分岐線の駅は分岐線の表、それ以外は本線の STATION_MAP) */
+function depBoardPos(fam, name) {
+    const p = fam !== "main" ? depBoardBranchPos(fam, name) : undefined;
+    return p !== undefined ? p : STATION_MAP[name];
+}
+/** 方面の英語 (「京都・米原方面」→「for Kyōto, Maibara」) */
+function depBoardEn(to) {
+    const names = to.replace(/方面$/, "").split("・").map(n => DEP_BOARD_EN[n]).filter(Boolean);
+    return names.length ? "for " + names.join(", ") : "";
+}
+/** 本線の面の線名と方面 (駅の位置で JR神戸線・JR京都線・琵琶湖線・北陸線・山陽線 を分ける) */
+function depBoardMainLine(name, d) {
+    const I = (n) => STATION_MAP[n], s = I(name);
+    if (s === undefined) return { line: "本線", to: d === 1 ? "上り" : "下り" };
+    if (d === 1) {
+        if (s < I("姫路")) return { line: "山陽線", to: "姫路・大阪方面" };
+        // 尼崎の上りは JR京都線 (JR東西線・宝塚線から大阪・京都へ向かう列車の面。実物の発車標と同じ)
+        if (name === "尼崎") return { line: "JR京都線", to: "大阪・京都方面" };
+        if (s < I("大阪")) return { line: "JR神戸線", to: s < I("三ノ宮") ? "三ノ宮・大阪方面" : "大阪・京都方面" };
+        if (s < I("京都")) return { line: "JR京都線", to: s < I("高槻") ? "高槻・京都方面" : "京都方面" };
+        if (s < I("米原")) return { line: "琵琶湖線", to: s < I("草津") ? "草津・米原方面" : "米原方面" };
+        return { line: "北陸線", to: s < I("長浜") ? "長浜・敦賀方面" : "敦賀方面" };
+    }
+    if (s > I("米原")) return { line: "北陸線", to: "米原・京都方面" };
+    if (s > I("京都")) return { line: "琵琶湖線", to: "京都・大阪方面" };
+    if (s > I("大阪")) return { line: "JR京都線", to: s > I("高槻") ? "高槻・大阪方面" : "大阪方面" };
+    if (s > I("姫路")) return { line: "JR神戸線", to: s > I("三ノ宮") ? "三ノ宮・姫路方面" : s > I("明石") ? "明石・姫路方面" : "姫路方面" };
+    return { line: "山陽線", to: "相生・上郡方面" };
+}
+/** 面の見出し (線名・方面・記号・色) */
+function depBoardPanelInfo(name, key) {
+    const [fam, ds] = key.split("|"), d = Number(ds);
+    if (fam === "main") {
+        const m = depBoardMainLine(name, d);
+        return { fam: fam, dir: d, line: m.line, label: [m.to, depBoardEn(m.to)], mark: { s: "A", c: "#0072BC" } };
+    }
+    const b = DEP_BOARD_BRANCH[fam];
+    let line = b.name, to = d === 1 ? b.up : b.down;
+    // 放出より先 (学研都市線) の駅
+    if (fam === "tozai" && depBoardPos(fam, name) >= depBoardBranchPos("tozai", "放出")) {
+        line = "学研都市線"; to = d === 1 ? "松井山手・木津方面" : "京橋・北新地方面";
+    }
+    return { fam: fam, dir: d, line: line, label: [to, depBoardEn(to)], mark: { s: b.s, c: b.c } };
+}
+/** その駅に要る面 (列車の有無によらない)。"線の種類|向き" の並び */
+function depBoardPanelKeys(game, name) {
+    const keys = [];
+    const ft = (typeof FREIGHT_TERMINALS !== "undefined") ? FREIGHT_TERMINALS[name] : null;
+    const has = (tid) => !!(game.trackMgr && game.trackMgr.blocks[tid] && stationBlockOn(game, tid, name));
+    if (ft || DEP_BOARD_MAIN_TRACKS.some(has)) {
+        const s = STATION_MAP[name];
+        let lo = Infinity, hi = -Infinity;
+        STATIONS.forEach((st, i) => { if (!st.branchOnly && !st.isSeparateLine) { lo = Math.min(lo, i); hi = Math.max(hi, i); } });
+        if (s !== hi) keys.push("main|1");
+        if (s !== lo) keys.push("main|-1");
+    }
+    Object.keys(DEP_BOARD_BRANCH).forEach(fam => {
+        const map = depBoardBranchMap(fam);
+        if (!map) return;
+        const T = fam.charAt(0).toUpperCase() + fam.slice(1);
+        const inMap = depBoardBranchPos(fam, name) !== undefined;
+        if (!inMap && !has(T + "_Up") && !has(T + "_Down")) return;
+        const pos = depBoardPos(fam, name);
+        [1, -1].forEach(d => { if (Object.keys(map).some(k => (Number(k) - pos) * d > 0)) keys.push(fam + "|" + d); });
+    });
+    (DEP_BOARD_EXTRA[name] || []).forEach(k => { if (keys.indexOf(k) < 0) keys.push(k); });
+    return keys;
+}
+/** 列車をどの面に出すか ("線の種類|向き")。p は見込みの道筋、k はこの駅の見込みの位置 */
+function depBoardRouteOf(p, k, name) {
+    const t = p.train, cur = p.stops[k];
+    const dirOf = (e) => trackDirOf(e.trackId) || t.dir;
+    const famCur = depBoardFamily(cur.trackId);
+    // 分岐線の駅 (分岐する駅ではない) は、その線の面
+    if (famCur !== "main" && depBoardBranchPos(famCur, name) !== undefined) return famCur + "|" + dirOf(cur);
+    const next = p.stops.slice(k + 1);
+    if (!next.length) return famCur + "|" + dirOf(cur);
+    // 近いうちに分岐線の駅に入る列車は、その線の面
+    const sPos = STATION_MAP[name];
+    for (const n of next.slice(0, 4)) {
+        const f = depBoardFamily(n.trackId);
+        if (f === "main") continue;
+        const np = depBoardBranchPos(f, n.name);
+        if (np !== undefined && sPos !== undefined && Math.abs(np - sPos) <= (DEP_BOARD_LOOK[f] || 1)) return f + "|" + dirOf(n);
+    }
+    return depBoardFamily(next[0].trackId) + "|" + dirOf(next[0]);
+}
+/** 方面の呼び方 (日本語・英語)。線路の名前から */
 function depBoardDirLabel(tid) {
-    const up = trackDirOf(tid) === 1;
-    if (/^Kosei/.test(tid)) return up ? ["近江今津・敦賀方面", "for Ōmi-Imazu, Tsuruga"] : ["山科・京都方面", "for Yamashina, Kyōto"];
-    if (/^Fukuchi/.test(tid)) return up ? ["尼崎・大阪方面", "for Amagasaki, Ōsaka"] : ["宝塚・新三田方面", "for Takarazuka, Shin-Sanda"];
-    if (/^Tozai/.test(tid)) return up ? ["京橋・放出・木津方面", "for Kyōbashi, Hanaten, Kizu"] : ["北新地・尼崎方面", "for Kitashinchi, Amagasaki"];
-    if (/^Ako/.test(tid)) return up ? ["相生・姫路方面", "for Aioi, Himeji"] : ["播州赤穂方面", "for Banshū-Akō"];
-    return up ? ["大阪・京都方面", "for Ōsaka, Kyōto"] : ["三ノ宮・姫路方面", "for Sannomiya, Himeji"];
+    const fam = depBoardFamily(tid), d = trackDirOf(tid) === 1 ? 1 : -1;
+    const to = fam === "main" ? (d === 1 ? "大阪・京都方面" : "三ノ宮・姫路方面") : (d === 1 ? DEP_BOARD_BRANCH[fam].up : DEP_BOARD_BRANCH[fam].down);
+    return [to, depBoardEn(to)];
 }
 function depBoardClock(sec) {
     const s = Math.max(0, Math.round(sec));
@@ -422,47 +555,32 @@ function depBoardCars(t) {
     return (t.vehicles || []).reduce((n, v) => n + (v && v.cars ? v.cars : 0), 0);
 }
 
-/** 停車駅の案内の文 (見込みの道筋から作る) */
-function depBoardStopsText(snap, p, fromName) {
-    const t = p.train;
-    const k = p.stops.findIndex(e => e.name === fromName);
-    const rest = p.stops.slice(k + 1);
-    if (!rest.length) return "";
-    const stopNames = rest.filter(e => e.stops).map(e => e.name);
-    const end = rest[rest.length - 1];
-    const reaches = end.term || end.name === t.dest || (typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest) === end.name);
-    const destTxt = t.dest + (reaches || end.name === t.dest ? "" : " (" + end.name + "から先は線路図の外)");
-    let s;
-    if (stopNames.length === rest.length) s = "この列車は、" + (reaches ? t.dest + "まで" : end.name + "まで") + "の各駅に止まります。";
-    else s = "この列車の停車駅は、" + stopNames.join("、") + "です。";
-    if (!reaches) s += " (" + destTxt + ")";
-    const w = rest.find(e => e.waitFor && e.stops && !e.term);
-    if (w) s += " この列車は" + w.name + "で" + (w.waitFor.type === "貨物" || w.waitFor.type === "回送" ? "列車" : w.waitFor.type) +
-                (w.waitFor.kind === "待ち合わせ" ? "と待ち合わせをします。" : "の通過を待ちます。");
-    return s;
-}
-
 /**
- * 駅の発車標の中身。方面 (向き) ごとに、発車の見込みの順に並べる。
- *   [{ dir, trackId, label: [日本語, 英語], mark, rows: [{ train, dep, sched, typeLabel, colorKey, dest, cars,
- *                                                         platform, delayMin, notes: [...], stopsText, infoText }] }]
+ * 駅の発車標の中身。線区・方面ごとに、発車の見込みの順に並べる。列車の無い面も出す (rows が空)。
+ *   [{ key, fam, dir, line, label: [日本語, 英語], mark, emptyText, maxRows,
+ *      rows: [{ train, dep, sched, label, typeLabel, colorKey, dest, cars, platform, delayMin, notes: [...], here }] }]
  */
 function departureBoardData(game, stName, maxRows) {
     const snap = etaSnapshot(game);
     const ft = (typeof FREIGHT_TERMINALS !== "undefined") ? FREIGHT_TERMINALS[stName] : null;
-    const dirs = { "1": [], "-1": [] };
+    const keys = depBoardPanelKeys(game, stName);
+    const groups = {};
+    keys.forEach(k => { groups[k] = []; });
     (snap.byStation[stName] || []).forEach(x => {
         const t = x.plan.train, e = x.e;
         if (!e.stops || e.term) return;
         if (ft ? ["貨物", "臨時"].indexOf(t.type) < 0 : PASSENGER_TYPES.indexOf(t.type) < 0) return;
         if (t.dest === stName) return;
-        const d = trackDirOf(e.trackId) || t.dir;
-        (dirs[String(d)] || (dirs[String(d)] = [])).push(x);
+        const key = ft ? "main|" + (trackDirOf(e.trackId) || t.dir) : depBoardRouteOf(x.plan, x.plan.stops.indexOf(e), stName);
+        if (!groups[key]) { groups[key] = []; keys.push(key); }     // 表に無い面 (乗り入れ) は足す
+        groups[key].push(x);
     });
-    const out = [];
-    [1, -1].forEach(d => {
-        const L = (dirs[String(d)] || []).sort((a, b) => a.e.dep - b.e.dep).slice(0, maxRows || 4);
-        const tid0 = L.length ? L[0].e.trackId : (d === 1 ? "Up_In" : "Down_In");
+    const ord = (k) => { const i = DEP_BOARD_ORDER.indexOf(k); return i < 0 ? 99 : i; };
+    keys.sort((a, b) => ord(a) - ord(b));
+    const hour = ((snap.at / 3600) % 24 + 24) % 24;
+    const emptyText = (hour >= 1 && hour < 4.5) ? "本日の運転は終了しました" : "ただいま、この方面の発車予定はありません";
+    return keys.map(key => {
+        const L = groups[key].sort((a, b) => a.e.dep - b.e.dep).slice(0, maxRows || 4);
         const rows = L.map((x, i) => {
             const t = x.plan.train, e = x.e;
             const delayMin = Math.floor((t.delayTime || 0) / 60);
@@ -475,31 +593,32 @@ function departureBoardData(game, stName, maxRows) {
             DEP_BOARD_REMARK_HOOKS.forEach(fn => { try { const r = fn(t, stName, game); if (r) notes.push(r); } catch (er) { /* 備考の付け足しの失敗は無視 */ } });
             // 定刻 = 見込み − 遅れ (遅れは備考に出す)
             const sched = e.dep - (delayMin >= 1 ? delayMin * 60 : 0);
-            let info = "";
-            if (e.waitFor) {
-                const by = (e.waitFor.type === "貨物" || e.waitFor.type === "回送") ? "列車" : e.waitFor.type;
-                info = e.waitFor.kind === "待ち合わせ"
-                    ? "この列車は当駅で" + by + "と待ち合わせをします。" + by + "が先に発車します。"
-                    : "この列車は当駅で" + by + "の通過を待ちます。";
-            }
             return {
                 train: t, dep: e.dep, sched: sched, label: DEP_BOARD_ROW_LABELS[i] || "",
                 typeLabel: (t.type === "特急" ? (t.trainNo || "特急") : trainTypeLabel(t)),
-                colorKey: trainColorKey(t), dest: t.dest, cars: depBoardCars(t),
-                platform: etaPlatformOf(snap, e), delayMin: delayMin, notes: notes,
-                here: !!e.here, stopsText: i === 0 ? depBoardStopsText(snap, x.plan, stName) : "", infoText: info
+                colorKey: trainColorKey(t), dest: t.dest || "", cars: depBoardCars(t),
+                platform: etaPlatformOf(snap, e), delayMin: delayMin, notes: notes, here: !!e.here
             };
         });
-        out.push({ dir: d, trackId: tid0, label: depBoardDirLabel(tid0), mark: depBoardLineMark(tid0), rows: rows });
+        const info = depBoardPanelInfo(stName, key);
+        info.key = key; info.rows = rows; info.emptyText = emptyText; info.maxRows = maxRows || 4;
+        return info;
     });
-    return out;
+}
+
+/** 種別の帯の文字。「快速（高槻から普通）」のような長いものは2段 (上が種別・下が括弧の中) */
+function depBoardTypeHtml(label) {
+    const esc = escapeLogHtml;
+    const m = /^(.+?)\s*[（(](.+)[）)]$/.exec(label);
+    if (m) return `<span class="dbd-chip-main">${esc(m[1])}</span><span class="dbd-chip-sub">${esc(m[2])}</span>`;
+    return `<span class="dbd-chip-main">${esc(label)}</span>`;
 }
 
 /** 発車標の1行 */
 function depBoardRowHtml(r) {
     const esc = escapeLogHtml;
     const st = DEP_BOARD_TYPE_STYLE[r.colorKey] || DEP_BOARD_TYPE_STYLE[r.train.type] || DEP_BOARD_TYPE_STYLE["臨時"];
-    const typeLong = r.typeLabel.length >= 5;
+    const typeLong = r.typeLabel.replace(/\s*[（(].*$/, "").length >= 5;
     const pl = r.platform === null || r.platform === undefined ? "−" : String(r.platform);
     const plLong = pl.length > 2;
     const noteHtml = r.notes.map(n => {
@@ -509,7 +628,7 @@ function depBoardRowHtml(r) {
     return `<div class="dbd-row${r.label === "先発" ? " is-first" : ""}">` +
         `<div class="dbd-c dbd-order">${esc(r.label)}</div>` +
         `<div class="dbd-c dbd-type"><span class="dbd-chip${typeLong ? " is-long" : ""}" style="background:${st.bg};color:${st.fg};` +
-        `${st.bd ? "border-color:" + st.bd + ";" : ""}">${esc(r.typeLabel)}</span></div>` +
+        `${st.bd ? "border-color:" + st.bd + ";" : ""}" title="${esc(r.typeLabel)}">${depBoardTypeHtml(r.typeLabel)}</span></div>` +
         `<div class="dbd-c dbd-time">${esc(depBoardClock(r.sched))}</div>` +
         `<div class="dbd-c dbd-dest${r.dest.length >= 5 ? " is-long" : ""}">${esc(r.dest)}</div>` +
         `<div class="dbd-c dbd-cars">${r.cars ? r.cars + "<small>両</small>" : ""}</div>` +
@@ -517,11 +636,12 @@ function depBoardRowHtml(r) {
         `<div class="dbd-c dbd-notes">${noteHtml}</div></div>`;
 }
 
-/** 方面1つぶんの見出し */
+/** 面1つぶんの見出し */
 function depBoardHeadHtml(panel, stDisplay) {
     const esc = escapeLogHtml;
     return `<div class="dbd-head"><span class="dbd-mark" style="background:${panel.mark.c}">${esc(panel.mark.s)}</span>` +
-        `<span class="dbd-dir"><b>${panel.dir === 1 ? "上り" : "下り"} ${esc(panel.label[0])}</b><small>${esc(panel.label[1])}</small></span>` +
+        `<span class="dbd-dir"><b><span class="dbd-line">${esc(panel.line)}</span> <span class="dbd-to">${esc(panel.label[0])}</span></b>` +
+        `<small>${esc(panel.label[1])}</small></span>` +
         `<span class="dbd-st"><b>${esc(stDisplay)}</b><small>Departures</small></span></div>` +
         `<div class="dbd-cols"><span class="dbd-order"></span><span class="dbd-type">種別<small>Type</small></span>` +
         `<span class="dbd-time">時刻<small>Time</small></span><span class="dbd-dest">行先<small>For</small></span>` +
@@ -529,19 +649,15 @@ function depBoardHeadHtml(panel, stDisplay) {
         `<span class="dbd-notes">備考<small>Remarks</small></span></div>`;
 }
 
-/** 方面1つぶんの全体 (見出し・行・停車駅の案内)。compact は Super-TID の駅情報の中に出す小さい版 (流さない) */
+/** 面1つぶんの全体 (見出し・行)。列車が無い面も空の行を並べて出す。compact は Super-TID の駅情報の中に出す版 */
 function depBoardPanelHtml(panel, stDisplay, opts) {
     const o = opts || {};
     const esc = escapeLogHtml;
-    const rows = panel.rows;
-    let body;
-    if (!rows.length) body = '<div class="dbd-empty">この方面の発車予定はありません。</div>';
-    else {
-        const first = rows[0];
-        const msg = [first.infoText, first.stopsText].filter(Boolean).join("　");
-        const line = o.compact ? `<div class="dbd-msg is-static"><span class="dbd-msg-tag">停車駅</span><span class="dbd-msg-text">${esc(msg)}</span></div>`
-                               : `<div class="dbd-msg"><span class="dbd-msg-tag">停車駅</span><span class="dbd-msg-view"><span class="dbd-msg-text" style="animation-duration:${Math.max(12, msg.length * 0.32).toFixed(0)}s">${esc(msg)}</span></span></div>`;
-        body = depBoardRowHtml(first) + line + rows.slice(1).map(depBoardRowHtml).join("");
-    }
-    return `<div class="dep-board${o.compact ? " is-compact" : ""}">` + depBoardHeadHtml(panel, stDisplay) + body + `</div>`;
+    const rows = panel.rows || [];
+    const n = Math.max(1, panel.maxRows || 3);
+    let body = rows.map(depBoardRowHtml).join("");
+    if (!rows.length) body += `<div class="dbd-row is-blank"><div class="dbd-empty">${esc(panel.emptyText || "")}</div></div>`;
+    for (let i = Math.max(rows.length, 1); i < n; i++) body += '<div class="dbd-row is-blank"></div>';
+    return `<section class="dep-board${o.compact ? " is-compact" : ""}" data-line="${esc(panel.key || "")}">` +
+        depBoardHeadHtml(panel, stDisplay) + body + `</section>`;
 }

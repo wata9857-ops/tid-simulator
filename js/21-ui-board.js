@@ -7,7 +7,9 @@
        ・待避駅で新快速を待つ普通が「先発」に出て
        ・のりばは「いまの在線のまま」の番線
      だった。いまは Super-TID の駅情報・編成検索と同じ見込みを使う。
-   ★描き直しは中身が変わったときだけ (停車駅の案内の流れ (CSS のアニメーション) が毎回最初に戻らないように)。 */
+   ★線区・方面ごとに1面ずつ出す (大阪・京都・尼崎 などは3〜4面)。列車の無い面も空の発車標を出す。
+     停車駅の案内の流れる行は出さない (利用者の指摘 2026-12)。ご案内の流れる行は全体の下に1つだけ。
+   ★描き直しは中身が変わったときだけ (ご案内の流れ (CSS のアニメーション) が毎回最初に戻らないように)。 */
 UIManager.prototype.showDepartureBoard = function (stName) {
     const modal = document.getElementById("dep-board-modal");
     this.currentBoardStation = stName;
@@ -26,25 +28,28 @@ UIManager.prototype.showDepartureBoard = function (stName) {
     }
     const general = "在来線特急列車には車内販売の営業はございません。お弁当・お飲み物は、あらかじめお買い求めください。　" +
         "キャリーバッグをご利用の際には、周りのお客様の安全に十分ご注意ください。 While in station or train, with rolling luggage, please be mindful of other passengers.";
-
-    const render = (id, panel) => {
-        const box = document.getElementById(id);
-        if (!box || !panel) return;
+    // 各面の先発の列車についてのご案内 (Aシート・敦賀/米原行きの分割・遅れ)
+    let extra = "";
+    panels.forEach(panel => {
         const first = panel.rows[0];
-        let extra = "";
-        if (first) {
-            const t = first.train;
-            if (t.type === "新快速" && t.dest === "野洲") extra += "新快速野洲行きの足元△印4番は有料座席「Ａシート」です。ご利用には乗車券のほかに指定席券が必要です。　";
-            if (t.type === "新快速" && t.dest === "敦賀") extra += `${depBoardClock(first.sched)}発 新快速 敦賀・米原行き (${first.platform || "−"}番のりば) は、前4両が湖西線経由敦賀行き、後8両が琵琶湖線経由米原行きです。　`;
-            if (first.delayMin >= 1 && !this.game.isEmergency) extra += `この列車は約${first.delayMin}分遅れて運転しています。　`;
-        }
-        const info = opInfo + extra + general;
-        const html = depBoardPanelHtml(panel, displayName) +
-            `<div class="dbd-msg dbd-info"><span class="dbd-msg-tag">ご案内</span><span class="dbd-msg-view">` +
-            `<span class="dbd-msg-text" style="animation-duration:${Math.max(20, info.length * 0.3).toFixed(0)}s">${escapeLogHtml(info)}</span></span></div>`;
+        if (!first) return;
+        const t = first.train;
+        if (t.type === "新快速" && t.dest === "野洲") extra += "新快速野洲行きの足元△印4番は有料座席「Ａシート」です。ご利用には乗車券のほかに指定席券が必要です。　";
+        if (t.type === "新快速" && t.dest === "敦賀") extra += `${depBoardClock(first.sched)}発 新快速 敦賀・米原行き (${first.platform || "−"}番のりば) は、前4両が湖西線経由敦賀行き、後8両が琵琶湖線経由米原行きです。　`;
+        if (first.delayMin >= 1 && !this.game.isEmergency) extra += `${depBoardClock(first.sched)}発の${first.dest}行きは約${first.delayMin}分遅れて運転しています。　`;
+    });
+    const info = opInfo + extra + general;
+
+    const box = document.getElementById("dep-board-panels");
+    if (box) {
+        const html = panels.map(p => depBoardPanelHtml(p, displayName)).join("");
         if (box._html !== html) { box._html = html; box.innerHTML = html; }
-    };
-    render("dep-board-rows-up", panels.find(p => p.dir === 1));
-    render("dep-board-rows-down", panels.find(p => p.dir === -1));
+    }
+    const infoBox = document.getElementById("dep-board-info");
+    if (infoBox) {
+        const html = `<div class="dbd-msg dbd-info"><span class="dbd-msg-tag">ご案内</span><span class="dbd-msg-view">` +
+            `<span class="dbd-msg-text" style="animation-duration:${Math.max(20, info.length * 0.3).toFixed(0)}s">${escapeLogHtml(info)}</span></span></div>`;
+        if (infoBox._html !== html) { infoBox._html = html; infoBox.innerHTML = html; }
+    }
     modal.style.display = "flex";
 };

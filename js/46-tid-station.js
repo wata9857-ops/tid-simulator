@@ -271,12 +271,12 @@ TidUI.prototype.renderStation = function () {
                `<span class="tid-pl-b tid-pl-term">当駅止</span><span class="tid-pl-b tid-pl-pass">通過</span>` +
                `<span class="tid-pl-hint">番線・時刻は、先に着く列車・待避・続行を見込んだ目安です。</span></div>`;
 
-    /* 発車標 (方面ごとの先発・次発・次々発。js/38m-eta.js) */
+    /* 発車標 (線区・方面ごとの先発・次発・次々発。js/38m-eta.js)。列車の無い面も空の発車標を出す */
     if (typeof departureBoardData === "function" && !ftHere && !yardHere) {
         try {
-            const panels = departureBoardData(this.game, name, 3).filter(p => p.rows.length);
+            const panels = departureBoardData(this.game, name, 3);
             if (panels.length) html += `<div class="tid-station-sub">発車標 <small>(発車の見込みの順。待避で後から出る列車は後ろ)</small></div>` +
-                panels.map(p => depBoardPanelHtml(p, name, { compact: true })).join("");
+                `<div class="dep-board-panels is-compact">` + panels.map(p => depBoardPanelHtml(p, name, { compact: true })).join("") + `</div>`;
         } catch (er) { /* 発車標を作れないときは番線の表だけ出す */ }
     }
     if (!plan.platforms.length) {

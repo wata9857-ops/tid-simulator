@@ -153,7 +153,9 @@ const sandbox = {
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
     __alerts: alerts,
     __elements: els,
-    __argv: process.argv.slice()
+    __argv: process.argv.slice(),
+    // リポジトリの中のファイルを文字列で読む (CSS などを静的に確かめる検証用。tools/check_board.js)
+    __readText: (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 };
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;

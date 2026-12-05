@@ -224,10 +224,8 @@
 <!-- 発車標。中身は js/21-ui-board.js (js/38m-eta.js の departureBoardData) が作る。見た目は css/dep-board.css -->
 <div id="dep-board-modal" onclick="game.ui.closeDepartureBoard()" style="display:none;">
     <div class="dep-board-wrap" onclick="event.stopPropagation()">
-        <div id="dep-board-header-up" hidden></div>
-        <div id="dep-board-rows-up"></div>
-        <div id="dep-board-header-down" hidden></div>
-        <div id="dep-board-rows-down"></div>
+        <div id="dep-board-panels" class="dep-board-panels"></div>
+        <div id="dep-board-info"></div>
         <p class="dep-board-hint">時刻・のりばは、いまの運行状況からの見込みです (待避・続行の待ちを含む)。画面の外を押すと閉じます。</p>
     </div>
 </div>
