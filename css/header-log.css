@@ -419,3 +419,6 @@
 .rec-g-body { padding: 2px 4px 6px 16px; }
 .rec-g-item { margin: 4px 0; }
 .rec-g-meta { font-size: 11px; color: #4A5468; margin-bottom: 2px; }
+
+/* 指令との交信の列車番号 */
+.rd-no { font-weight: bold; white-space: nowrap; }
