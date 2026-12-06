@@ -135,6 +135,10 @@ tryRun('LED の電光掲示板 (山崎) で例外が出ない', () => {
         ok(kind + ': 列は6つ (のりばが右端)', cols.length === 6, cols.join(' '));
         const narrow = names[kind].filter((n, i) => !(cols[i] >= DEP_BOARD_CAP[kind][n])).map(n => n);
         ok(kind + ': 列の幅が中身の幅 (DEP_BOARD_CAP) 以上', narrow.length === 0, narrow.join(','));
+        // 遅れ約99分は詰めずに入る・遅れ約120分も詰めれば入る (0.85倍まで)。字の幅は少し広めの見積もり
+        const d99 = depBoardUnitHtml('遅れ約99分', DEP_BOARD_DELAY_UNIT).w, d120 = depBoardUnitHtml('遅れ約120分', DEP_BOARD_DELAY_UNIT).w;
+        ok(kind + ': 「遅れ約99分」が見切れない', d99 <= DEP_BOARD_CAP[kind].delay && d99 <= cols[names[kind].indexOf('delay')], d99.toFixed(2) + ' / ' + DEP_BOARD_CAP[kind].delay);
+        ok(kind + ': 「遅れ約120分」が見切れない (横に詰めて 0.85倍以上)', DEP_BOARD_CAP[kind].delay / d120 >= 0.85, d120.toFixed(2) + ' / ' + DEP_BOARD_CAP[kind].delay);
         const need = cols.reduce((a, b) => a + b, 0) + 5 * 0.15;
         // 面の中身の幅: 360px の画面 → 約 320px、PC (1100px) → 約 1060px
         [[320, '360px'], [1060, 'PC']].forEach(([w, lb]) => ok(kind + ': ' + lb + ' で全部の列が入る', need * big(w) <= w, (need * big(w)).toFixed(0) + 'px / ' + w + 'px'));

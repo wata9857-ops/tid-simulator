@@ -660,8 +660,8 @@ function depBoardAltHtml(ja, en) {
    列の幅が行ごとに変わらないので、列の間隔を等分にできる。 */
 /* 列ごとの幅 (時刻の数字の大きさを 1 とした字の数) */
 const DEP_BOARD_CAP = {
-    lcd: { type: 5.6, delay: 3.4, time: 2.9, dest: 5.6, cars: 2.2, plat: 1.3 },
-    led: { type: 3.6, pos: 3.6, time: 2.9, dest: 4.6, delay: 3.4, plat: 1.3 }
+    lcd: { type: 5.6, delay: 3.6, time: 2.9, dest: 5.6, cars: 2.2, plat: 1.3 },
+    led: { type: 3.6, pos: 3.6, time: 2.9, dest: 4.6, delay: 3.6, plat: 1.3 }
 };
 /** 字の幅 (全角 = 1、半角 = 0.62。少し広めに見積もって、字が欠けないようにする) */
 function depBoardTextWidth(text) {
@@ -670,12 +670,15 @@ function depBoardTextWidth(text) {
     return w;
 }
 /** 数字は時刻と同じ大きさ、ほかの字 (「遅れ約」「分」「両」) は「方面」と同じ小さな字 (0.6倍)。{ html, w } */
-function depBoardUnitHtml(text) {
+function depBoardUnitHtml(text, small) {
+    // small … 数字以外の字の大きさ (既定 0.6。遅れは 0.5 で、2〜3桁の分でも「分」が見切れないように)
+    const sz = small || 0.6;
     let html = "", w = 0;
     String(text).split(/([0-9]+)/).forEach((part, i) => {
         if (!part) return;
-        if (i % 2) { html += `<span class="dbd-num">${part}</span>`; w += part.length * 0.62; }
-        else { html += `<small class="dbd-unit">${escapeLogHtml(part)}</small>`; w += depBoardTextWidth(part) * 0.6; }
+        // 幅は少し広めに見積もる (字体によって数字が広いことがあるので)
+        if (i % 2) { html += `<span class="dbd-num">${part}</span>`; w += part.length * 0.68; }
+        else { html += `<small class="dbd-unit"${sz !== 0.6 ? ` style="font-size:${sz}em"` : ""}>${escapeLogHtml(part)}</small>`; w += depBoardTextWidth(part) * sz * 1.05; }
     });
     return { html: html, w: w };
 }
@@ -748,10 +751,14 @@ function depBoardViaRoute(plan, k, stName, panelKey) {
 /* 種別の字間 (時刻の数字の大きさを 1 とした幅。行先の均等割り付けの字間の半分以下) */
 const DEP_BOARD_TYPE_LS = 0.08;
 /** 種別の文字 (1段。長いものは横に詰める) */
-function depBoardTypeText(r) {
+function depBoardTypeText(r, kind) {
     if (r.train.type === "特急" && r.typeLabel !== "特急") return "特急" + r.typeLabel;
+    // ほかの駅の掲示板は「(京都まで普通)」などの補足を出さず、種別名だけ (A快速 など。利用者の指摘 2026-12)
+    if (kind === "led") return r.typeLabel.replace(/\s*[（(].*[）)]$/, "");
     return r.typeLabel.replace(/\s*[（(](.+)[）)]$/, "($1)");
 }
+/* 遅れの「遅れ約」「分」の字の大きさ (時刻の数字を 1 として) */
+const DEP_BOARD_DELAY_UNIT = 0.5;
 /** 数字の字 (クラスを付けておく。大きさはほかの字と同じ) */
 function depBoardNumHtml(text) {
     return escapeLogHtml(String(text)).replace(/[0-9０-９]+/g, m => `<span class="dbd-num">${m}</span>`);
@@ -772,7 +779,7 @@ function depBoardRowHtml(r, kind, panel) {
     const cap = DEP_BOARD_CAP[kind];
     const typeKey = DEP_BOARD_KIND_COLOR[r.colorKey] ? r.colorKey : DEP_BOARD_KIND_COLOR[r.train.type] ? r.train.type : "臨時";
     const col = DEP_BOARD_KIND_COLOR[typeKey];
-    const typeText = depBoardTypeText(r);
+    const typeText = depBoardTypeText(r, kind);
     const typeEn = DEP_BOARD_TYPE_EN[r.typeLabel] || "";
     // 種別にも少しだけ字間を空ける (行先の字間の半分以下。枠に入らない長い種別は字間 0。利用者の指摘 2026-12)
     const typeW = depBoardTextWidth(typeText), typeN = [...typeText].length;
@@ -795,7 +802,7 @@ function depBoardRowHtml(r, kind, panel) {
                                      destEn && depBoardSqueezeHtml(esc(destEn), depBoardTextWidth(destEn), cap.dest, "center"));
     const delay = depBoardDelayText(r);
     // 遅れの欄は遅れが無くても出す (空白のまま。列の位置が変わらないように)
-    const du = depBoardUnitHtml(delay);
+    const du = depBoardUnitHtml(delay, DEP_BOARD_DELAY_UNIT);
     const delayCell = `<div class="dbd-c dbd-notes">${depBoardSqueezeHtml(delay ? `<span class="dbd-note is-delay">${du.html}</span>` : "", du.w, cap.delay, "center")}</div>`;
     const pl = r.platform === null || r.platform === undefined ? "−" : String(r.platform);
     // のりばは右端にぴったり (右寄せ)
