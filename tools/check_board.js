@@ -160,10 +160,11 @@ const checkVia = (label) => {
             if (r.via) withVia++;
             if (hub && !r.via) miss.push(st + ' ' + r.typeLabel + ' ' + r.dest);
             if (r.train.isKoseiRoute && r.via === '米原') badKosei.push(st + ' ' + r.dest);
-            if (r.via) {
-                const h = depBoardRowHtml(r, 'lcd', p);
-                if (h.indexOf(r.via + '<small class="dbd-hou">方面</small>') < 0) noShow.push(st + ' ' + r.dest);
-            }
+            // 方面を出すのは行先が2字以下のときだけ (3字以上は行先だけ)
+            const h = depBoardRowHtml(r, 'lcd', p);
+            const shown = /class="dbd-hou">方面/.test(h);
+            if (r.via && [...r.dest].length <= 2 && !shown) noShow.push(st + ' ' + r.dest);
+            if ([...r.dest].length >= 3 && shown) noShow.push(st + ' ' + r.dest + ' (3字以上なのに方面)');
         }));
     }
     ok(label + ' 方面の駅を通る列車には「○○方面」が付く (' + n + '本中 ' + withVia + '本に方面)', miss.length === 0, miss.slice(0, 8).join(' / '));

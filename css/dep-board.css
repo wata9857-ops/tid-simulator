@@ -91,6 +91,8 @@
 .dbd-row .dbd-dest { text-align: center; }
 /* 2〜3字の行先は4字ぶんの幅に均等割り付け (「京　都」「西 明 石」) */
 .dbd-jt { display: inline-block; width: 4em; text-align: justify; text-align-last: justify; vertical-align: top; }
+.is-lcd .dbd-jt { width: 3.6em; }   /* 主要駅の発車標は行先の字間を少し狭める */
+.dbd-ls { display: inline-block; }   /* 種別の字間 (js で letter-spacing を付ける) */
 .dbd-row .dbd-plat { font-family: Arial, sans-serif; }
 .dbd-row .dbd-dest .dbd-hou { font-size: 0.6em; }
 .dbd-row .dbd-notes { text-align: center; }
@@ -117,6 +119,7 @@
 /* ---- それ以外の駅 (スクリーンショット (937).png): 色の字・行の間に灰色のすき間 */
 .is-led .dbd-row { background: #050505; border-bottom: 0.08em solid #2b2c30; }
 .dbd-pos-mark, .dbd-pos-cars { color: var(--dbd-green); }
+.dbd-pos-mark { font-size: 0.8em; }   /* 白△・黄◇ などの印は少し小さく */
 .is-led .dbd-row .dbd-time, .is-led .dbd-row .dbd-plat { color: var(--dbd-orange); }
 .is-led .dbd-row .dbd-dest { color: var(--dbd-green); }
 .is-led .dbd-empty { color: var(--dbd-orange); }
