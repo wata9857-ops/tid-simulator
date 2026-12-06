@@ -163,6 +163,16 @@ Train.prototype.checkHold = function (isStarting) {
                  /* ★始発駅から同じ向きの列車を続けて出さない (js/16-train-adjust.js の originHeadwayHold)。 */
                  if (!this.hasDeparted && this.originHeadwayHold()) { this._routineHold = true; return true; }
 
+                 /* ★見合わせ区間へ向かう列車は、先が詰まっていれば駅間へ出さずにこの駅で抑止する
+                      (suspensionQueueHold)。手前で折り返す列車には掛けない。下の7分の強制発車より前に見る
+                      (強制発車させると、駅間で見合わせの解除まで止まってしまう)。 */
+                 if (!trainShortTurning(this) && this.stuckTime < 5400 && blks[this.currBlockIndex] &&
+                     isRealStationBlock(blks[this.currBlockIndex]) &&
+                     this.game.trackMgr.manualSuspensions.some(m => m.trackId === this.trackId &&
+                         (this.dir === 1 ? m.start > this.currBlockIndex && m.start - this.currBlockIndex <= UNITS_PER_STATION * 15
+                                         : m.end < this.currBlockIndex && this.currBlockIndex - m.end <= UNITS_PER_STATION * 15)) &&
+                     suspensionQueueHold(this, blks)) return true;
+
                  // 7分(420秒)以上スタックしている場合は間隔調整を無視して強制発車(デッドロック回避)
                  if (this.stuckTime > 420) return false;
 
@@ -206,7 +216,8 @@ Train.prototype.checkHold = function (isStarting) {
                  else if (suspendAheadDist !== -1) effectiveAheadDist = suspendAheadDist;
                  else if (troubleAheadDist !== -1) effectiveAheadDist = troubleAheadDist;
 
-                 if (effectiveAheadDist !== -1) {
+                 // 手前で折り返す列車は見合わせ区間へ入らないので、この抑止は掛けない
+                 if (effectiveAheadDist !== -1 && !trainShortTurning(this)) {
                      // 貨物ターミナルの着発線でも、前方が止まっているうちは本線へ出ずに待つ
                      const isMajorOrOvertake = OVERTAKE_STATIONS.includes(currentStName) || SWITCHABLE_STATIONS.includes(currentStName) ||
                                                !!FREIGHT_TERMINALS[currentStName];
@@ -817,6 +828,46 @@ Train.prototype.checkHold = function (isStarting) {
  *   ・前の閉塞に同じ向きの列車がいて、その後ろに並んでいるだけの列車も異常ではない
  *     (列の先頭が異常なら、先頭のほうで見つかる)。
  */
+/**
+ * 手前の駅で折り返すと決めた列車が、まだ折り返し駅へ向かっているところか (js/27-operations.js の checkShortTurns)。
+ * ★利用者の指摘 (2026-12): 折り返しの決まった列車まで、見合わせ区間へ入る列車と同じように
+ *   手前の駅で長く抑止・徐行させていたので、折り返しが再開のころにやっと始まっていた。
+ *   折り返す列車は見合わせ区間へ入らないので、見合わせのための抑止・徐行はかけない
+ *   (閉塞・在線・番線の決まりだけで走らせ、着いたらすぐ折り返す)。
+ */
+function trainShortTurning(t) {
+    return !!(t && t.shortTurnAt && t.dest === t.shortTurnAt && t.state !== "turning_back" &&
+              t.state !== "finished" && t.state !== "in_depot");
+}
+
+/**
+ * 見合わせ区間の手前の駅から発車してよいか。
+ * ★利用者の指摘 (2026-12): 見合わせ区間へ向かう列車を駅間に長く止めない。
+ *   次の駅に入る番線が無い・次の駅までの駅間に止まっている列車がいるなら、ホームのある今の駅で抑止する
+ *   (発車すると駅間で止まり、客扱いも折り返しもできなくなる)。
+ */
+function suspensionQueueHold(t, blks) {
+    let stopped = false;
+    for (let k = 1; k <= UNITS_PER_STATION * 3; k++) {
+        const b = blks[t.currBlockIndex + t.dir * k];
+        if (!b || b.x === -1000) return false;
+        // 次の駅より手前で見合わせ区間に当たる: 発車しても区間の手前の駅間で止まるだけなので、この駅で待つ
+        if (t.game.trackMgr.isSuspended(t.trackId, b.index)) return true;
+        if (isRealStationBlock(b)) {
+            if (stopped || t.findFreeLane(b) === -1) return true;
+            /* 次の駅が手前の折り返しの駅なら、折り返す列車のために番線を1本残す
+               (先へ行く列車が番線を埋めると、折り返す列車が駅に入れず、駅間で再開まで待つことになる) */
+            const nm = blockStationName(b);
+            if (b.lanes.filter(l => l === null).length <= 1 &&
+                t.game.trains.some(x => x !== t && x.dir === t.dir && x.trackId === t.trackId && x.shortTurnAt === nm && trainShortTurning(x))) return true;
+            return false;
+        }
+        if (b.lanes.some(l => l && l !== t && l.dir === t.dir &&
+                              (l.state === "holding" || l.state === "stopped" || (l.stuckTime || 0) > 0))) stopped = true;
+    }
+    return false;
+}
+
 function trainStalledAbnormally(l, thresholdSec) {
     if (!l) return false;
     if (l.minorTrouble || l.isManuallySuspended) return true;

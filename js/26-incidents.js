@@ -1448,6 +1448,8 @@ class RecoveryControl {
     /** 列車を段階的な運転再開の抑止に入れる */
     holdTrain(t, planId) {
         if (t.recoveryHold === planId) return false;
+        // ★手前で折り返すと決めた列車は区間へ入らないので抑止しない (折り返し駅まで走って、すぐ折り返す)
+        if (trainShortTurning(t)) return false;
         t.recoveryHold = planId;
         t.isManuallySuspended = true;
         t.manualSuspendTimer = 0;
