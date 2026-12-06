@@ -418,6 +418,14 @@ Train.prototype.move = function () {
                     noteStationDeparture(this.game, blockStationName(cb0), this.dir, this);
                 }
             }
+            /* ★別の駅に入ったら「この駅で停車済み」の印を消す (利用者の指摘 2026-12: 宝殿で停まった上りの快速が、
+                 その先の駅をすべて通過した)。印は発車 (stopped/waiting_start → running) のときにしか消えておらず、
+                 停車のあと信号待ち (holding) から直接走り出すと印が残り、以後の駅で停まらなかった。 */
+            {
+                const fromB = blks[this.currBlockIndex];
+                const fromSt = fromB && isRealStationBlock(fromB) ? blockStationName(fromB) : "";
+                if (isRealStationBlock(actualNextBlock) && blockStationName(actualNextBlock) !== fromSt) this.hasStoppedAtCurrent = false;
+            }
             freeOwnLane(blks[this.currBlockIndex].lanes, this);
             // 折り返し後の転線が済んだので、印を消す
             if (this.turnbackTrack && targetTrackId === this.turnbackTrack) this.turnbackTrack = null;
