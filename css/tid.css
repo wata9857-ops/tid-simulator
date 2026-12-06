@@ -243,8 +243,10 @@ button.tid-duty-train { border: 0; cursor: pointer; text-decoration: underline; 
 }
 .tid-panel-train { flex: 1 1 250px; }
 .tid-panel-cmd   { flex: 1.3 1 300px; }
-/* 輸送障害・記録は幅も高さも広くとる (記録簿の一覧をスクロールして読めるように) */
-.tid-panel-info  { flex: 2.4 1 460px; }
+/* 左端の記录 (以前の指令連絡の場所) は幅も高さも広くとる (記録簿の一覧をスクロールして読めるように)。
+   右端は 輸送障害 と 今夜の予定保守工事 だけ */
+.tid-panel-rec   { flex: 2.2 1 420px; }
+.tid-panel-info  { flex: 1.5 1 340px; }
 .tid-panel h2 {
     margin: 0 0 6px; font-size: 12px; color: #fff; background: var(--tid-dark);
     padding: 4px 8px; border-radius: 2px; letter-spacing: 1px;
@@ -299,7 +301,10 @@ button.tid-duty-train { border: 0; cursor: pointer; text-decoration: underline; 
 .tid-empty { color: #8A93A8; font-size: 11px; margin: 6px 0; }
 
 /* 輸送障害 */
-.tid-incidents { font-size: 11px; max-height: 34%; overflow-y: auto; flex: 0 0 auto; }
+.tid-incidents { font-size: 11px; max-height: 55%; overflow-y: auto; flex: 0 1 auto; }
+/* 今夜の予定保守工事 (js/47-tid-nightwork.js) */
+.tid-nightwork { font-size: 11px; overflow-y: auto; flex: 1 1 auto; min-height: 60px; }
+.tid-h2-sub { margin-left: 8px; font-size: 10px; font-weight: normal; color: #C8D4F0; letter-spacing: 0; }
 .tid-inc { background: #FFF4E6; border-left: 4px solid var(--tid-warn);
            padding: 4px 6px; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 6px; }
 .tid-inc-name  { font-weight: bold; color: #8A3A00; }
@@ -326,8 +331,13 @@ button.tid-duty-train { border: 0; cursor: pointer; text-decoration: underline; 
            padding: 3px 8px; border-radius: 2px; cursor: pointer; font-family: inherit; }
 .tid-tab.is-active { background: #0E58C8; color: #fff; }
 .tid-logs { font-size: 12px; overflow-y: auto; flex: 1 1 auto; min-height: 170px; }
+/* 記録の欄の切り替え (見出しの下に1列で並べる。狭いときは折り返す) */
+.tid-rec-tabs { margin: 0 0 4px; flex-wrap: wrap; }
 .tid-grow { margin-left: 8px; background: #2B3550; }
 body.tid-dock-tall .tid-grow { background: #0E58C8; color: #fff; }
+/* 記録の欄では見出しが一番上なので上の余白は要らない。「広げる」は右端へ */
+.tid-panel-rec .tid-h2-log { margin-top: 0 !important; }
+.tid-panel-rec .tid-grow { margin-left: auto; }
 
 /* 運転指令の下に折りたたんだ「出区・運転見合わせ・防護無線」 */
 .tid-more { margin-top: 8px; border-top: 1px dashed #B6C0DA; padding-top: 5px; }
@@ -378,13 +388,15 @@ body.tid-dock-tall .tid-grow { background: #0E58C8; color: #fff; }
 }
 
 /* ===================================================== 指令連絡 (現場とのやりとり) */
-.tid-panel-comm { flex: 1.5 1 340px; }
+/* 応答待ちの連絡は記録の欄の上に、届いたときだけ出す (数は見出しの赤い丸) */
 .tid-comm-count {
-    display: none; margin-left: auto; background: #C2121B; color: #fff;
+    display: none; margin-left: 6px; background: #C2121B; color: #fff;
     border-radius: 9px; min-width: 18px; padding: 0 6px; font-size: 11px; text-align: center;
 }
 .tid-comm-count.is-on { display: inline-block; }
-.tid-comm-list { font-size: 11px; overflow-y: auto; flex: 1 1 auto; min-height: 70px; }
+.tid-comm-list { font-size: 11px; overflow-y: auto; flex: 0 1 auto; max-height: 45%;
+                 margin-bottom: 4px; padding-bottom: 2px; border-bottom: 2px solid #C2121B; }
+.tid-comm-list.is-empty { display: none; }
 .tid-comm {
     border: 1px solid #B6C0DA; border-left: 4px solid #0E58C8;
     background: #F7F9FF; border-radius: 3px; padding: 5px 6px; margin-bottom: 6px;
@@ -506,7 +518,8 @@ body.tid-dock-tall .tid-grow { background: #0E58C8; color: #fff; }
 
 
 /* 夜間作業の一覧と報告書 (js/47-tid-nightwork.js / js/38e-night-work-detail.js) */
-.tid-nw { margin-top: 6px; border-top: 1px solid #554; padding-top: 4px; }
+.tid-nw { margin-top: 2px; }
+.tid-nw-row.is-active { border-left-color: #FF8C00; background: #FFE9CC; }
 .tid-nw-head { color: #FFB347; font-size: 12px; margin-bottom: 2px; }
 .tid-nw-head small { color: #aaa; font-weight: normal; }
 .tid-nw-row:hover { background: rgba(255, 140, 0, 0.12); }

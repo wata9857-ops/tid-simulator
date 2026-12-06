@@ -147,11 +147,23 @@
 </div>
 <div id="tid-dock">
 
-    <section class="tid-panel tid-panel-comm">
-        <h2>指令連絡 <span id="tid-comm-count" class="tid-comm-count"></span></h2>
-        <div id="tid-comm-list" class="tid-comm-list">
-            <p class="tid-empty">現場からの連絡はありません。</p>
+    <!-- 記録 (以前の「指令連絡」の欄の場所)。運転指令・業務連絡・指令連絡・輸送障害の記録簿と臨時の予定。
+         指令の判断が要る現場からの連絡 (js/45-tid-comms.js) は、届いたときだけこの欄の上に出る。 -->
+    <section class="tid-panel tid-panel-rec">
+        <h2 class="tid-h2-log">
+            記録 <span id="tid-comm-count" class="tid-comm-count" title="応答待ちの現場からの連絡"></span>
+            <button id="tid-dock-grow" class="tid-tab tid-grow" type="button"
+                    title="指令卓 (記録・輸送障害) を縦に広げます">⤢ 広げる</button>
+        </h2>
+        <div id="tid-comm-list" class="tid-comm-list is-empty"></div>
+        <div class="tid-tabs tid-rec-tabs">
+            <button id="tid-log-cmd" class="tid-tab is-active">運転指令</button>
+            <button id="tid-log-staff" class="tid-tab">業務連絡</button>
+            <button id="tid-log-comm" class="tid-tab" title="指令連絡 1件ごとの記録 (連絡・続報・答え)">指令連絡</button>
+            <button id="tid-log-inc" class="tid-tab" title="輸送障害 1件ごとの記録と報告書">輸送障害</button>
+            <button id="tid-log-rinji" class="tid-tab" title="工臨・単機・業務回送・保守用車・臨時列車の予定 (本日・今夜・明晩)">臨時</button>
         </div>
+        <div id="tid-logs" class="tid-logs"></div>
     </section>
 
     <section class="tid-panel tid-panel-train">
@@ -304,24 +316,16 @@
     </section>
 
 
+    <!-- 輸送障害 (いま起きているもの) と 今夜の予定保守工事 (js/47-tid-nightwork.js) -->
     <section class="tid-panel tid-panel-info">
         <h2>輸送障害</h2>
         <div id="tid-incidents" class="tid-incidents">
             <p class="tid-empty">輸送障害はありません。</p>
         </div>
-        <h2 class="tid-h2-log">
-            記録
-            <button id="tid-dock-grow" class="tid-tab tid-grow" type="button"
-                    title="指令卓 (輸送障害・記録) を縦に広げます">⤢ 広げる</button>
-            <span class="tid-tabs">
-                <button id="tid-log-cmd" class="tid-tab is-active">運転指令</button>
-                <button id="tid-log-staff" class="tid-tab">業務連絡</button>
-                <button id="tid-log-comm" class="tid-tab" title="指令連絡 1件ごとの記録 (連絡・続報・答え)">指令連絡</button>
-                <button id="tid-log-inc" class="tid-tab" title="輸送障害 1件ごとの記録と報告書">輸送障害</button>
-                <button id="tid-log-rinji" class="tid-tab" title="工臨・単機・業務回送・保守用車・臨時列車の予定 (本日・今夜・明晩)">臨時</button>
-            </span>
-        </h2>
-        <div id="tid-logs" class="tid-logs"></div>
+        <h2 class="tid-h2-log">今夜の予定保守工事 <small id="tid-nightwork-count" class="tid-h2-sub"></small></h2>
+        <div id="tid-nightwork" class="tid-nightwork">
+            <p class="tid-empty">今夜の予定保守工事はありません。</p>
+        </div>
     </section>
 </div>
 
