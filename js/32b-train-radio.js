@@ -504,7 +504,10 @@ function radioExchangeHtml(ex, opt) {
         `<span class="rd-src">${esc(ex.src || "")}・${lv}</span>` +
         (ex.where ? `<span class="rd-where">${esc(ex.where)}</span>` : "") + `</div>` +
         ex.lines.map(l =>
-            `<div class="rd-line rd-${esc(l.role)}"><span class="rd-who">${esc(l.who)}</span>` +
+            `<div class="rd-line rd-${esc(l.role)}">` +
+            // 一連の交信 (時間をかけて続くもの) は、行ごとの時刻も添える
+            (l.at !== undefined && l.at - ex.at >= 60 ? `<span class="rd-lt">${esc(recClock(l.at))}</span>` : "") +
+            `<span class="rd-who">${esc(l.who)}</span>` +
             `<span class="rd-text">${esc(l.text)}</span></div>`).join("") +
         `</div>`;
 }
@@ -575,7 +578,7 @@ function recCuratedComms(game, opt) {
     if (rl && (!o.type || o.type === "radio")) {
         rl.all(300).forEach(x => {
             if (x.line) lines[x.line] = true;
-            if (x.src !== "指令") return;
+            if (x.src !== "指令" && !x.dlg) return;     // dlg … 事象ごとの一連の交信 (js/32c-radio-desk.js)
             if (o.line && x.line !== o.line) return;
             const lvRank = x.level === "critical" ? 2 : (x.level === "important" ? 1 : 0);
             if (lvRank < minRank && o.level !== "all") return;
@@ -585,6 +588,21 @@ function recCuratedComms(game, opt) {
         });
     }
     types.radio = true;
+    // 全体連絡と関係箇所 (保線区・施設指令など) との交信 (js/32c-radio-desk.js)
+    if (rl && rl.broadcasts && (!o.type || o.type === "broadcast")) {
+        rl.broadcasts.forEach(b => {
+            if (b.line) lines[b.line] = true;
+            if (o.line && b.line && b.line !== o.line) return;
+            if (minRank === 2 && b.level !== "critical") return;
+            // 既定 (要判断以上) では、全体連絡は全部、関係箇所・作業との交信は要判断以上だけ
+            if (minRank === 1 && b.scope !== "全体" && b.level === "info") return;
+            groups.push({ key: "bc:" + b.id, kind: b.scope === "全体" ? "broadcast" : "field", title: b.title || b.kind, at: b.at,
+                          last: b.lines.length ? b.lines[b.lines.length - 1].at : b.at,
+                          level: b.level === "info" ? "minor" : b.level, items: [], radio: b, count: 1,
+                          trainNos: [], line: b.line || "", cat: "broadcast" });
+        });
+    }
+    types.broadcast = true;
     groups.sort((a, b) => b.last - a.last);
     return { groups: groups, raw: raw.length, shown: groups.length,
              lines: Object.keys(lines).sort(), types: Object.keys(types) };
@@ -593,6 +611,7 @@ function recCuratedComms(game, opt) {
 /** 種類の呼び名 */
 function recCommTypeName(k) {
     if (k === "radio") return "列車無線 (指令の指示)";
+    if (k === "broadcast") return "全体連絡・関係箇所";
     return (typeof LOG_SOURCES !== "undefined" && LOG_SOURCES[k]) ? LOG_SOURCES[k].tag : k;
 }
 
@@ -613,7 +632,7 @@ function recCommFilterHtml(cur, list, attr) {
 function recCommGroupHtml(gp, open, dataAttr) {
     const esc = (typeof escapeLogHtml === "function") ? escapeLogHtml : recEsc;
     const lvLabel = { critical: "緊急", important: "要判断", minor: "連絡" }[gp.level] || "連絡";
-    const kindLabel = { incident: "輸送障害", train: "同じ用件", single: "", radio: "列車無線" }[gp.kind];
+    const kindLabel = { incident: "輸送障害", train: "同じ用件", single: "", radio: "列車無線", broadcast: "全体連絡", field: "関係箇所" }[gp.kind];
     const first = gp.items[0];
     const lastItem = gp.items[gp.items.length - 1];
     const ans = lastItem && lastItem.answer ? "→ " + lastItem.answer : (gp.radio ? "" : "応答待ち");
@@ -721,7 +740,8 @@ function recCommGroupHtml(gp, open, dataAttr) {
         const fresh = rec.crewLog.slice(n0);
         const t = inc.train || (rec.finder ? this.game.trains.find(x => x.trainNo === rec.finder.trainNo && x.state !== "finished") : null);
         const rl = radioOf(this.game);
-        if (!rl || !t || !fresh.length) return;
+        // 事象ごとの一連の交信 (js/32c-radio-desk.js) を流している障害は、定型を重ねない
+        if (!rl || !t || !fresh.length || (rl.muteInc && rl.muteInc[inc.id])) return;
         const lines = fresh.map(c => ({ role: /指令/.test(c.who) ? "cmd" : /車掌/.test(c.who) ? "conductor" : /運転士|機関士/.test(c.who) ? "crew" : "station",
                                         who: c.who, text: c.text }));
         if (!rec._radio) {

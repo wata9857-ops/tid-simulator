@@ -174,7 +174,7 @@ if (cur) {
         seen[k] = g.at;
     });
     check(dup === 0, '同じ列車・同じ用件が15分以内に重ねて出ない', String(dup));
-    check(cur.groups.every(g => g.level !== 'minor' || g.kind === 'radio'), '既定 (要判断以上) では細かい連絡を出さない');
+    check(cur.groups.every(g => g.level !== 'minor' || g.kind === 'radio' || g.kind === 'broadcast'), '既定 (要判断以上) では細かい連絡を出さない (全体連絡は除く)');
 }
 
 console.log('\n--- 7. 両方の画面の記録 ---');
