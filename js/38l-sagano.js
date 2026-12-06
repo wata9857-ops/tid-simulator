@@ -589,7 +589,7 @@ function saganoAdjustCars(t, s) {
                    !((s.at / 3600) % 24 >= 17.0 && (s.at / 3600) % 24 < 19.5)) {
             // ラッシュ以外の普通は 4両。6両で着いたら京都で 4両の編成に差し替える
             const prof = fl.profileFor("京都", s.type, "Sagano_Down", s.dest, t.trainNo);
-            const four = fl.findOne(fleetHomeOf("京都"), prof, 4, t.vehicles, true, false);
+            const four = fl.findOne(fleetHomeOf("京都"), prof, 4, t.vehicles, true, false, true);
             if (four) { fl.release("京都", t.vehicles.splice(0, t.vehicles.length)); t.vehicles.push(four[0]); }
         }
     } catch (e) { /* 増解結できなければそのまま */ }

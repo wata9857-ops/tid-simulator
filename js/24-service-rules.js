@@ -512,7 +512,8 @@ const SERVICE_RULES = [
                 minCars: 6, label: "宝塚線普通" }
             : { groups: ["MIYAHARA"],
                 pred: (v) => VEH.isMiyahara(v) && (VEH.is223(v) || VEH.is225(v)),
-                minCars: 6, label: "宝塚線" }
+                // 本線 (尼崎〜大阪) へ直通する普通は東海道本線を走るので 7両以上 (4両＋4両)
+                minCars: c.type === "普通" ? 7 : 6, label: "宝塚線" }
     },
     {
         id: "rapid",
@@ -525,7 +526,13 @@ const SERVICE_RULES = [
     {
         id: "hokuriku",
         label: "米原〜敦賀 (北陸本線。4両でも可)",
-        when: (c) => c.startIdx !== null && c.startIdx >= STATION_MAP["米原"],
+        /* ★米原〜敦賀の中だけを走る列車。米原より北から東海道本線 (米原より西) へ直通する普通は
+             下の urban-local (7両以上) で見る (1603M 米原→野洲 が 4両で走っていた) */
+        when: (c) => {
+            if (c.startIdx === null || c.startIdx < STATION_MAP["米原"]) return false;
+            const d = (c.dest && typeof fleetIndexOf === "function") ? fleetIndexOf(c.dest) : null;
+            return d === null || d >= STATION_MAP["米原"];
+        },
         profile: () => ({ groups: ["ABOSHI"], pred: (v) => VEH.isAboshi(v),
                           minCars: 1, label: "北陸線" })
     },
@@ -538,7 +545,8 @@ const SERVICE_RULES = [
         // という形で本線の普通に入ることがあるため、第3候補として許可する。
         // (京都支所の車両は本線運用に入れない、という規則は pred で担保している)
         when: (c) => c.startIdx !== null &&
-                     c.startIdx >= STATION_MAP["西明石"] && c.startIdx <= STATION_MAP["米原"],
+                     ((c.startIdx >= STATION_MAP["西明石"] && c.startIdx <= STATION_MAP["米原"]) ||
+                      c.startIdx > STATION_MAP["米原"]),   // 米原より北から琵琶湖線へ直通する普通 (上の hokuriku を通らなかったもの)
         // 京都より東 (琵琶湖線) は網干の223系/225系が主力、
         // 京都より西 (JR京都線・JR神戸線) は明石の207系/321系が主力。
         // 車両所の優先順だけを区間で入れ替える。
@@ -546,6 +554,10 @@ const SERVICE_RULES = [
              琵琶湖線 (京都より東)・西明石より西へ行く普通には入れない。
              以前は「始発が西明石〜米原」なら明石の車両も選べたので、207系・321系が
              草津・野洲・米原まで走り、米原に20本前後が滞泊していた (実物に無い運用)。 */
+        /* ★東海道本線 (JR神戸線・JR京都線・琵琶湖線 西明石〜米原) の普通は必ず 7両以上 (利用者の指摘 2026-12)。
+             207系は 4両＋3両、321系は 7両、221系・223系・225系は 4両＋4両 = 8両 など。
+             以前は 6両以上だったので、223系・225系の 6両 (J・L編成) や 221系の 6両が 1本で入っていた。
+             臨時・回送は上の deadhead の規則、米原〜敦賀は hokuriku の規則なのでここは通らない。 */
         profile: (c) => {
             const kyo = STATION_MAP["京都"], nak = STATION_MAP["西明石"];
             const dIdx = (typeof fleetIndexOf === "function" && c.dest) ? fleetIndexOf(c.dest) : null;
@@ -557,20 +569,24 @@ const SERVICE_RULES = [
             const biwakoOnly = c.startIdx !== null && c.startIdx >= kyo && dIdx !== null && dIdx >= kyo;
             if (biwakoOnly) {
                 return { groups: ["ABOSHI", "KYOTO", "MIYAHARA"],
-                         pred: (v) => !VEH.isKyoto(v) || VEH.is221(v) || VEH.is223(v), minCars: 6, label: "琵琶湖線普通" };
+                         pred: (v) => !VEH.isKyoto(v) || VEH.is221(v) || VEH.is223(v), minCars: 7, label: "琵琶湖線普通" };
             }
             const groups = !inAkashiArea ? ["ABOSHI", "MIYAHARA"]
                 : (c.startIdx > kyo) ? ["ABOSHI", "AKASHI", "MIYAHARA"]
                 : ["AKASHI", "ABOSHI", "MIYAHARA"];
-            return { groups: groups, pred: (v) => !VEH.isKyoto(v), minCars: 6, label: "都市圏普通" };
+            return { groups: groups, pred: (v) => !VEH.isKyoto(v), minCars: 7, label: "都市圏普通" };
         }
     },
     {
         id: "local",
         label: "その他の普通 (網干の223系/225系)",
         when: () => true,
-        profile: () => ({ groups: ["ABOSHI"], pred: (v) => VEH.isAboshi(v),
-                          minCars: 6, label: "普通" })
+        /* 姫路・網干などから JR神戸線 (西明石より東) へ入る普通は、東海道本線の普通と同じく 7両以上 */
+        profile: (c) => {
+            const d = (c.dest && typeof fleetIndexOf === "function") ? fleetIndexOf(c.dest) : null;
+            const intoMain = c.type === "普通" && d !== null && d > STATION_MAP["西明石"] && d <= STATION_MAP["米原"];
+            return { groups: ["ABOSHI"], pred: (v) => VEH.isAboshi(v), minCars: intoMain ? 7 : 6, label: "普通" };
+        }
     }
 ];
 
@@ -868,6 +884,10 @@ const ServiceRules = {
                 return { ok: false, reason: `${prof.label}に ${v.type}(${v.id}) は入れない` };
             }
         }
+
+        // --- 併結できる形式どうしか・実在する両数か (11両は無い。js/06-fleet.js vehCoupleProblem)
+        const cp = (typeof vehCoupleProblem === "function") ? vehCoupleProblem(vehicles) : "";
+        if (cp) return { ok: false, reason: `${prof.label}: ${cp}` };
 
         // --- 両数
         const cars = vehicles.reduce((s, v) => s + v.cars, 0);
