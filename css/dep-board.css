@@ -95,6 +95,10 @@
 .dbd-ls { display: inline-block; }   /* 種別の字間 (js で letter-spacing を付ける) */
 .dbd-row .dbd-plat { font-family: Arial, sans-serif; }
 .dbd-row .dbd-dest .dbd-hou { font-size: 0.6em; }
+/* 「東西線経由」は小さな字を詰めて (js の DEP_BOARD_VIA_LS と同じ) */
+.dbd-row .dbd-dest .dbd-via { letter-spacing: -0.06em; }
+/* 「宝塚方面新三田」の「宝塚方面」は方面の字よりさらに小さく (js の DEP_BOARD_TINY と同じ) */
+.dbd-row .dbd-dest .dbd-hou.dbd-tiny { font-size: 0.42em; }
 .dbd-row .dbd-notes { text-align: center; }
 .dbd-note, .dbd-note.is-delay { color: var(--dbd-red); }
 /* 決まった幅 (--w 字ぶん) に収める。はみ出す字は横に詰める (--sx) */

@@ -1813,6 +1813,8 @@ function trainRouteAhead(game, t, maxN) {
             const n = blockStationName(b);
             if (n && (!out.length || out[out.length - 1].name !== n)) out.push({ name: n, blocks: steps, trackId: tid, idx: i });
             if (n === t.dest) break;
+            // 線路図の外が行先 (奈良・加茂 など) の列車は、線区の端の打ち切りの駅 (木津 など) まで
+            if (n && typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest) === n) break;
             // 分岐・合流
             if (n === "尼崎" && typeof amaOutTrack === "function") {
                 const o = amaOutTrack({ dir: dir, trackId: tid, dest: t.dest, type: t.type });
@@ -1834,7 +1836,14 @@ function trainRouteAhead(game, t, maxN) {
             if (/_In$/.test(tid)) cands.push(tid.replace("_In", "_Out"));
             if (/_Out$/.test(tid)) cands.push(tid.replace("_Out", "_In"));
             if (/Hoppo/.test(tid)) cands.push(dir === 1 ? "Up_Out" : "Down_Out");
-            if (/^(Kosei|Fukuchi|Tozai)_/.test(tid)) cands.push(dir === 1 ? "Up_In" : "Down_In", dir === 1 ? "Up_Out" : "Down_Out");
+            /* ★分岐線から本線へ移れるのは、本線とつながる駅 (尼崎・山科・近江塩津) の先だけ。
+                 分岐線の駅の番号は本線と同じ目盛りなので、木津・新三田・永原 の先で本線へ移ると、
+                 同じ番号の本線の駅 (米原のあたり・宝塚線なら西宮のあたり) を走ることになり、
+                 学研都市線の列車が米原の発車標に出ていた (利用者の指摘 2026-12) */
+            const last = out.length ? out[out.length - 1].name : "";
+            if (/^(Kosei|Fukuchi|Tozai)_/.test(tid) && ["尼崎", "山科", "近江塩津"].indexOf(last) >= 0) {
+                cands.push(dir === 1 ? "Up_In" : "Down_In", dir === 1 ? "Up_Out" : "Down_Out");
+            }
             const c = cands.find(id => ok(id, nx));
             if (!c) break;
             tid = c;

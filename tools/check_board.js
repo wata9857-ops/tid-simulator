@@ -163,27 +163,121 @@ const checkVia = (label) => {
             const hub = route.some(x => x !== r.dest && DEP_BOARD_HUB_SET.indexOf(x) >= 0 && !(r.train.isKoseiRoute && x === '米原'));
             if (r.via) withVia++;
             if (r.train.type === '普通' && r.via) miss.push(st + ' 普通に方面 ' + r.dest);   // 普通は方面を付けない
-            if (hub && !r.via && r.train.type !== '普通') miss.push(st + ' ' + r.typeLabel + ' ' + r.dest);
+            if (hub && !r.via && r.train.type !== '普通' && !r.branchLine) miss.push(st + ' ' + r.typeLabel + ' ' + r.dest);
             if (r.train.isKoseiRoute && r.via === '米原') badKosei.push(st + ' ' + r.dest);
             // 方面を出すのは行先が2字以下のときだけ (3字以上は行先だけ)
             const h = depBoardRowHtml(r, 'lcd', p);
-            const shown = /class="dbd-hou">(方面|経由)/.test(h);   // 湖西線経由は「湖西経由」
+            const shown = /class="dbd-hou( dbd-via)?">(方面|経由|東西線経由)/.test(h);   // 湖西線経由は「湖西経由」・東西線経由
             if (r.via && [...r.dest].length <= 2 && !shown) noShow.push(st + ' ' + r.dest);
-            if ([...r.dest].length >= 3 && shown) noShow.push(st + ' ' + r.dest + ' (3字以上なのに方面)');
+            if ([...r.dest].length >= 3 && shown && !r.tozai) noShow.push(st + ' ' + r.dest + ' (3字以上なのに方面)');
         }));
     }
     ok(label + ' 方面の駅を通る列車には「○○方面」が付く (' + n + '本中 ' + withVia + '本に方面)', miss.length === 0, miss.slice(0, 8).join(' / '));
     ok(label + ' 湖西線経由の列車に「米原方面」が付かない', badKosei.length === 0, badKosei.join(' / '));
     ok(label + ' 方面が行先の欄に出る', noShow.length === 0, noShow.join(' / '));
 };
+/* ------------------------------------------------------------------ 発車標に出る列車の道筋 (全部の駅 × 時間帯。利用者の指摘 2026-12)
+   ・行は、その駅に停まって発車する列車だけ (見込みの道筋にその駅があり、通過・終着でない)
+   ・道筋は分岐線から本線へ、本線とつながる駅 (尼崎・山科・近江塩津・京都・相生) でだけ移る
+     (以前は木津の先で本線の同じ番号の駅へ移り、学研都市線の列車が米原の発車標に出ていた)
+   ・その駅のブロックの線路が、その駅を通る線 (ブロックの駅名がその駅)
+   ・東西線経由奈良 / 東西線経由西明石 (尼崎より西の JR神戸線の駅では西明石だけ) / 学研都市線・福知山線の列車に方面が付かない /
+     新三田行きは宝塚方面がとても小さく付く */
+const JCT_OK = ['尼崎', '山科', '近江塩津', '京都', '相生'];
+const allStations = () => {
+    const s = new Set(Object.keys(STATION_MAP));
+    Object.keys(DEP_BOARD_BRANCH).forEach(f => { const m = depBoardBranchMap(f); if (m) Object.keys(m).forEach(k => s.add(m[k])); });
+    return [...s];
+};
+const checkRoutes = (label) => {
+    const bad = [], jump = [], line = [], nara = [], nishi = [], hou = [], sanda = [];
+    const cnt = { rows: 0, nara: 0, nishiVia: 0, nishiPlain: 0, sanda: 0, branch: 0 };
+    const B = g.trackMgr.blocks;
+    g._etaSnap = null;
+    for (const st of allStations()) {
+        const P = departureBoardData(g, st, 4);
+        const snap = g._etaSnap;
+        P.forEach(p => p.rows.forEach(r => {
+            cnt.rows++;
+            const plan = snap.plans.get(r.train);
+            const k = plan ? plan.stops.findIndex(e => e.name === st && e.stops && !e.term) : -1;
+            if (k < 0) { bad.push(st + ' ' + r.typeLabel + ' ' + r.dest); return; }
+            const e = plan.stops[k];
+            const blk = B[e.trackId] && B[e.trackId][e.idx];
+            if (!blk || blockStationName(blk) !== st) line.push(st + ' ' + r.dest + ' ' + e.trackId);
+            for (let j = 1; j <= k; j++) {
+                const a = plan.stops[j - 1], b = plan.stops[j];
+                if (depBoardFamily(a.trackId) !== 'main' && depBoardFamily(b.trackId) === 'main' && JCT_OK.indexOf(a.name) < 0) {
+                    jump.push(st + ' ' + r.dest + ' (' + a.name + '→' + b.name + ')'); break;
+                }
+            }
+            const h = depBoardRowHtml(r, p.kind, p);
+            const viaHtml = /class="dbd-hou dbd-via">東西線経由<\/small>/.test(h);
+            if (r.dest === '奈良') { cnt.nara++; if (!viaHtml) nara.push(st + ' ' + p.kind); }
+            if (r.dest === '西明石') {
+                const west = depBoardBranchPos('tozai', st) === undefined && STATION_MAP[st] < STATION_MAP['尼崎'];
+                const viaTozai = plan.stops.slice(0, k + 1).some(x => depBoardFamily(x.trackId) === 'tozai');
+                if (viaTozai && !west) { cnt.nishiVia++; if (!viaHtml) nishi.push(st + ' 東西線経由が無い'); }
+                if (west) { cnt.nishiPlain++; if (viaHtml) nishi.push(st + ' 尼崎より西なのに東西線経由'); }
+            }
+            if (r.branchLine) {
+                cnt.branch++;
+                if (r.via || /class="dbd-hou">方面/.test(h)) hou.push(st + ' ' + r.typeLabel + ' ' + r.dest);
+            }
+            if (r.dest === '新三田' && plan.stops.slice(k + 1).some(x => x.name === '宝塚')) {
+                cnt.sanda++;
+                if (!/class="dbd-hou dbd-tiny">宝塚方面<\/small>新三田/.test(h)) sanda.push(st + ' ' + p.kind);
+            }
+        }));
+    }
+    ok(label + ' 発車標の列車はその駅に停まって発車する (' + cnt.rows + '行)', bad.length === 0, bad.slice(0, 8).join(' / '));
+    ok(label + ' 道筋は本線とつながる駅でだけ分岐線から本線へ移る', jump.length === 0, jump.slice(0, 8).join(' / '));
+    ok(label + ' その駅のブロックの線路がその駅を通る', line.length === 0, line.slice(0, 8).join(' / '));
+    ok(label + ' 奈良行きは「東西線経由奈良」(' + cnt.nara + '行)', nara.length === 0, nara.slice(0, 8).join(' / '));
+    ok(label + ' 東西線経由の西明石行き (' + cnt.nishiVia + '行) / 尼崎より西は「西明石」だけ (' + cnt.nishiPlain + '行)', nishi.length === 0, nishi.slice(0, 8).join(' / '));
+    ok(label + ' 学研都市線・福知山線の列車に方面が付かない (' + cnt.branch + '行)', hou.length === 0, hou.slice(0, 8).join(' / '));
+    ok(label + ' 新三田行きは「宝塚方面」が小さく付く (' + cnt.sanda + '行)', sanda.length === 0, sanda.slice(0, 8).join(' / '));
+    return cnt;
+};
+const routeCnt = [];
+// 東西線経由・宝塚方面の字 (作った行で。走らせた時間に該当の列車が無くても確かめる)
+{
+    const fake = (dest, o) => Object.assign({ train: { type: '普通', dest: dest }, typeLabel: '普通', colorKey: '普通', dest: dest, cars: 7,
+                                              platform: 1, delayMin: 0, notes: [], label: '先発', sched: 0, via: '' }, o);
+    const hs = ['lcd', 'led'].map(kind => depBoardRowHtml(fake('奈良', { tozai: true }), kind, null));
+    ok('「東西線経由奈良」(東西線経由は小さく詰めて。両方の発車標)', hs.every(h => /<small class="dbd-hou dbd-via">東西線経由<\/small>奈良/.test(h)));
+    const h2 = depBoardRowHtml(fake('西明石', { tozai: true }), 'led', null);
+    ok('「東西線経由西明石」は均等割り付けにしない', /東西線経由<\/small>西明石/.test(h2) && !/dbd-jt/.test(h2));
+    const h3 = depBoardRowHtml(fake('新三田', { tinyHub: '宝塚', branchLine: true }), 'lcd', null);
+    ok('「宝塚方面新三田」(宝塚方面はとても小さく)', /<small class="dbd-hou dbd-tiny">宝塚方面<\/small>新三田/.test(h3) && DEP_BOARD_TINY < 0.6 && /\.dbd-tiny\s*\{\s*font-size:\s*0\.42em/.test(css));
+    const sx = (h) => Number((/--sx:([\d.]+)/.exec(h.split('dbd-dest')[1]) || [])[1]);
+    ok('東西線経由の行先の幅は詰めて収まる (横の縮みが 0.6倍以上)', ['lcd', 'led'].every((kind, i) => sx(hs[i]) >= 0.6), hs.map(sx).join(' / '));
+    ok('CSS に「東西線経由」を詰める字間がある', /\.dbd-via\s*\{\s*letter-spacing:\s*-/.test(css));
+}
+routeCnt.push(checkRoutes(clock(g.currentTime)));
 checkVia(clock(g.currentTime));
 {
     const P = departureBoardData(g, '大阪', 4).concat(departureBoardData(g, '山崎', 4));
     const rows = P.filter(p => p.rows.length).map(p => depBoardRowHtml(p.rows[0], p.kind, p));
     ok('遅れの欄は遅れが無くても出る (両方の発車標)', rows.length >= 2 && rows.every(h => /dbd-notes/.test(h)));
 }
-__run(4.5 * 3600); g._etaSnap = null; checkVia(clock(g.currentTime));
-__run(5 * 3600); g._etaSnap = null; checkVia(clock(g.currentTime));
+__run(4.5 * 3600); g._etaSnap = null; checkVia(clock(g.currentTime)); routeCnt.push(checkRoutes(clock(g.currentTime)));
+__run(5 * 3600); g._etaSnap = null; checkVia(clock(g.currentTime)); routeCnt.push(checkRoutes(clock(g.currentTime)));
+{
+    const sum = (f) => routeCnt.reduce((a, c) => a + c[f], 0);
+    // 奈良行きは運用 (奈良支所) からしか出ないので、走らせた中に無いこともある (下の作った列車で確かめる)
+    ok('走らせた中に東西線経由の西明石行き・新三田行きが出る (確かめた行がある)', sum('nishiVia') > 0 && sum('sanda') > 0,
+       '奈良 ' + sum('nara') + ' / 東西線経由西明石 ' + sum('nishiVia') + ' / 新三田 ' + sum('sanda'));
+}
+// 学研都市線を木津へ向かう列車の道筋 (作った列車): 木津で終わり、本線の駅 (米原のあたり) へ移らない
+{
+    const b0 = stationBlockOn(g, 'Tozai_Up', '松井山手');
+    const mk = (dest) => trainRouteAhead(g, { dir: 1, trackId: 'Tozai_Up', currBlockIndex: b0 ? b0.index : 0, dest: dest, type: '快速' }, 40).map(r => r.name);
+    const isMain = (n) => depBoardBranchPos('tozai', n) === undefined;
+    const rn = mk('奈良'), rx = mk('名古屋');
+    ok('奈良行きの道筋は木津で終わる (学研都市線の列車が米原の発車標に出ない)', !!b0 && rn[rn.length - 1] === '木津' && !rn.some(isMain), rn.join('→'));
+    ok('線路図の外の行先でも、木津の先で本線へ移らない', !!b0 && !rx.some(isMain), rx.join('→'));
+}
 
 // 全部の駅で例外が出ない
 tryRun('全部の駅の発車標で例外が出ない', () => {

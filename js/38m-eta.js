@@ -575,6 +575,8 @@ function departureBoardData(game, stName, maxRows) {
         if (!e.stops || e.term) return;
         if (ft ? ["貨物", "臨時"].indexOf(t.type) < 0 : PASSENGER_TYPES.indexOf(t.type) < 0) return;
         if (t.dest === stName) return;
+        // 線路図の外が行先の列車は、線区の端の駅 (木津 など) で打ち切り (そこからは発車しない)
+        if (typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest) === stName) return;
         const key = ft ? "main|" + (trackDirOf(e.trackId) || t.dir) : depBoardRouteOf(x.plan, x.plan.stops.indexOf(e), stName);
         if (!groups[key]) { groups[key] = []; keys.push(key); }     // 表に無い面 (乗り入れ) は足す
         groups[key].push(x);
@@ -597,13 +599,23 @@ function departureBoardData(game, stName, maxRows) {
             DEP_BOARD_REMARK_HOOKS.forEach(fn => { try { const r = fn(t, stName, game); if (r) notes.push(r); } catch (er) { /* 備考の付け足しの失敗は無視 */ } });
             // 定刻 = 見込み − 遅れ (遅れは備考に出す)
             const sched = e.dep - (delayMin >= 1 ? delayMin * 60 : 0);
+            const k = x.plan.stops.indexOf(e);
+            // 学研都市線 (JR東西線を含む)・福知山線 (JR宝塚線) の列車 … この駅の線路か面がその線
+            const kf = key.split("|")[0], ef = depBoardFamily(e.trackId);
+            const branchLine = ["tozai", "fukuchi"].indexOf(kf) >= 0 || ["tozai", "fukuchi"].indexOf(ef) >= 0;
             return {
                 train: t, dep: e.dep, sched: sched, label: DEP_BOARD_ROW_LABELS[i] || "",
                 typeLabel: (t.type === "特急" ? (t.trainNo || "特急") : trainTypeLabel(t)),
                 colorKey: trainColorKey(t), dest: t.dest || "", cars: depBoardCars(t),
                 platform: etaPlatformOf(snap, e), delayMin: delayMin, notes: notes, here: !!e.here,
                 // 普通は行先に「○○方面」を付けない (利用者の指摘 2026-12)
-                via: t.type === "普通" ? "" : depBoardViaRoute(x.plan, x.plan.stops.indexOf(e), stName, key)
+                // 学研都市線・福知山線の列車も「○○方面」を付けない (下の東西線経由・宝塚方面新三田だけ。利用者の指摘 2026-12)
+                via: (t.type === "普通" || branchLine) ? "" : depBoardViaRoute(x.plan, k, stName, key),
+                branchLine: branchLine,
+                // 「東西線経由奈良」「東西線経由西明石」(どちらの発車標も。種別・行先の字数によらない)
+                tozai: depBoardTozaiVia(x.plan, k, stName),
+                // 新三田行きは、これから宝塚を通るなら「宝塚方面新三田」(宝塚方面の字はとても小さく。どちらの発車標も)
+                tinyHub: (t.dest === "新三田" && x.plan.stops.slice(k + 1).some(s => s.name === "宝塚")) ? "宝塚" : ""
             };
         });
         const info = depBoardPanelInfo(stName, key);
@@ -751,8 +763,27 @@ function depBoardViaRoute(plan, k, stName, panelKey) {
     return onMap ? depBoardViaOf(panelKey, stName, dest) : "";
 }
 
+/* JR東西線を通る列車の行先 (利用者の指摘 2026-12)。どちらの発車標も、種別・行先の字数によらず
+     奈良行き … 「東西線経由奈良」
+     学研都市線・JR東西線から JR神戸線へ直通する西明石行き … 「東西線経由西明石」。
+       尼崎より西の JR神戸線の駅 (立花・芦屋 など) では、ほかの列車と同じ「西明石」
+   「東西線経由」の字は小さく、詰めて出す (depBoardRowHtml) */
+function depBoardTozaiVia(plan, k, stName) {
+    const t = plan.train, dest = t.dest || "";
+    if (dest === "奈良") return true;
+    if (dest !== "西明石" || k < 0) return false;
+    if (depBoardBranchPos("tozai", stName) === undefined && STATION_MAP[stName] !== undefined && STATION_MAP[stName] < STATION_MAP["尼崎"]) return false;
+    // この駅までに東西線を通る (この駅の線路・いまの線路・始発駅のどれかが東西線・学研都市線)
+    return plan.stops.slice(0, k + 1).some(e => depBoardFamily(e.trackId) === "tozai") ||
+           depBoardFamily(t.trackId) === "tozai" || depBoardBranchPos("tozai", t.startName) !== undefined;
+}
+
 /* 種別の字間 (時刻の数字の大きさを 1 とした幅。行先の均等割り付けの字間の半分以下) */
 const DEP_BOARD_TYPE_LS = 0.08;
+/* 「東西線経由」の字間 (その字の大きさを 1 として。負の値で詰める。css の .dbd-via と同じ) */
+const DEP_BOARD_VIA_LS = -0.06;
+/* 「宝塚方面新三田」の「宝塚方面」の字の大きさ (方面の 0.6 よりさらに小さく。css の .dbd-tiny と同じ) */
+const DEP_BOARD_TINY = 0.42;
 /** 種別の文字 (1段。長いものは横に詰める) */
 function depBoardTypeText(r, kind) {
     if (r.train.type === "特急" && r.typeLabel !== "特急") return "特急" + r.typeLabel;
@@ -793,17 +824,25 @@ function depBoardRowHtml(r, kind, panel) {
     // 行先 (主要駅は「○○方面○○」。「方面」の字だけ小さく)
     // 方面は行先が2字以下のときだけ (3字以上は行先だけで、均等割り付けの決まりに従う。利用者の指摘 2026-12)
     const via0 = kind === "lcd" ? (r.via !== undefined ? r.via : panel ? depBoardViaOf(panel.key, panel.station, r.dest) : "") : "";
-    const via = [...r.dest].length <= 2 ? via0 : "";
+    // 「東西線経由○○」の列車は方面を付けない (depBoardTozaiVia)
+    const tozai = !!r.tozai, tiny = tozai ? "" : (r.tinyHub || "");
+    const via = [...r.dest].length <= 2 && !tozai && !tiny && !r.branchLine ? via0 : "";
     // 方面の付かない2〜3字の行先は、4字ぶんの幅に均等割り付け (「京　都」「西 明 石」。利用者の指摘 2026-12)
-    const jt = !via && r.dest.length >= 2 && r.dest.length <= 3 && !/[\x20-\x7e]/.test(r.dest);
+    const jt = !via && !tozai && !tiny && r.dest.length >= 2 && r.dest.length <= 3 && !/[\x20-\x7e]/.test(r.dest);
     // 湖西線経由の列車は「○○方面」ではなく「湖西経由」(例: 湖西経由敦賀。利用者の指摘 2026-12)
     //   湖西線の駅を方面にするとき (これから湖西線へ入る列車) だけ。湖西線から来て神戸線へ行く列車は通常の方面
     const kosei = !!(via && r.train && r.train.isKoseiRoute && depBoardBranchPos("kosei", via) !== undefined);
     const destJa = jt ? `<span class="dbd-jt">${esc(r.dest)}</span>`
-                      : (kosei ? `湖西<small class="dbd-hou">経由</small>`
+                      : (tozai ? `<small class="dbd-hou dbd-via">東西線経由</small>`
+                       : tiny ? `<small class="dbd-hou dbd-tiny">${esc(tiny)}方面</small>`
+                       : kosei ? `湖西<small class="dbd-hou">経由</small>`
                                : via ? `${esc(via)}<small class="dbd-hou">方面</small>` : "") + esc(r.dest);
     // 均等割り付けの幅は 4字ぶん (主要駅の発車標は少し狭めて 3.6字ぶん。css の .is-lcd .dbd-jt と同じ)
-    const destW = jt ? (kind === "lcd" ? 3.6 : 4) : depBoardTextWidth((kosei ? "湖西" : via) + r.dest) - (via ? 0.8 : 0);
+    //   「東西線経由」は 0.6倍の字 5字を詰めて (字間 DEP_BOARD_VIA_LS) 出す
+    const destW = jt ? (kind === "lcd" ? 3.6 : 4)
+                : tozai ? 5 * 0.6 * (1 + DEP_BOARD_VIA_LS) + depBoardTextWidth(r.dest)
+                : tiny ? depBoardTextWidth(tiny + "方面") * DEP_BOARD_TINY + depBoardTextWidth(r.dest)
+                : depBoardTextWidth((kosei ? "湖西" : via) + r.dest) - (via ? 0.8 : 0);
     const destEn = depBoardDestEn(r.dest);
     const destCell = depBoardAltHtml(depBoardSqueezeHtml(destJa, destW, cap.dest, "center"),
                                      destEn && depBoardSqueezeHtml(esc(destEn), depBoardTextWidth(destEn), cap.dest, "center"));
