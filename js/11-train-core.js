@@ -1186,6 +1186,15 @@ class Train {
                 this.rerouteToOuter = false;
                 return true;
             }
+            /* ★いまの番線から移る先の線路へ出られないときも、駅の中で別の番線へ移らない
+                 (芦屋の2番 (下り内) → 1番 (下り外) の瞬間移動。利用者の指摘 2026-12)。
+                 いまの番線のまま発車し、駅の先ののどの渡り線で移る (turnbackTrack。js/12-train-move.js) */
+            if (curB.isStation && trackDirOf(targetId) === this.dir && trackDirOf(this.trackId) === this.dir &&
+                /^(Up|Down)_(In|Out)$/.test(targetId) && stN && SWITCHABLE_STATIONS.indexOf(stN) >= 0) {
+                this.turnbackTrack = targetId;
+                this.rerouteToOuter = false;
+                return true;
+            }
         }
         /* ★外側線⇔内側線 (同じ向き) は、内外をつなぐ渡り線のある駅 (SWITCHABLE_STATIONS) の構内でだけ移る。
              駅間や渡り線の無い駅で横へ移ると、線路の無い所をワープすることになる

@@ -1179,6 +1179,9 @@ OperationsManager.prototype.reversibleHereAtAll = function (train, stName, newDi
  *     以前は10分待ってから運用を打ち切って消していた (利用者の指摘 2026-12)。
  */
 OperationsManager.prototype.extendToReversibleAhead = function (train, stName) {
+    /* ★行き止まりの折返線 (甲子園口の2番) で行き止まりの方を向いている列車は、前へは延ばせない
+         (前方の芦屋行きにされ、行き止まりを向いたまま動けなくなっていた。利用者の指摘 2026-12) */
+    if (trainFacingDeadEnd(train)) return false;
     const blks = this.game.trackMgr.blocks[train.trackId];
     if (!blks) return false;
     let switchable = SWITCHABLE_STATIONS.indexOf(stName) >= 0;
@@ -1291,7 +1294,9 @@ OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDi
             }
             /* ★内外の渡り線のある駅 (SWITCHABLE_STATIONS) では、駅の中で向きを変えられる番線へ移ってから向きを変える
                  (大阪の5番 → 6番、神戸方面の外側線 → 内側線 など)。移る先は同じ向きの線路の空いた番線だけ */
-            if (!_noShift) {
+            /* ★ただし、ホームに居る列車を駅の中で別の番線へ移すのは渡り線を通らない瞬間移動になる
+                 (芦屋の2番 → 1番。利用者の指摘 2026-12)。駅に着く前の列車 (駅の外のブロック) だけにする */
+            if (!_noShift && !isRealStationBlock(blk)) {
                 const slot = reversibleSlotNearby(this.game, train, stName, blk, newDir);
                 if (slot) {
                     freeOwnLane(blk.lanes, train);
