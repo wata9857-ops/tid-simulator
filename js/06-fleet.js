@@ -35,6 +35,39 @@ const VEH = {
     is6000:     (v) => v.type.indexOf("6000番台") >= 0 || v.notes.indexOf("221系性能") >= 0
 };
 
+// ------------------------------------------------------------------ 併結できる組み合わせ
+/* ★宮原の 223系6000番台 (MA編成 4両) と明石の 207系 (7両) を併結した 11両が走っていた (利用者の指摘 2026-12)。
+     実物は形式ごとに併結できる相手が決まっている:
+       ・207系 … 207系どうしだけ (4両＋3両 = 7両。321系とも 223系とも併結しない)
+       ・321系 … 7両固定。併結しない
+       ・221系・223系・225系 … たがいに併結できる (近郊形どうし。221系＋223系6000番台、223系＋225系 など)
+     両数も実在する組み合わせだけ。11両は無い。12両を超える組成も無い。
+       ・207系 … 6両 (3＋3)・7両 (4＋3)
+       ・221系/223系/225系 … 偶数で 12両まで (4＋4=8、8＋4=12、6＋4=10 …)
+   併結 (2本以上) のときだけ見る。1本の編成はそのままでよい。特急形・機関車・事業用車は別の規則で扱う。 */
+function vehCoupleFamily(v) {
+    if (!v || !v.type) return "?";
+    if (VEH.is207(v)) return "207";
+    if (VEH.is321(v)) return "321";
+    if (VEH.is221(v) || VEH.is223(v) || VEH.is225(v)) return "EMU";
+    return v.type;
+}
+const COUPLE_TOTALS = { "207": [6, 7], "EMU": [4, 6, 8, 10, 12] };
+/** その編成の組み合わせで併結して走れるか。理由を返す (走れるなら "") */
+function vehCoupleProblem(vehicles) {
+    if (!vehicles || vehicles.length < 2) return "";
+    if (vehicles.some(v => v && (v.expressKey || v.freightKey || v.workKey || v.workStock))) return "";
+    const fam = vehCoupleFamily(vehicles[0]);
+    const cars = vehicles.reduce((s, v) => s + (v.cars || 0), 0);
+    for (const v of vehicles) {
+        if (vehCoupleFamily(v) !== fam) return `${vehicles[0].type}と${v.type}は併結できない`;
+    }
+    if (fam === "321") return "321系は7両固定で併結しない";
+    const ok = COUPLE_TOTALS[fam];
+    if (ok ? ok.indexOf(cars) < 0 : (cars > 12 || cars === 11)) return `${cars}両の組成は無い`;
+    return "";
+}
+
 // ------------------------------------------------------------------ 207系の固定の組み合わせ
 /* ★207系は 4両 (Z・H・T) ＋ 3両 (S) を組んだ7両が、ふだんは切り離さない固定の組み合わせ
      (編成番号.xlsx の「Z1＋S54」「H1＋S13」「T1＋S2」…)。
@@ -627,7 +660,7 @@ class FleetManager {
      * 条件に合う編成を1本探す。指定の留置場 -> 近い留置場 の順に見る。
      * 見つかったら [vehicle, 借りた留置場名] を返す。
      */
-    findOne(home, prof, cars, taken, searchAll, noBorrow) {
+    findOne(home, prof, cars, taken, searchAll, noBorrow, noCouple) {
         /* ★noBorrow のときは、その駅にある編成だけを見る。
            離れた留置場から取ると、編成が線路を走らずにそこへ現れてしまう。 */
         const order = noBorrow ? this.samePlaceBases(home) : this.searchOrder(home, prof);
@@ -635,7 +668,11 @@ class FleetManager {
                                               : Math.min(order.length, FLEET_MAX_BORROW + 1);
         // 車両所の優先順を守るため、グループごとに全留置場を走査する
         for (let gi = 0; gi < prof.groups.length; gi++) {
-            const pred = this.groupPred(prof, prof.groups[gi]);
+            const base = this.groupPred(prof, prof.groups[gi]);
+            /* taken は「いま組んでいる編成」。そこに併結する相手は、併結できる形式・実在する両数に限る
+               (noCouple … taken は除外するだけで、併結はしない (差し替え) とき) */
+            const pred = (taken && taken.length && !noCouple)
+                ? (v) => base(v) && !vehCoupleProblem(taken.concat([v])) : base;
             for (let oi = 0; oi < limit; oi++) {
                 const loc = order[oi];
                 const v = this.takeFrom(this.pools[loc], pred, cars, taken, loc);
@@ -831,6 +868,7 @@ class FleetManager {
             cars += v.cars;
         }
         if (prof.formations && !formationMatches(prof.formations, vehicles)) return false;
+        if (vehCoupleProblem(vehicles)) return false;     // 併結できない形式どうし・11両など
         if (prof.pair) {
             if (vehicles.length !== prof.pair.length) return false;
             const want = prof.pair.slice().sort();
@@ -865,7 +903,11 @@ class FleetManager {
     tryReassign(stName, type, trackId, dest, trainNo, current) {
         const keep = (current || []).slice();
         const got = this.reassign(stName, type, trackId, dest, trainNo, current);
-        if (got && got.length) return got;
+        if (got && got.length && this.canServe(got, stName, type, trackId, dest, trainNo)) return got;
+        /* ★差し替えた編成がその運用の条件を満たさないときも元の編成に戻す (差し替えた編成は留置線へ返す)。
+             呼び出し側は「満たさなければ元の編成のまま」と扱うので、ここで戻さないと
+             元の編成が留置線と列車の両方に入ってしまう (同じ編成番号が2本の列車に入る) */
+        if (got && got.length && got !== current) this.release(stName, got.slice());
         keep.forEach(v => {
             for (const k in this.pools) {
                 const i = this.pools[k].indexOf(v);

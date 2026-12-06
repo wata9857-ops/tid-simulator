@@ -315,3 +315,342 @@ class DisruptionPlus {
         return baseOut.call(this, depotName, force, prepSec);
     };
 })();
+
+/* ------------------------------------------------------------------ 6. 特急の運転取りやめ・区間運休 (利用者の指摘 2026-12)
+
+   ■ 何が起きていたか
+     長い運転見合わせの最中も、特急 (サンダーバード・はるか・こうのとり・はまかぜ・スーパーはくと・きのさき 等) は
+     時刻どおり出し続けていて、見合わせ区間の手前に何本も溜まっていた。
+   ■ 実物 (JR西日本の運行情報) では
+     再開まで長くかかる見込み (おおむね1時間以上) の見合わせや、大きくダイヤが乱れたときは、特急を
+       ・全区間で「運転取りやめ」(運休)
+       ・見合わせ区間を含む区間だけ「区間運休」(例: サンダーバード 大阪〜京都間 運休・京都〜敦賀間のみ運転、
+         はるか 京都〜新大阪間 運休、スーパーはくと 姫路〜京都間 運休)
+     とし、運転できる区間の折り返しのできる主な駅で打ち切る。湖西線の強風ではサンダーバードを米原経由に迂回させる
+     (js/38l-aseat-detour.js。迂回できるので取りやめにはしない)。
+   ■ ここでは
+     ・見合わせ区間 (manualSuspensions / 指令の見合わせ) のうち、公表した再開見込みまで EXPC_REMAIN 以上か、
+       すでに EXPC_AGE 以上続いていてまだ15分以上かかる見込みのものを「長い見合わせ」とする。
+     ・特急の経路 (EXPC_ROUTES) の始発〜行先のあいだに長い見合わせがあれば、
+         始発から見合わせの手前までに打ち切れる駅 (EXPC_TERMINALS・その向きで折り返せる駅) が無ければ 運転取りやめ、
+         あれば その駅までの区間運転 (先は区間運休) にする。
+       生成のとき (GameSystem.addTrain) に決め、走っている列車も毎分見直す (まだ打ち切りの駅を通っていない列車だけ)。
+     ・特急自身が EXPC_DELAY 以上遅れたら、次の打ち切れる駅で運転を打ち切る (ダイヤ回復)。
+     ・打ち切った編成は、その駅の留置線に入るか、回送で車両所へ戻る (瞬間移動しない。在庫へは列車を終えた駅で返す)。
+       始発駅で取りやめになった列車も同じ。
+     ・見合わせが解ければ、次の特急から通常どおり走らせる (打ち切りを決めた列車の行先は戻さない)。
+     ・指令のログ (【運転取りやめ】【区間運休】) と輸送障害の記録 (運休・区間運休) に残す。 */
+const EXPC_REMAIN = 3600;        // 再開見込みまでこれ以上なら、その区間の特急を取りやめる
+const EXPC_AGE = 3600;           // 見合わせがこれだけ続いて、まだ DPLUS_MIN_REMAIN 以上かかる見込みなら同じ扱い
+const EXPC_UNKNOWN_AGE = 1800;   // 見込みの分からない見合わせ (指令が手で掛けたもの) は30分続いたら
+const EXPC_DELAY = 3600;         // 特急がこれ以上遅れたら、次の打ち切れる駅で運転を打ち切る
+/* 打ち切りに使う駅 (特急の停車駅で、引上線・折返し設備のある駅) */
+const EXPC_TERMINALS = ["大阪", "新大阪", "京都", "米原", "近江今津", "敦賀", "姫路", "尼崎", "宝塚", "新三田", "園部", "上郡"];
+/* 特急の経路 (dir 1 の向きの順)。[線区, 駅, 駅]。main は本線の外側線 (列車線) */
+const EXPC_ROUTES = {
+    thunderbird:    [["main", "大阪", "山科"], ["Kosei", "山科", "近江塩津"], ["main", "近江塩津", "敦賀"]],
+    thunderbirdVia: [["main", "大阪", "敦賀"]],               // 湖西線強風の米原経由
+    haruka:         [["main", "新大阪", "京都"]],
+    hakuto:         [["main", "上郡", "京都"]],
+    hamakaze:       [["main", "姫路", "大阪"]],
+    kounotori:      [["Fukuchi", "新三田", "尼崎"], ["main", "尼崎", "新大阪"]],
+    sanin:          [["Sagano", "園部", "京都"]]
+};
+function expcTrack(fam, dir) {
+    if (fam === "main") return dir === 1 ? "Up_Out" : "Down_Out";
+    return fam + (dir === 1 ? "_Up" : "_Down");
+}
+
+class ExpressCancel {
+    constructor(game) {
+        this.game = game;
+        this.firstSeen = new Map();     // 見合わせ区間 → 最初に見た時刻
+        this.vetoed = new Set();        // 生成のときに取りやめを知らせた列車 (同じ列車を何度も知らせない)
+        this.events = [];               // 検証用 { at, trainNo, kind, from, to, owner }
+        this.stats = { cancel: 0, cut: 0, delayCut: 0, veto: 0, resumed: 0 };
+        this.active = false;            // 取りやめ・区間運休を行っている見合わせがあるか
+        this.next = 0;
+    }
+
+    /** 長い見合わせの区間 [{ trackId, start, end, owner, remain }] */
+    longZones(ct) {
+        const g = this.game, tm = g.trackMgr, ops = g.ops;
+        const out = [], keys = new Set();
+        const see = (key) => { keys.add(key); if (!this.firstSeen.has(key)) this.firstSeen.set(key, ct); return ct - this.firstSeen.get(key); };
+        for (const m of tm.manualSuspensions || []) {
+            const age = see(`m#${m.trackId}#${m.start}#${m.end}#${m.owner || ""}`);
+            const remain = ops ? ops.shortTurnRemain(m.owner, null) : SHORT_TURN_UNKNOWN;
+            const long = (remain >= SHORT_TURN_UNKNOWN) ? age >= EXPC_UNKNOWN_AGE
+                : (remain >= EXPC_REMAIN || (age >= EXPC_AGE && remain >= DPLUS_MIN_REMAIN));
+            if (long) out.push({ trackId: m.trackId, start: m.start, end: m.end, owner: m.owner || null, remain: remain });
+        }
+        for (const tid in tm.suspendedSections || {}) {
+            for (const s of tm.suspendedSections[tid] || []) {
+                const age = see(`s#${tid}#${s.start}#${s.end}`);
+                if (age >= EXPC_UNKNOWN_AGE) out.push({ trackId: tid, start: s.start, end: s.end, owner: null, remain: SHORT_TURN_UNKNOWN });
+            }
+        }
+        for (const k of Array.from(this.firstSeen.keys())) if (!keys.has(k)) this.firstSeen.delete(k);
+        return out;
+    }
+
+    /** 特急の経路キー (サンダーバードは迂回中なら米原経由) */
+    routeKey(name, dest, start, via) {
+        const key = (typeof expressKeyFor === "function") ? expressKeyFor(name, dest, start) : null;
+        if (key === "thunderbird" && via) return "thunderbirdVia";
+        return EXPC_ROUTES[key] ? key : null;
+    }
+
+    /**
+     * 経路を始発 (または今の位置) から行先まで、通る順の区間 [{ tid, from, to }] にする。
+     *   at … { trackId, index } (走っている列車の位置) か null (始発駅の名前で切る)
+     */
+    path(rkey, startName, dest, dir, at) {
+        const g = this.game;
+        const legs = [];
+        for (const l of EXPC_ROUTES[rkey]) {
+            const tid = expcTrack(l[0], dir);
+            const a = stationBlockOn(g, tid, l[1]), b = stationBlockOn(g, tid, l[2]);
+            if (!a || !b) return null;
+            legs.push(dir === 1 ? { tid, from: Math.min(a.index, b.index), to: Math.max(a.index, b.index) }
+                                : { tid, from: Math.max(a.index, b.index), to: Math.min(a.index, b.index) });
+        }
+        if (dir === -1) legs.reverse();
+        const inLeg = (l, i) => (i - l.from) * dir >= 0 && (l.to - i) * dir >= 0;
+        // 始めの位置で切る
+        let si = -1;
+        if (at) {
+            const own = String(at.trackId).replace("_In", "_Out");
+            si = legs.findIndex(l => l.tid === own && inLeg(l, at.index));
+            if (si >= 0) { legs[si].from = at.index; legs[si].tid = at.trackId; }
+        }
+        if (si < 0 && startName) {
+            si = legs.findIndex(l => { const b = stationBlockOn(g, l.tid, startName); return b && inLeg(l, b.index); });
+            if (si >= 0) legs[si].from = stationBlockOn(g, legs[si].tid, startName).index;
+        }
+        if (si < 0) si = 0;
+        const out = legs.slice(si);
+        // 行先で切る (線路図の外の行先ならそのまま端まで)
+        for (let k = out.length - 1; k >= 0; k--) {
+            const b = dest ? stationBlockOn(g, out[k].tid, dest) : null;
+            if (b && inLeg(out[k], b.index)) { out[k].to = b.index; out.length = k + 1; break; }
+        }
+        return out;
+    }
+
+    /**
+     * 経路が長い見合わせにかかるか。かかるなら、その手前でいちばん先の打ち切れる駅 (無ければ null) を返す。
+     *   戻り値 null (かからない) / { zone, stop, atStart }
+     *   t … 走っている列車 (打ち切りの駅に停まるかを見る)。生成前なら null
+     */
+    plan(path, dir, zones, t) {
+        if (!path || !path.length || !zones.length) return null;
+        const g = this.game;
+        let stop = null, atStart = false, hit = null;
+        for (let li = 0; li < path.length && !hit; li++) {
+            const l = path[li];
+            const lo = Math.min(l.from, l.to), hi = Math.max(l.from, l.to);
+            // この区間でいちばん手前にかかる見合わせ
+            let edge = null;
+            for (const z of zones) {
+                if (z.trackId !== l.tid || z.end < lo || z.start > hi) continue;
+                const e = dir === 1 ? Math.max(z.start, l.from) : Math.min(z.end, l.from);
+                if (edge === null || (e - edge) * dir < 0) { edge = e; hit = z; }
+            }
+            const blks = g.trackMgr.blocks[l.tid] || [];
+            const end = edge === null ? l.to : edge - dir;
+            for (let i = l.from; (end - i) * dir >= 0; i += dir) {
+                const b = blks[i];
+                if (!b || b.x === -1000 || !isRealStationBlock(b)) continue;
+                const nm = blockStationName(b);
+                if (EXPC_TERMINALS.indexOf(nm) < 0 || !canReverseAtDir(nm, dir)) continue;
+                if (t && li === 0 && i === l.from && t.hasDeparted) continue;      // いま居る駅 (もう出た) は使わない
+                if (t && t.passengerStopsAt && !t.passengerStopsAt(nm)) continue;
+                stop = nm;
+            }
+            if (edge !== null && li === 0 && edge === l.from) atStart = true;
+        }
+        if (!hit) return null;
+        return { zone: hit, stop: atStart ? null : stop, atStart: atStart };
+    }
+
+    /** 見合わせの理由と再開見込みの文 */
+    whyText(z) {
+        const g = this.game;
+        const inc = z.owner && g.incidents ? (g.incidents.active || []).find(i => i.id === z.owner) : null;
+        const what = inc ? `${inc.place}での${inc.type.name}` : `${trackLabelOf(z.trackId)}の運転見合わせ`;
+        const rem = z.remain >= SHORT_TURN_UNKNOWN ? "再開見込み未定" : `再開見込み 約${Math.ceil(z.remain / 60)}分後`;
+        return `${what} (${rem})`;
+    }
+
+    /** 指令のログ・輸送障害の記録に残す */
+    note(kind, t, trainNo, from, to, z, msg) {
+        const g = this.game;
+        g.ui.updateBanner(msg, "banner-orange");
+        this.events.push({ at: g.currentTime, trainNo: trainNo, kind: kind, from: from, to: to, owner: z ? z.owner : null });
+        if (this.events.length > 400) this.events.shift();
+        const r = g.records;
+        if (!r) return;
+        if (r.noteDisposition && t) r.noteDisposition(t, from, z ? "運転見合わせ" : "ダイヤの乱れ",
+            kind === "取りやめ" ? "運転取りやめ" : `${from}〜${to}間 区間運休`);
+        const rec = z && z.owner && r.incidents ? r.incidents.find(x => x.id === z.owner) : null;
+        if (rec) {
+            const body = msg.replace(/^.*?【[^】]+】\s*/, "");
+            rec.actions.push({ at: r.now ? r.now() : g.currentTime, by: "運転整理", text: body });
+            if (kind === "取りやめ") rec.cancelled.push(body); else rec.shortTurned.push(body);
+        }
+    }
+
+    // -------------------------------------------------------------- 生成のとき
+    /** その特急 (または特急の送り込み回送) を出さないなら true。区間運休なら config の行先を書き換える */
+    vetoSpawn(config) {
+        const g = this.game;
+        let sc = null;
+        if (config.type === "回送" && config.serviceChange && config.serviceChange.type === "特急") sc = config.serviceChange;
+        else if (config.type !== "特急") return false;
+        const zones = this.longZones(g.currentTime);
+        if (!zones.length) return false;
+        const name = sc ? sc.name : config.name;
+        const start = sc ? sc.at : config.startName;
+        const dest = sc ? sc.dest : config.dest;
+        const dir = sc ? (sc.dir || (g.ops ? g.ops.directionFor(start, dest) : 0) || config.dir) : config.dir;
+        const via = typeof koseiWindActive === "function" && koseiWindActive(g);
+        const rkey = this.routeKey(name, dest, start, via);
+        if (!rkey) return false;
+        const p = this.plan(this.path(rkey, start, dest, dir, null), dir, zones, null);
+        if (!p) return false;
+        if (!p.stop || p.stop === start) {
+            if (!this.vetoed.has(name)) {
+                this.vetoed.add(name);
+                this.stats.veto++; this.stats.cancel++; this.active = true;
+                this.note("取りやめ", null, name, start, dest, p.zone,
+                    `【運転取りやめ】${this.whyText(p.zone)} のため、特急 ${name} (${start}発 ${dest}行き) は全区間で運転を取りやめます。`);
+            }
+            return true;
+        }
+        if (sc) return false;              // 送り込みは出す。特急になったところで区間運休にする (下の update)
+        const oldDest = config.dest;
+        config.dest = p.stop;
+        config.nextAction = "depot";
+        config.serviceChange = null;
+        config.saganoVia = false; config.saganoNext = null;
+        config.expCutSpawn = true;
+        this.stats.cut++; this.active = true;
+        this.note("区間運休", null, name, start, p.stop, p.zone,
+            `【区間運休】${this.whyText(p.zone)} のため、特急 ${name} (${start}発 ${oldDest}行き) は ${start}〜${p.stop}間の運転とし、` +
+            `${p.stop}〜${oldDest}間は運休とします。`);
+        return false;
+    }
+
+    // -------------------------------------------------------------- 走っている特急 (毎分)
+    update(ct) {
+        if (ct < this.next) return;
+        this.next = ct + 60;
+        const g = this.game;
+        const zones = this.longZones(ct);
+        if (!zones.length && this.active) {
+            this.active = false;
+            this.stats.resumed++;
+            g.ui.updateBanner("【運転再開】運転見合わせが解除されました。運転を取りやめていた特急列車は、次の列車から順次通常どおり運転します。", "banner-blue");
+        }
+        const via = typeof koseiWindActive === "function" && koseiWindActive(g);
+        for (const t of g.trains.slice()) {
+            if (t.type !== "特急" || t.state === "finished" || t.state === "in_depot" || t.overnightStable) continue;
+            if (t.expCut || t.state === "turning_back" || t.serviceChange) continue;
+            const name = (t.dutyName && expressKeyFromName(t.dutyName)) ? t.dutyName : String(t.trainNo || "");
+            const rkey = this.routeKey(name, t.dest, t.startName, !!t.tbDetour || (via && !t.isKoseiRoute));
+            if (!rkey) continue;
+            const blks = g.trackMgr.blocks[t.trackId] || [];
+            const here = blks[t.currBlockIndex];
+            const hereName = here && isRealStationBlock(here) ? blockStationName(here) : null;
+            if (zones.length) {
+                const at = t.hasDeparted ? { trackId: t.trackId, index: t.currBlockIndex } : null;
+                const p = this.plan(this.path(rkey, t.hasDeparted ? null : (hereName || t.startName), t.dest, t.dir, at), t.dir, zones, t);
+                if (p) {
+                    if (!t.hasDeparted && (!p.stop || p.stop === hereName)) { this.cancelAtOrigin(t, hereName || t.startName, p.zone); continue; }
+                    if (p.stop && p.stop !== t.dest) { this.cutAt(t, p.stop, p.zone); continue; }
+                }
+            }
+            // 大きく遅れた特急は、次の打ち切れる駅で打ち切る (迂回中のサンダーバードは除く)
+            if (t.hasDeparted && (t.delayTime || 0) >= EXPC_DELAY && !t.tbDetour) {
+                const st = this.nextStop(t);
+                if (st && st !== t.dest) {
+                    this.stats.delayCut++;
+                    this.cutAt(t, st, null);
+                }
+            }
+        }
+    }
+
+    /** 走っている特急の前方の、いちばん近い打ち切れる駅 (行先より手前。無ければ null) */
+    nextStop(t) {
+        const g = this.game, blks = g.trackMgr.blocks[t.trackId] || [];
+        for (let i = t.currBlockIndex + t.dir; i >= 0 && i < blks.length; i += t.dir) {
+            const b = blks[i];
+            if (!b || b.x === -1000) break;
+            if (!isRealStationBlock(b)) continue;
+            const nm = blockStationName(b);
+            if (nm === t.dest) return null;
+            if (g.trackMgr.isSuspended(t.trackId, i)) return null;
+            if (EXPC_TERMINALS.indexOf(nm) >= 0 && canReverseAtDir(nm, t.dir) && t.passengerStopsAt(nm)) return nm;
+        }
+        return null;
+    }
+
+    /** 区間運休: その駅で運転を打ち切る (着いたら留置線へ入るか、回送で車両所へ) */
+    cutAt(t, st, z) {
+        const g = this.game;
+        const oldDest = t.dest;
+        t.shortTurnPrev = { dest: t.dest, nextAction: t.nextAction, isFinalStop: t.isFinalStop };
+        t.dest = st;
+        t.nextAction = "depot";
+        t.isFinalStop = false;
+        t.shortTurnAt = st;
+        t.shortTurnKey = null;            // 見合わせが解けても元の行先に戻さない
+        t.saganoNext = null;
+        t.expCut = { at: g.currentTime, stop: st, from: oldDest };
+        if (z) { this.stats.cut++; this.active = true; }
+        const why = z ? this.whyText(z) : `大幅な遅れ (約${Math.round((t.delayTime || 0) / 60)}分) によるダイヤの乱れ`;
+        this.note("区間運休", t, t.trainNo, st, oldDest, z,
+            `【区間運休】${why} のため、特急 ${t.trainNo} (${oldDest}行き) は ${st}止まりとし、${st}〜${oldDest}間は運休とします。`);
+    }
+
+    /** 始発駅で運転取りやめ: 編成はその駅の留置線へ入れるか、回送で車両所へ戻す */
+    cancelAtOrigin(t, st, z) {
+        const g = this.game;
+        const name = t.trainNo, dest = t.dest;
+        this.stats.cancel++;
+        this.active = true;
+        t.expCut = { at: g.currentTime, stop: st, from: dest, cancelled: true };
+        this.note("取りやめ", t, name, st, dest, z,
+            `【運転取りやめ】${this.whyText(z)} のため、特急 ${name} (${st}発 ${dest}行き) は全区間で運転を取りやめます。`);
+        const blks = g.trackMgr.blocks[t.trackId] || [];
+        const b = blks[t.currBlockIndex];
+        const at = b && isRealStationBlock(b) ? blockStationName(b) : null;
+        t.nextAction = "depot";
+        if (!at || t.state === "running") { t.dest = st; return; }   // 駅に着いてから入区の処理になる
+        t.retiredByBudget = true;
+        if (DEPOTS[at] && depotHasRoom(at)) { t.enterDepot(at); return; }
+        if (!t.tryConvertDeadhead(at)) t.remove();
+    }
+}
+
+(function () {
+    // 生成のときに取りやめ・区間運休を決める (特急・特急の送り込み回送はすべて GameSystem.addTrain を通る)
+    const baseAdd = GameSystem.prototype.addTrain;
+    GameSystem.prototype.addTrain = function (config) {
+        if (config && (config.type === "特急" || (config.serviceChange && config.serviceChange.type === "特急"))) {
+            const ec = this.expressCancel || (this.expressCancel = new ExpressCancel(this));
+            if (ec.vetoSpawn(config)) return false;
+        }
+        return baseAdd.call(this, config);
+    };
+    // 毎分の見直し (DisruptionPlus のあとに回す)
+    const baseUpd = DisruptionPlus.prototype.update;
+    DisruptionPlus.prototype.update = function (ct) {
+        baseUpd.call(this, ct);
+        const g = this.game;
+        if (!g.expressCancel) g.expressCancel = new ExpressCancel(g);
+        g.expressCancel.update(ct);
+    };
+})();
