@@ -740,6 +740,8 @@ Spawner.prototype.saganoRelieve = function (ct) {
     for (const o of kb.lanes) {
         if (!o || o.dir !== -1 || o.state !== "waiting_start" || saganoIsHaruka(o) || o.type === "特急" || o.toMainline) continue;
         const s = o.saganoSlot;
+        // 快速・特急の枠を受け持つ列車は回送にしない (枠が普通に化けて快速が減っていた。2026-12)
+        if (s && (s.type === "快速" || s.type === "特急" || o.type === "快速")) continue;
         const lead = s ? s.at - ct : o.timer;
         if (lead > bestLead) { bestLead = lead; best = o; }
     }
