@@ -2151,7 +2151,7 @@ const SHORT_TURN_SCAN = 10;          // 折り返し駅を探す範囲 (駅数)
 const SHORT_TURN_MIN_SEC = 900;      // これより早く解ける見込みなら折り返さない
 const SHORT_TURN_TURN_SEC = 300;     // 折り返し駅での折り返しにかかる時間 (降車・方転)
 const SHORT_TURN_UNKNOWN = 3 * 3600; // 見込みの分からない支障 (指令の手動の見合わせなど)
-const SHORT_TURN_HORIZON = 1800;     // 折り返し駅にこれより遅く着く列車は、まだ行先を変えない (近づいてから決める)
+const SHORT_TURN_HORIZON = 1200;     // 折り返し駅にこれより遅く着く列車は、まだ行先を変えない (近づいてから決める。★30分→20分: 決めてから折り返すまでを20分ほどに収める。利用者の指摘 2026-12)
 const SHORT_TURN_PER_STATION = 2;    // 1つの折り返し駅で折り返させる本数の上限 (超えたら手前の駅へ)
 
 /** 解けるまでの見込みの秒数に応じて、折り返し駅より先に残す本数 */
@@ -2240,7 +2240,7 @@ OperationsManager.prototype.checkShortTurns = function (ct) {
          実際も、案内した「○○行きに変更」を取り消すとお客様が混乱するので、変更後の行先のまま運転する。
          そのかわり、変えすぎないように
            ・再開見込みまで15分を切ったら新しく変えない (SHORT_TURN_MIN_SEC)
-           ・折り返し駅に30分以内に着く列車だけを変える (SHORT_TURN_HORIZON)
+           ・折り返し駅に20分以内に着く列車だけを変える (SHORT_TURN_HORIZON)
          とする。支障が解けたら、折り返しの手配の印 (shortTurnKey) だけを外す。 */
     for (const t of g.trains) {
         if (!t.shortTurnKey || t.state === "finished" || t.state === "in_depot") continue;
