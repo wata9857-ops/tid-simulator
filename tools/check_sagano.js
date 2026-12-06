@@ -86,6 +86,7 @@ const badStock = new Set();     // 嵯峨野線に入った京都支所以外の
 let fullSince = null, fullMax = 0, fullMaxAt = '';
 const brk = [];                 // 故障で回送にした列車 { t, from, end }
 const kyStableMax = { n: 0, l30: false };
+const ups = [];                 // 京都 (嵯峨野線) に着いた上り { h, type, from }
 const day0 = Math.floor(g.currentTime / 86400);
 __run(24 * 3600, (gg) => {
     const hh = (gg.currentTime / 3600) % 24;
@@ -127,14 +128,16 @@ __run(24 * 3600, (gg) => {
                 const lb = platformLabelOf('京都', t.trackId, t.lane);
                 kyLane.set(t, lb);
                 if (/はるか/.test(t.trainNo) && t.dir === 1) (lb === '30' ? haruka.arr30++ : haruka.arrOther++);
+                else if (t.dir === 1 && t.trackId === 'Sagano_Up' && ['普通', '快速', '特急'].indexOf(t.type) >= 0)
+                    ups.push({ h: Math.floor(hh), type: t.type, from: t.startName });
             } else if (!at && was !== undefined) {
                 kyLane.delete(t);
                 if (t.dir === -1 && t.trackId === 'Sagano_Down') {
                     if (/はるか/.test(t.trainNo)) { haruka.dep++; haruka.depLanes[was] = (haruka.depLanes[was] || 0) + 1; }
                     else if (['普通', '快速', '特急'].indexOf(t.type) >= 0)
                         deps.push({ h: t.saganoLastSlot ? Math.floor((t.saganoLastSlot.at / 3600) % 24) : Math.floor(hh),
-                                    late: t.saganoLastSlot ? (gg.currentTime - t.saganoLastSlot.at) / 60 : null, type: t.type, dest: t.dest, cars: (t.vehicles || []).reduce((a, v) => a + v.cars, 0), name: t.trainNo,
-                                    veh: (t.vehicles || []).map(v => v.type).join('+') });
+                                    late: t.saganoLastSlot ? (gg.currentTime - t.saganoLastSlot.at) / 60 : null, type: t.type, slotType: t.saganoLastSlot ? t.saganoLastSlot.type : null, dest: t.dest, cars: (t.vehicles || []).reduce((a, v) => a + v.cars, 0), name: t.trainNo,
+                                    veh: (t.vehicles || []).map(v => v.type).join('+'), from: t.startName + (t.saganoSlot ? ' 枠あり' : '') });
                     t.saganoLastSlot = null;
                 }
             }
@@ -243,6 +246,28 @@ lines.forEach(l => console.log('  ' + l));
 {
     const late = deps.filter(e => e.late !== null).map(e => e.late).sort((a, b) => a - b);
     console.log('  京都発の遅れ (枠の時刻から): 中央 ' + (late[Math.floor(late.length / 2)] || 0).toFixed(1) + '分 / 9割 ' + (late[Math.floor(late.length * 0.9)] || 0).toFixed(1) + '分 / 枠の無い発車 ' + deps.filter(e => e.late === null).length + '本');
+}
+/* 毎時の表: 京都発 (枠の時刻の時間帯) 時刻表/実際 の 普通・快速・特急、京都着の上り (着いた時間帯) */
+{
+    const day0Slots = (g.spawner.saganoSlotDays || {})[day0] || [];
+    console.log('  時  京都発 普通 / 快速 / 特急 (時刻表→実際)   取り消し枠   京都着の上り 普通/快速/特急');
+    let hourBad = 0;
+    for (let h = 5; h < 24; h++) {
+        const c3 = ty => tt.filter(e => e.h === h && e.type === ty).length + '→' + deps.filter(e => e.h === h && e.type === ty).length;
+        for (const ty of ['普通', '快速', '特急'])
+            if (Math.abs(tt.filter(e => e.h === h && e.type === ty).length - deps.filter(e => e.h === h && e.type === ty).length) > 1) hourBad++;
+        const miss = day0Slots.filter(s => s.missed && Math.floor((s.at / 3600) % 24) === h).map(s => s.type[0]).join('');
+        const u = ty => ups.filter(e => e.h === h && e.type === ty).length;
+        console.log('  ' + String(h).padStart(2) + '  ' + c3('普通') + ' / ' + c3('快速') + ' / ' + c3('特急') + '   ' + (miss || '-') + '   ' + u('普通') + '/' + u('快速') + '/' + u('特急'));
+    }
+    console.log('  枠の無い発車: ' + deps.filter(e => e.late === null).map(e => e.h + '時 ' + e.name + ' ' + e.type + ' ' + e.dest + ' ' + e.from).join(' / '));
+    const mism = deps.filter(e => e.slotType && e.slotType !== e.type);
+    ok('枠の種別のまま京都を出る (快速の枠を普通で出さない)', mism.length === 0, mism.slice(0, 4).map(e => e.name + ' 枠' + e.slotType + '→' + e.type).join(' / '));
+    ok('種別ごと毎時の京都発が時刻表と ±1本以内', hourBad === 0, '外れ ' + hourBad + '件');
+    const late = deps.filter(e => e.late !== null).map(e => e.late).sort((a, b) => a - b);
+    ok('京都発の遅れの中央値が3分未満', (late[Math.floor(late.length / 2)] || 0) < 3);
+    const upN = ups.filter(e => e.h >= 6 && e.h < 23).length, dnN = deps.filter(e => e.h >= 6 && e.h < 23).length;
+    ok('上り (京都着) が下り (京都発) と同じくらい走る (6〜23時で8割以上)', upN >= dnN * 0.8, '上り ' + upN + ' / 下り ' + dnN);
 }
 ok('京都発の本数が種別・時間帯ごとに時刻表と合う (差が2割以内)', worstCnt <= 0.2, '最大の差 ' + Math.round(worstCnt * 100) + '%');
 ok('京都発の行先の比率が種別・時間帯ごとに時刻表と合う (差が15ポイント以内)', worstShare <= 0.15, '最大の差 ' + Math.round(worstShare * 100) + 'ポイント');
