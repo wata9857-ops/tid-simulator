@@ -7,7 +7,12 @@
    ・両方の画面 (旅客向け・Super-TID) が描ける
    ・京都は頭端式の 30〜33番 (4線とも嵯峨野線の上下から入れる)。はるかは 30番 (本線から渡り線) に着いて折り返す
    ・朝4時と夜中1時に、京都 31〜33番・嵯峨嵐山・亀岡・園部で編成が夜を明かしている
-   ・京都発の本数・種別ごとの行先の比率が時刻表 (嵯峨野線時刻表kyouto.pdf) と合う。両数 (快速 4/6/8両・普通はおもに4両) */
+   ・京都発の本数・種別ごとの行先の比率が時刻表 (嵯峨野線時刻表kyouto.pdf) と合う。両数 (快速 4/6/8両・普通はおもに4両)
+   ・嵯峨野線に京都支所の 221系・223系 (と特急の専用編成・事業用車) 以外の編成が入らない (回送も)
+   ・京都の嵯峨野線ホームの駅泊は 2本まで (30番は使わない)。31〜33番の満線が長く続かない
+   ・はるかは京都 30番にしか入らない
+   ・嵯峨野線で回送になった (故障の) 列車が消えずに園部の電留線か向日町操へ着く
+   ・起動の朝の駅泊が、本線の駅で翌朝の向きの番線を全部ふさがない (加古川で始発の新快速が遅れていた) */
 'use strict';
 __boot();
 const g = game, tm = g.trackMgr;
@@ -47,6 +52,24 @@ __run(120);
     const sn = stableSnap();
     ok('朝4時: 京都 31〜33番に夜を明かした編成が居る', sn.kyoto.length >= 2 && sn.kyoto.every(l => ['31', '32', '33'].indexOf(l) >= 0), sn.kyoto.join(','));
     ok('朝4時: 嵯峨嵐山・亀岡・園部のホームに夜を明かした編成が居る', STABLE_ST.every(n => sn.st[n] >= 1), JSON.stringify(sn.st));
+    ok('朝4時: 京都の嵯峨野線ホームの駅泊は2本まで・30番を使わない', sn.kyoto.length <= 2 && sn.kyoto.indexOf('30') < 0, sn.kyoto.join(','));
+    // 本線の駅泊の駅: 翌朝の向きの線路でホームのある番線が1本以上空いている (始発の新快速の通り道)
+    const blocked = [];
+    for (const st in STATION_STABLING) {
+        const cfg = STATION_STABLING[st];
+        if (cfg.line !== 'main') continue;
+        const idx = STATION_MAP[st];
+        const inner = idx >= STATION_MAP['西明石'] && idx <= STATION_MAP['草津'];
+        const tid = (cfg.dir === 1 ? 'Up_' : 'Down_') + (inner ? 'In' : 'Out');
+        const b = stationBlockOn(g, tid, st);
+        if (!b) continue;
+        const freePlat = b.lanes.filter((x, l) => !x && laneHasPlatform(st, tid, l)).length;
+        if (freePlat < 1) blocked.push(st);
+    }
+    const kb0 = stationBlockOn(g, 'Up_Out', '加古川');
+    const skLane = pickRouteLane(kb0, '加古川', 'Up_Out', 'arrive', '新快速', 4.5, false);
+    ok('朝4時: 本線の駅泊が翌朝の向きの番線を全部ふさがない・加古川の上りに新快速の入れる番線が空いている',
+       blocked.length === 0 && skLane >= 0, (blocked.join('・') || 'ふさいだ駅なし') + ' / 加古川 上り ' + kb0.lanes.map(x => x ? '留置' : '-').join(','));
 }
 
 // ------------------------------------------------------------------ 1日走らせる
@@ -59,11 +82,44 @@ const deps = [];                // 京都 (嵯峨野線) を出た下り { h, ty
 const haruka = { arr30: 0, arrOther: 0, dep: 0, depLanes: {} };
 const kyLane = new Map();       // 京都の嵯峨野線ホームに居た列車 → 番線
 let night = null;
+const badStock = new Set();     // 嵯峨野線に入った京都支所以外の編成
+let fullSince = null, fullMax = 0, fullMaxAt = '';
+const brk = [];                 // 故障で回送にした列車 { t, from, end }
+const kyStableMax = { n: 0, l30: false };
 const day0 = Math.floor(g.currentTime / 86400);
 __run(24 * 3600, (gg) => {
     const hh = (gg.currentTime / 3600) % 24;
+    // 京都の 31〜33番の満線がどれだけ続くか (輸送障害のあいだは数えない)
+    {
+        const full = ['31', '32', '33'].every(lb => kb.lanes[stationLaneIndexOf('京都', 'Sagano_Up', lb)]);
+        if (full && !__disrupted()) { if (fullSince === null) fullSince = gg.currentTime; if (gg.currentTime - fullSince > fullMax) { fullMax = gg.currentTime - fullSince; fullMaxAt = hh.toFixed(2); } }
+        else fullSince = null;
+        const st = kb.lanes.filter(x => x && x.saganoStable);
+        kyStableMax.n = Math.max(kyStableMax.n, st.length);
+        if (st.some(x => platformLabelOf('京都', 'Sagano_Up', kb.lanes.indexOf(x)) === '30')) kyStableMax.l30 = true;
+    }
+    // 12時と13時に、嵯峨野線の駅間を走る普通を1本ずつ故障で回送にする (上り・下り)
+    for (const [at, dir] of [[12.0, 1], [13.0, -1]]) {
+        if (brk.some(x => x.at === at) || hh < at || hh > at + 1) continue;
+        const c = gg.trains.find(t => t.state === 'running' && t.type === '普通' && t.dir === dir && isSaganoTrack(t.trackId) &&
+                                    !isRealStationBlock(gg.trackMgr.blocks[t.trackId][t.currBlockIndex]) &&
+                                    t.currBlockIndex < kb.index - 6 && t.currBlockIndex > STATION_MAP['園部'] * UNITS_PER_STATION + 6);
+        if (c && gg.ops.convertToRecoveryDeadhead(c, '車両故障')) brk.push({ at: at, t: c, no: c.trainNo, dir: dir, dest: c.dest, end: null });
+    }
+    for (const x of brk) {
+        if (x.end) continue;
+        const t = x.t;
+        if (t.state === 'in_depot') x.end = '入区 ' + t.startName;
+        else if (t.state === 'finished' && (!t.vehicles || !t.vehicles.length) && ['園部', '向日町操'].indexOf(t.startName) >= 0) x.end = '入区 ' + t.startName;   // 入区して編成を在庫へ返した
+        else if (t.state === 'finished') {
+            const b = (gg.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
+            x.end = '消えた ' + (b ? (blockStationName(b) || t.trackId + ' idx' + t.currBlockIndex) : t.trackId) + ' 行先' + t.dest;
+        }
+    }
     if (!night && Math.floor(gg.currentTime / 86400) > day0 && hh >= 1.0) night = stableSnap();
     for (const t of gg.trains) {
+        if (t.state !== 'finished' && t.state !== 'in_depot' && isSaganoTrack(t.trackId) && !saganoStockOk(t.vehicles))
+            badStock.add(t.trainNo + ' ' + t.type + ' ' + (t.vehicles || []).map(v => v.type + ' ' + v.fullId).join('+'));
         if (t.state !== 'finished' && isSaganoTrack(t.trackId)) {
             const at = t.currBlockIndex === KIDX;
             const was = kyLane.get(t);
@@ -136,8 +192,16 @@ ok('園部の電留線から出区・入区がある', stat.depotOut > 0 && stat
 
 // ------------------------------------------------------------------ はるか (京都 30番)
 console.log('  はるか: 30番に着 ' + haruka.arr30 + ' / ほかの番線に着 ' + haruka.arrOther + ' / 発 ' + haruka.dep + ' ' + JSON.stringify(haruka.depLanes));
-ok('はるかが京都 30番 (嵯峨野線側) に着いて折り返す', haruka.arr30 >= 3 && haruka.dep >= 3 && haruka.arr30 >= haruka.arrOther * 2);
-ok('はるかは 30・31番 (渡り線につながる番線) からだけ出る', Object.keys(haruka.depLanes).every(l => l === '30' || l === '31'));
+ok('はるかが京都 30番 (嵯峨野線側) に着いて折り返す', haruka.arr30 >= 3 && haruka.dep >= 3);
+ok('はるかは京都 30番にしか入らない・30番から出る', haruka.arrOther === 0 && Object.keys(haruka.depLanes).every(l => l === '30'));
+
+// ------------------------------------------------------------------ 嵯峨野線に入る編成・京都の満線・故障の回送
+ok('嵯峨野線に京都支所の 221系・223系 (と特急・事業用車) 以外の編成が入らない', badStock.size === 0, [...badStock].slice(0, 4).join(' / '));
+ok('京都の嵯峨野線ホームの駅泊は 2本まで・30番を使わない', kyStableMax.n <= 2 && !kyStableMax.l30, '最大 ' + kyStableMax.n + '本');
+ok('京都の 31〜33番の満線が30分以上続かない', fullMax < 1800, '最長 ' + Math.round(fullMax / 60) + '分 (' + fullMaxAt + '時)');
+console.log('  故障で回送: ' + brk.map(x => x.no + (x.dir === 1 ? '(上り)' : '(下り)') + ' → ' + (x.end || '走行中')).join(' / '));
+ok('嵯峨野線で故障で回送になった列車が消えずに園部の電留線か向日町操へ着く', brk.length >= 2 &&
+   brk.every(x => x.end && (/入区 (園部|向日町操)/.test(x.end) || /消えた 向日町操/.test(x.end))));
 
 // ------------------------------------------------------------------ 夜中1時の駅泊
 if (night) {
