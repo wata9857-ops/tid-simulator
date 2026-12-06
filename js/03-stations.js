@@ -1610,7 +1610,30 @@ function stationLaneIndexOf(stName, trackId, label) {
 function canDepartTo(stName, fromTrackId, lane, toTrackId) {
     const allowed = stationRouteLanes(stName, toTrackId, "depart");
     if (!allowed) return true;
-    return allowed.indexOf(lane) >= 0;
+    /* ★レーン番号ではなく番線名で比べる (利用者の指摘 2026-12)。
+         線路ごとに番線の並びが違う駅 (甲子園口・芦屋・大阪・尼崎) では、いま居る線路のレーン番号と
+         出ていく線路のレーン番号は別の並びなので、番号を比べると取り違える。
+           甲子園口: 下り内の2番 (折返線) を「上り内へ出られない」としていた → 折り返せず、
+                     前方 (行き止まりの方) の芦屋行きに延ばされて動けなくなった
+           芦屋:     下り内の2番を「上り内へ出られない」、1番を「出られる」としていた → 2番の列車を
+                     駅の中で1番へ瞬間移動させてから折り返していた */
+    const k = platKey(stName, fromTrackId);
+    const def = STATION_ROUTES[k];
+    const labels = def && def.depart && def.depart[toTrackId];
+    const e = stationLaneEntry(stName, fromTrackId, lane);
+    if (!labels || !e || k !== platKey(stName, toTrackId)) return allowed.indexOf(lane) >= 0;
+    if (labels.indexOf(e.label) >= 0) return true;
+    /* 反対向きの線路へは、ホームで向きを変えて着いた側ののどへ戻り、上下の渡り線 (STATION_REVERSE_BY_CROSSOVER) で渡る。
+       着いた線路から入れる番線 (進路の表の arrive) なら出られる (芦屋の2番・1番 → 大阪方の片渡りで上り内)。
+       折返線の駅 (甲子園口) は折返線だけ・上下で番線を共有する駅は進路の表どおり (ここでは足さない) */
+    const fd = trackDirOf(fromTrackId), td = trackDirOf(toTrackId);
+    if (fd && td && fd !== td && !STATION_STUB_LANES[k] && STATION_SHARED_LANES[k] !== "all") {
+        const arr = def.arrive && def.arrive[fromTrackId];
+        const pairs = STATION_REVERSE_BY_CROSSOVER[k] || [];
+        if (arr && arr.indexOf(e.label) >= 0 &&
+            pairs.some(c => (c[0] === fromTrackId && c[1] === toTrackId) || (c[1] === fromTrackId && c[0] === toTrackId))) return true;
+    }
+    return false;
 }
 
 /** その線路から、その番線へ到着できるか (制限が無ければ true) */
