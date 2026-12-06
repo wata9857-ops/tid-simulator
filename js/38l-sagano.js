@@ -344,8 +344,7 @@ function saganoKyotoStabled(g) {
         if (!isSaganoTrack(this.trackId) && stName === "京都" && (this.saganoVia || this.saganoNext)) {
             this.saganoVia = false; this.saganoNext = null;
         }
-        /* 快速は京都〜園部 1本/時。嵯峨嵐山・亀岡・園部の折り返しで走り続けると実際より多くなるので、半分は普通で折り返す */
-        if (isSaganoTrack(this.trackId) && stName !== "京都" && this.type === "快速" && !this.saganoNext && Math.random() < 0.5) this.type = "普通";
+        /* 快速は園部で折り返して上りの快速になる (上りも 1本/時ほど。以前は半分を普通にしていて、上りの快速がほとんど走らなかった) */
         if (!isSaganoTrack(this.trackId) || stName !== "京都") return prev.call(this);
         const now = g.currentTime, h = (now / 3600) % 24;
         const sp = g.spawner;
@@ -759,6 +758,19 @@ Spawner.prototype.saganoRelieve = function (ct) {
     this.saganoRelieved = (this.saganoRelieved || 0) + 1;
     g.ui.updateBanner(`【嵯峨野線】京都の嵯峨野線ホームが満線のため、${old} を ${best.trainNo} として園部へ回送し番線を空けます。`, "banner-orange");
 };
+
+/* 枠を受け持って京都の嵯峨野線ホームから出る列車は、枠の時刻になったら前が空いていれば出す。
+   発車の間隔の調整 (団子を作らない・始発駅から続けて出さない・同じ駅の優等列車に譲る) は、
+   時刻表の枠どおりに出る列車には要らない。以前は 30分先に出る特急・はるかが同じホームで待っているだけで
+   普通・快速が譲って 7分 (強制発車の閾値) 以上待ち、(発車してからホームのブロックを出るまでも同じ判定を通る)京都発の遅れの中央値が 9〜14分になっていた (利用者の指摘 2026-12) */
+(function () {
+    const prev = Train.prototype.checkHold;
+    Train.prototype.checkHold = function (isStarting) {
+        if (isStarting && this.saganoSlot && this.trackId === "Sagano_Down" && saganoAtKyoto(this))
+            return prev.call(this, false);
+        return prev.call(this, isStarting);
+    };
+})();
 
 /** 受け持つ列車の居ない枠の列車を、京都の嵯峨野線ホームで出す */
 Spawner.prototype.saganoSpawnSlot = function (s, ct) {
