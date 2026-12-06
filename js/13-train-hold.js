@@ -169,9 +169,9 @@ Train.prototype.checkHold = function (isStarting) {
                  if (!trainShortTurning(this) && this.stuckTime < 5400 && blks[this.currBlockIndex] &&
                      isRealStationBlock(blks[this.currBlockIndex]) &&
                      this.game.trackMgr.manualSuspensions.some(m => m.trackId === this.trackId &&
-                         (this.dir === 1 ? m.start > this.currBlockIndex && m.start - this.currBlockIndex <= UNITS_PER_STATION * 15
-                                         : m.end < this.currBlockIndex && this.currBlockIndex - m.end <= UNITS_PER_STATION * 15)) &&
-                     suspensionQueueHold(this, blks)) return true;
+                         (this.dir === 1 ? m.start > this.currBlockIndex && m.start - this.currBlockIndex <= UNITS_PER_STATION * 30
+                                         : m.end < this.currBlockIndex && this.currBlockIndex - m.end <= UNITS_PER_STATION * 30)) &&
+                     suspensionQueueHold(this, blks)) { this.game.queueHoldTicks = (this.game.queueHoldTicks || 0) + 1; return true; }
 
                  // 7分(420秒)以上スタックしている場合は間隔調整を無視して強制発車(デッドロック回避)
                  if (this.stuckTime > 420) return false;
@@ -855,11 +855,14 @@ function suspensionQueueHold(t, blks) {
         if (t.game.trackMgr.isSuspended(t.trackId, b.index)) return true;
         if (isRealStationBlock(b)) {
             if (stopped || t.findFreeLane(b) === -1) return true;
-            /* 次の駅が手前の折り返しの駅なら、折り返す列車のために番線を1本残す
-               (先へ行く列車が番線を埋めると、折り返す列車が駅に入れず、駅間で再開まで待つことになる) */
+            /* 次の駅が手前で折り返せる駅なら、折り返す列車のために番線を残す (4線以上は2本・2〜3線は1本)。
+               先へ行く列車が番線を埋めると、折り返す列車が駅に入れず、駅間で再開まで待つことになる */
             const nm = blockStationName(b);
-            if (b.lanes.filter(l => l === null).length <= 1 &&
-                t.game.trains.some(x => x !== t && x.dir === t.dir && x.trackId === t.trackId && x.shortTurnAt === nm && trainShortTurning(x))) return true;
+            if (b.lanes.length >= 2 && canReverseAtDir(nm, t.dir)) {
+                // ここへ向かっている折り返しの列車がもっと多ければ、その本数だけ残す
+                const coming = t.game.trains.filter(x => x !== t && x.dir === t.dir && x.shortTurnAt === nm && trainShortTurning(x)).length;
+                if (b.lanes.filter(l => l === null).length <= Math.max(b.lanes.length >= 4 ? 2 : 1, coming)) return true;
+            }
             return false;
         }
         if (b.lanes.some(l => l && l !== t && l.dir === t.dir &&

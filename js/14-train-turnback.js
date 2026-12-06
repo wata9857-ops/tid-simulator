@@ -1206,10 +1206,6 @@ Train.prototype.calcTravelTime = function () {
         }
         
         let suspendSlowdown = 1.0;
-        /* ★手前で折り返すと決めた列車 (trainShortTurning) は見合わせ区間へ入らないので、
-             見合わせ・異常列車への接近の減速を掛けない (閉塞・在線の決まりだけで折り返し駅まで走る) */
-        const shortTurning = trainShortTurning(this);
-        if (shortTurning) suspendAheadDist = -1;
         if (suspendAheadDist !== -1) {
             let slowThreshold = UNITS_PER_STATION * 20; // かなり手前(約20駅分)から波及させる
             if (suspendAheadDist < slowThreshold) {
@@ -1235,7 +1231,7 @@ Train.prototype.calcTravelTime = function () {
                 break;
             }
         }
-        if (troubleAheadDist !== -1 && !shortTurning) {
+        if (troubleAheadDist !== -1) {
             let slowThreshold = UNITS_PER_STATION * 15;
             if (troubleAheadDist < slowThreshold) {
                 troubleSlowdown = 1.0 + (1.0 - (troubleAheadDist / slowThreshold)) * 1.5; // 最大2.5倍の時間がかかる(減速)

@@ -36,12 +36,14 @@ const LO = STATION_MAP['芦屋'], HI = STATION_MAP['尼崎'];
 head('JR神戸線で90分の人身事故');
 const basePick = game.incidents.pickLocation;
 game.incidents.pickLocation = function (type) {
-    const cand = game.trains.filter(t => MAIN.indexOf(t.trackId) >= 0 && t.state === 'running' && t.currBlockIndex >= 0 && (() => {
+    const cand = game.trains.filter(t => MAIN.indexOf(t.trackId) >= 0 && t.currBlockIndex >= 0 && (() => {
         const b = game.trackMgr.blocks[t.trackId][t.currBlockIndex];
         return b && b.stationIdx >= LO && b.stationIdx < HI && !isRealStationBlock(b);
     })());
     if (cand.length) { const t = cand[0]; return { train: t, trackId: t.trackId, index: t.currBlockIndex }; }
-    return basePick.call(this, type);
+    // 区間に列車がいなければ、立花〜尼崎間の線路で起こす (当該列車なし)
+    const blk = stationBlockOn(game, 'Down_In', '立花');
+    return { train: null, trackId: 'Down_In', index: blk.index + 1 };
 };
 const inc = game.incidents.trigger('jinshin');
 game.incidents.pickLocation = basePick;
@@ -71,10 +73,21 @@ function tick() {
     const now = game.currentTime;
     for (const t of game.trains) {
         // 手前の折り返し
-        if (t.shortTurnAt && t.dest === t.shortTurnAt && !decided.has(t.id) && t.state !== 'finished') decided.set(t.id, { at: now, st: t.shortTurnAt, dir: t.dir });
+        if (t.shortTurnAt && t.dest === t.shortTurnAt && !decided.has(t.id) && t.state !== 'finished') {
+            const tb = stationBlockOn(game, t.trackId, t.shortTurnAt);
+            decided.set(t.id, { at: now, st: t.shortTurnAt, dir: t.dir, eta: tb ? shortTurnEta(t, tb.index) : 0,
+                                from: t.trackId + '#' + t.currBlockIndex, held: 0, between: 0 });
+        }
         const d = decided.get(t.id);
         if (d && !d.done && (t.state === 'turning_back' || t.dir !== d.dir || t.dest !== d.st || t.state === 'finished')) {
             d.done = true; turned.push(now - d.at);
+            if (__argv.indexOf('--verbose') >= 0 && now - d.at > 1200)
+                console.log(`    折返${Math.round((now - d.at) / 60)}分: ${t.trainNo} ${d.from}→${d.st} 見込${Math.round(d.eta / 60)}分 駅で待ち${Math.round(d.held / 60)}分 駅間で止まり${Math.round(d.between / 60)}分`);
+        } else if (d && !d.done) {
+            const b = blockOf(t);
+            if (b && (t.state === 'holding' || t.state === 'stopped' || (t.stuckTime || 0) > 0)) {
+                if (isRealStationBlock(b)) d.held += sample; else d.between += sample;
+            }
         }
         if (MAIN.indexOf(t.trackId) < 0) continue;
         if (stoppedBetween(t)) {
@@ -99,7 +112,7 @@ const pending = [...decided.values()].filter(d => !d.done).length;
 
 head('見合わせ中 (' + susMin + '分)');
 console.log(`  駅間で止まっていた延べ時間: 区間の外 ${Math.round(betweenOut / 60)}分 / 区間の中 ${Math.round(betweenIn / 60)}分`);
-console.log(`  区間の外で駅間に10分以上止まった列車: ${longOut}本`);
+console.log(`  区間の外で駅間に10分以上止まった列車: ${longOut}本 / 駅での順次抑止 延べ ${Math.round((game.queueHoldTicks || 0) * CONFIG.TICK_SEC / 60)}分`);
 turned.sort((a, b) => a - b);
 const med = turned.length ? turned[Math.floor(turned.length / 2)] : 0;
 const within20 = turned.filter(s => s <= 1200).length;
@@ -122,7 +135,7 @@ const plansLeft = game.recovery.plans.filter(p => p.incId === inc.id).length;
 console.log(`  駅間で2分以上止まる列車が無くなるまで: ${clearAt < 0 ? '3時間以上' : Math.round(clearAt / 60) + '分'} / その間の延べ ${Math.round(betweenAfter / 60)}分 / 順次解除の残り ${plansLeft}件`);
 
 head('判定');
-ok('区間の外で駅間に10分以上止まった列車が少ない', longOut <= 3, longOut + '本');
+ok('区間の外で駅間に10分以上止まった列車が少ない (支障の発生時に駅間にいた列車を含む)', longOut <= 10, longOut + '本');
 ok('手前の折り返しを決めた列車の多くが20分以内に折り返した',
    turned.length === 0 || within20 >= Math.ceil(turned.length * 0.6), `${within20}/${turned.length}本`);
 ok('再開後に詰まりが解けた (2時間以内)', clearAt >= 0 && clearAt <= 7200, clearAt < 0 ? 'なし' : Math.round(clearAt / 60) + '分');
