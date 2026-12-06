@@ -422,3 +422,6 @@
 
 /* 指令との交信の列車番号 */
 .rd-no { font-weight: bold; white-space: nowrap; }
+
+/* 長い交信の各行の時刻 */
+.rd-lt { color: #888; font-size: 0.85em; margin-right: 0.4em; }
