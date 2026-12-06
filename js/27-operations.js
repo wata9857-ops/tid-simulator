@@ -1893,6 +1893,16 @@ OperationsManager.prototype.tryStableOvernight = function (t, stName, initial) {
     const here = this.stabledAt(stName);
     if (here.length >= cfg.max) return false;
     const morningTrack = (t.dir === cfg.dir) ? t.trackId : oppositeTrackAt(t.trackId, cfg.dir, stName);
+    /* ★本線の駅では、翌朝の向きの線路のホームのある番線を1本以上 (keepFree) 空けておく (利用者の指摘 2026-12)。
+         加古川で上りの2線とも駅泊で埋まり、朝の始発の新快速が入れずに毎朝遅れていた */
+    {
+        const keep = cfg.keepFree !== undefined ? cfg.keepFree : (cfg.line === "main" ? 1 : 0);
+        const mbk = keep ? stationBlockOn(g, morningTrack, stName) : null;
+        if (mbk) {
+            const plat = mbk.lanes.filter((x, l) => laneHasPlatform(stName, morningTrack, l)).length;
+            if (here.length + 1 > plat - keep) return false;
+        }
+    }
     if (!cfg.dest.some(d => g.fleet.canServe(t.vehicles, stName, cfg.as, morningTrack, d, null))) return false;
     // その日の最後の列車がまだ来るなら、邪魔にならない番線が残るときだけ留置する
     if (!initial && !this.stablingSafe(t, stName, cfg, morningTrack)) return false;
@@ -2075,12 +2085,14 @@ OperationsManager.prototype.placeInitialStabling = function (ct) {
             // 夜の留置と同じ判定 (stablingSafe): その駅をこれから通る列車が居なければ番線を埋めてよい。
             // 居るときは翌朝の向きの番線を1本 (大阪は minFree 本) 空けておく
             if (!this.stablingSafe(null, st, cfg, tid)) break;
-            // 発車できる番線 (ホームのある線)
-            let lane = pickRouteLane(blk, st, tid, "depart", cfg.as, h, false);
-            if (lane < 0 || blk.lanes[lane] || !laneHasPlatform(st, tid, lane)) {
+            /* 発車できる番線 (ホームのある線)。★本線の駅では、新快速が入る番線 (通り道) には置かない
+                 (加古川で始発の新快速が駅泊の編成にふさがれて毎朝遅れていた。利用者の指摘 2026-12) */
+            const avoid = cfg.line === "main" ? pickRouteLane(blk, st, tid, "arrive", "新快速", h, false) : -1;
+            let lane = pickRouteLane(blk, st, tid, "depart", cfg.as, h, cfg.line === "main");
+            if (lane < 0 || lane === avoid || blk.lanes[lane] || !laneHasPlatform(st, tid, lane)) {
                 lane = -1;
                 for (let l = 0; l < blk.lanes.length; l++) {
-                    if (!blk.lanes[l] && laneHasPlatform(st, tid, l) && canDepartTo(st, tid, l, tid)) { lane = l; break; }
+                    if (l !== avoid && !blk.lanes[l] && laneHasPlatform(st, tid, l) && canDepartTo(st, tid, l, tid)) { lane = l; break; }
                 }
             }
             if (lane < 0 || spawnConflict(g, tid, blk, lane, null, cfg.dir)) break;

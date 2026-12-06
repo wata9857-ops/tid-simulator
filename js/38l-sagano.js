@@ -80,12 +80,78 @@ function saganoKyotoBlock(g, trackId) {
 function saganoKyotoLane(label) { return stationLaneIndexOf("京都", "Sagano_Up", label); }
 /** 本線と行き来する列車が使う番線 (30番・31番) */
 const SAGANO_LINK_LABELS = ["30", "31"];
+/** はるかか (はるかは京都 30番にしか入れない) */
+function saganoIsHaruka(t) { return !!t && (/はるか/.test(t.trainNo || "") || !!(t.saganoNext && t.saganoNext.haruka)); }
+/** はるかが 30番へ向かっている (本線の上り外側線を京都へ来る) か。来るなら 30番はほかの列車に使わせない */
+function saganoHarukaComing(g) {
+    return g.trains.some(o => o.state !== "finished" && saganoIsHaruka(o) && o.saganoVia);
+}
+/** その列車が使える、本線につながる番線 (はるかは 30番だけ。ほかは 31番、はるかが来ないときだけ 30番も) */
+function saganoLinkLabelsFor(t) {
+    if (saganoIsHaruka(t)) return ["30"];
+    return saganoHarukaComing(t.game) ? ["31"] : ["31", "30"];
+}
+const SAGANO_COMMUTER_GROUPS = ["AKASHI", "ABOSHI", "MIYAHARA", "KYOTO"];
+/** 嵯峨野線に入れる編成か (京都支所の 221系・223系、特急の専用編成、工臨の機関車・貨車だけ。
+    明石支所の 207系・321系などは回送でも入れない) */
+function saganoStockOk(vehicles) {
+    /* 事業用車 (工臨の機関車・チキ・検測車・配給・保守用車。group "WORK" など) は入ってよい。
+       ふさぐのは京都支所以外の営業用の電車 (明石の 207系・321系、網干・宮原の 223系・225系など) */
+    return !!vehicles && vehicles.length > 0 && vehicles.every(v => v && (v.expressKey || v.isLoco || v.isWorkCar || v.freightKey ||
+        SAGANO_COMMUTER_GROUPS.indexOf(v.group) < 0 || (VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v)))));
+}
 /** いま京都の嵯峨野線ホームに居る列車か */
 function saganoAtKyoto(t) {
     if (!t || !isSaganoTrack(t.trackId)) return false;
     const b = (t.game.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
     return !!b && isRealStationBlock(b) && blockStationName(b) === "京都";
 }
+/* 嵯峨野線で回送になった列車 (故障・運転整理) の行き先。
+   嵯峨野線の車両所は園部の電留線だけなので、以前は京都方へ向いている列車が園部へ戻れず (方向を変えられない駅)、
+   その場で消えていた (利用者の指摘 2026-12)。
+     ・園部方へ向いている (下り) … 園部の電留線
+     ・京都方へ向いている (上り) … 京都まで走り、30・31番で方向を変えて本線の渡り線から向日町操へ
+   (修繕の要る編成も同じ。向日町操に着けば修繕の手配 (js/38b-night-work.js・js/38j-works.js) が引き取る) */
+(function () {
+    const prev = OperationsManager.prototype.nearestDepotAhead;
+    OperationsManager.prototype.nearestDepotAhead = function (train, hereName) {
+        if (!train || !isSaganoTrack(train.trackId)) return prev.call(this, train, hereName);
+        const hereIdx = fleetIndexOf(hereName);
+        if (hereIdx === null) return prev.call(this, train, hereName);
+        /* 園部に着いたが電留線に入れない (昼は半分までしか入れない) … 折り返して京都から向日町操へ */
+        if ((train.dir === 1 && hereName !== "京都") || hereName === "園部") {
+            const idx = fleetIndexOf("京都");
+            return { name: "京都", idx: idx, dist: (idx - hereIdx), ahead: true };
+        }
+        const idx = fleetIndexOf("園部");
+        return { name: "園部", idx: idx, dist: (idx - hereIdx) * train.dir, ahead: (idx - hereIdx) * train.dir > 0 };
+    };
+})();
+
+/* 嵯峨野線で回送を車両所へ向けるとき (js/15-train-depot.js の tryConvertDeadhead) に消さない。
+   園部の電留線は昼は半分までしか入れない扱いだが、回送で着いた編成は空きがあれば入れる。
+   それでも行き先が決まらないときは、京都へ向けて回送し、京都から向日町操へ入れる */
+(function () {
+    const prev = Train.prototype.tryConvertDeadhead;
+    Train.prototype.tryConvertDeadhead = function (stName) {
+        if (!isSaganoTrack(this.trackId) || this.type === "特急") return prev.call(this, stName);
+        if (stName === "園部" && depotHasRoom("園部")) { this.enterDepot("園部"); return true; }
+        const r = prev.call(this, stName);
+        if (r || stName === "京都") return r;
+        if (this.dir === -1 && !this.game.ops.moveToOppositeTrack(this, stName, 1)) { this.timer = 30; return true; }
+        if (this.dir !== 1) return false;
+        this.game.spawner.activeTrainNos.delete(this.trainNo);
+        this.type = "回送"; this.dest = "京都"; this.nextAction = "depot";
+        this.trainNo = this.game.ops.deadheadNo("M", 1);
+        this.dutyName = this.trainNo;
+        this.game.spawner.activeTrainNos.add(this.trainNo);
+        this.startName = stName; this.isFinalStop = false; this.hasStoppedAtCurrent = false; this.hasDeparted = false;
+        this.state = "waiting_start"; this.timer = 60; this.stuckTime = 0;
+        this.game.ui.updateBanner(`【運転整理】${stName}の電留線に入れないため、${this.trainNo} (回送) は京都へ向かい、向日町操へ入区します。`, "banner-orange");
+        return true;
+    };
+})();
+
 /** 京都の嵯峨野線ホームの中で、空いている番線 (labels の順) へ移す (構内の入換)。移せたら true */
 function saganoShiftLane(t, labels) {
     const b = (t.game.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
@@ -137,18 +203,20 @@ function saganoShiftLane(t, labels) {
     Train.prototype.findFreeLane = function (block, toTrack) {
         const st = block && isRealStationBlock(block) ? blockStationName(block) : null;
         if (st === "京都" && isSaganoTrack(toTrack || this.trackId) && (this.saganoVia || this.saganoLinkUsed || this.toMainline)) {
-            for (const lb of SAGANO_LINK_LABELS) {
+            for (const lb of saganoLinkLabelsFor(this)) {
                 const l = saganoKyotoLane(lb);
                 if (l >= 0 && block.lanes[l] === null) return l;
             }
             return -1;
         }
         const l = prevFind.call(this, block, toTrack);
+        if (l >= 0 && st === "京都" && isSaganoTrack(this.trackId) && platformLabelOf("京都", this.trackId, l) === "30" &&
+            saganoHarukaComing(this.game)) return -1;
         /* 深夜に 31〜33番が駅泊で埋まっているときは、はるかの終わった 30番に入れる (着いたら園部へ回送) */
         if (l < 0 && st === "京都" && isSaganoTrack(this.trackId) && this.dir === 1) {
             const h = (this.game.currentTime / 3600) % 24;
             const l30 = saganoKyotoLane("30");
-            if ((h >= 23.0 || h < 5.0) && l30 >= 0 && block.lanes[l30] === null) return l30;
+            if ((h >= 23.0 || h < 5.0) && l30 >= 0 && block.lanes[l30] === null && !saganoHarukaComing(this.game)) return l30;
         }
         return l;
     };
@@ -183,8 +251,8 @@ function saganoShiftLane(t, labels) {
 STATION_PLATFORM_USE[SAGANO_KYOTO_KEY] = {
     "普通": { normal: ["32", "33", "31"] },
     "快速": { normal: ["32", "33", "31"] },
-    "特急": { normal: ["33", "32", "31", "30"] },
-    "回送": { normal: ["31", "32", "33", "30"] }
+    "特急": { normal: ["33", "32", "31"] },
+    "回送": { normal: ["31", "32", "33"] }
 };
 
 /* ------------------------------------------------------------------ 京都の発車の枠 (時刻表)
@@ -285,7 +353,12 @@ function saganoKyotoStabled(g) {
         const nx = this.saganoNext;
         if (nx) {
             if (nx.toMainline || nx.haruka) {
-                if (!saganoShiftLane(this, SAGANO_LINK_LABELS)) { this.timer = 30; return; }
+                if (!saganoShiftLane(this, saganoLinkLabelsFor(this))) { this.timer = 30; return; }
+            }
+            /* 嵯峨野線に入れない編成 (207系・321系など) の回送は、嵯峨野線へ入れずに本線へ返す */
+            if (!nx.toMainline && !nx.haruka && !nx.slot && !saganoStockOk(this.vehicles)) {
+                if (!saganoShiftLane(this, saganoLinkLabelsFor(this))) { this.timer = 30; return; }
+                nx.type = "回送"; nx.dest = "向日町操"; nx.nextAction = "depot"; nx.toMainline = true;
             }
             if (!saganoTurnAtKyoto(this)) { this.timer = 30; return; }
             this.saganoNext = null;
@@ -303,7 +376,7 @@ function saganoKyotoStabled(g) {
                 sp.harukaTurnAt = now;
             } else if (nx.slot) {
                 // 受け持つはずの枠がもう埋まっている送り込み回送は、向日町操へ戻る
-                if (!saganoShiftLane(this, SAGANO_LINK_LABELS)) { this.saganoNext = nx; this.timer = 30; return; }
+                if (!saganoShiftLane(this, saganoLinkLabelsFor(this))) { this.saganoNext = nx; this.timer = 30; return; }
                 this.type = "回送"; this.dest = "向日町操"; this.nextAction = "depot"; this.toMainline = true;
                 this.trainNo = sp.generateTrainNumber("回送", -1, "京都", this.trackId, "向日町操");
             } else {
@@ -322,6 +395,30 @@ function saganoKyotoStabled(g) {
             return;
         }
 
+        /* 運用を終えて車両所へ入る列車 (故障で回送になった列車・修繕の入場など) は、
+           30・31番から渡り線を通って向日町操 (吹田総合車両所京都支所) へ回送する */
+        if (this.nextAction === "depot" && this.type !== "特急" && !saganoIsHaruka(this) && !this.saganoNoRoute) {
+            if (!saganoShiftLane(this, saganoLinkLabelsFor(this))) {
+                this.saganoDepotWait = (this.saganoDepotWait || 0) + 1;
+                if (this.saganoDepotWait < 20) { this.timer = 30; return; }
+                this.saganoNoRoute = true;          // 30・31番が空かない … 園部の電留線へ (下の処理)
+            } else {
+                if (!saganoTurnAtKyoto(this)) { this.timer = 30; return; }
+                sp.activeTrainNos.delete(this.trainNo);
+                const old = this.trainNo;
+                this.type = "回送"; this.dest = "向日町操"; this.nextAction = "depot"; this.toMainline = true;
+                this.trainNo = sp.generateTrainNumber("回送", -1, "京都", this.trackId, "向日町操");
+                this.dutyName = this.trainNo;
+                sp.activeTrainNos.add(this.trainNo);
+                this.startName = "京都"; this.saganoDepotWait = 0;
+                this.state = "waiting_start"; this.timer = 300;
+                this.hasDeparted = false; this.hasStoppedAtCurrent = false; this.isFinalStop = false; this.stuckTime = 0;
+                this.saganoToDepot = "向日町操";
+                g.ui.updateBanner(`【嵯峨野線】${old} は京都 ${stabledPlatformLabel(this)}で方向を変え、${this.trainNo} として向日町操へ入区します。`, "banner-blue");
+                return;
+            }
+        }
+
         if (this.type === "特急") {
             const s = sp.saganoNextSlot(true, 480, 5400);
             if (s) {
@@ -330,7 +427,7 @@ function saganoKyotoStabled(g) {
                 return;
             }
             // 折り返す下りが無い … 30番・31番へ移って、渡り線から向日町操へ回送 (夜を明かす)
-            if (!saganoShiftLane(this, SAGANO_LINK_LABELS)) { this.timer = 60; return; }
+            if (!saganoShiftLane(this, saganoLinkLabelsFor(this))) { this.timer = 60; return; }
             if (!saganoTurnAtKyoto(this)) { this.timer = 30; return; }
             sp.activeTrainNos.delete(this.trainNo);
             const old = this.trainNo;
@@ -350,7 +447,7 @@ function saganoKyotoStabled(g) {
         if (local && this.nextAction !== "depot") {
             const s = sp.saganoNextSlot(false, 240);
             const lead = s ? s.at - now : Infinity;
-            if (s && lead <= 75 * 60) {
+            if (s && lead <= 40 * 60) {
                 if (!saganoTurnAtKyoto(this)) { this.timer = 30; return; }
                 saganoTakeSlot(this, s);
                 return;
@@ -358,7 +455,7 @@ function saganoKyotoStabled(g) {
             /* 深夜 (次の枠が翌朝) … 31〜33番で朝まで駅泊し、その枠の始発になる */
             const night = (h >= 22.5 || h < 4.5);
             const lb = platformLabelOf("京都", this.trackId, blk.lanes.indexOf(this));
-            if (s && night && saganoKyotoStabled(g).length < 3 && ["31", "32", "33"].indexOf(lb) >= 0) {
+            if (s && night && saganoKyotoStabled(g).length < SAGANO_KYOTO_STABLE_MAX && SAGANO_KYOTO_STABLE_LANES.indexOf(lb) >= 0) {
                 if (!saganoTurnAtKyoto(this)) { this.timer = 30; return; }
                 saganoStableAtKyoto(this, s, false);
                 return;
@@ -374,6 +471,7 @@ function saganoKyotoStabled(g) {
             this.startName = "京都";
             this.state = "waiting_start"; this.timer = 300;
             this.hasDeparted = false; this.hasStoppedAtCurrent = false; this.isFinalStop = false; this.stuckTime = 0;
+            this.saganoToDepot = "園部";
             g.ui.updateBanner(`【嵯峨野線】${old} は京都で運用を終え、${this.trainNo} として園部の電留線へ回送します。`, "banner-blue");
             return;
         }
@@ -384,7 +482,11 @@ function saganoKyotoStabled(g) {
     };
 })();
 
-/** 京都の 31〜33番で朝まで駅泊させる (枠 s の 15分前に列車番号を付ける) */
+/* 京都の嵯峨野線ホームの駅泊は 2本まで、33番・32番だけ (31番・30番は朝の発着に空けておく。
+   以前は 31〜33番の3本で、朝まで番線が埋まって列車が出入りできなくなった) */
+const SAGANO_KYOTO_STABLE_MAX = 2;
+const SAGANO_KYOTO_STABLE_LANES = ["33", "32"];
+/** 京都の 32・33番で朝まで駅泊させる (枠 s の 15分前に列車番号を付ける) */
 function saganoStableAtKyoto(t, s, initial) {
     const g = t.game;
     const oldNo = t.trainNo;
@@ -483,6 +585,12 @@ function saganoAdjustCars(t, s) {
             if (add) t.vehicles.push(add[0]);
         } else if (cars === 8 && !s.want8 && t.vehicles.length === 2) {
             fl.release("京都", [t.vehicles.pop()]);
+        } else if (cars === 6 && s.type === "普通" && !s.want8 && !((s.at / 3600) % 24 >= 6.5 && (s.at / 3600) % 24 < 9.0) &&
+                   !((s.at / 3600) % 24 >= 17.0 && (s.at / 3600) % 24 < 19.5)) {
+            // ラッシュ以外の普通は 4両。6両で着いたら京都で 4両の編成に差し替える
+            const prof = fl.profileFor("京都", s.type, "Sagano_Down", s.dest, t.trainNo);
+            const four = fl.findOne(fleetHomeOf("京都"), prof, 4, t.vehicles, true, false);
+            if (four) { fl.release("京都", t.vehicles.splice(0, t.vehicles.length)); t.vehicles.push(four[0]); }
         }
     } catch (e) { /* 増解結できなければそのまま */ }
 }
@@ -516,6 +624,7 @@ Spawner.prototype.checkSaganoSpawns = function (ct) {
     // 起動の朝: 京都の 31〜33番に夜を明かした編成を置く (けさの始発の枠に充てる)
     if (!this.saganoDay1) { this.saganoDay1 = true; this.saganoPlaceInitial(ct); }
     this.saganoSlotStep(ct);
+    this.saganoRelieve(ct);
 
     if (!ttInService("sagano", h)) return;
     const head = (trackId, st) => {
@@ -545,8 +654,13 @@ Spawner.prototype.checkSaganoSpawns = function (ct) {
         if (d.done || ct < d.at) continue;
         if (ct > d.at + 3600) { d.done = true; continue; }
         if (d.kind === "in") {
+            /* 嵯峨野線へ入る回送なので、京都支所の 221系・223系を先に選んでおく
+               (向日町操の予備車には明石支所の 207系・321系も居る。それを使うと嵯峨野線に入ってしまう) */
+            const no = this.generateTrainNumber("回送", 1, "向日町操", "Up_Out", "京都");
+            const vs = g.fleet.assign("向日町操", "普通", "Sagano_Down", "園部", no, { noBorrow: true });
+            if (!vs || !vs.length || !saganoStockOk(vs)) { if (vs && vs.length) g.fleet.release("向日町操", vs); d.at = ct + 600; continue; }
             const ok = g.addTrain({ type: "回送", dir: 1, trackId: "Up_Out", dest: "京都", startName: "向日町操", nextAction: "sagano_turn",
-                                    name: this.generateTrainNumber("回送", 1, "向日町操", "Up_Out", "京都"),
+                                    name: no, vehicles: vs,
                                     saganoVia: true, saganoNext: { type: "回送", dest: "園部", nextAction: "depot" } });
             if (ok !== false) d.done = true;
         } else {
@@ -604,6 +718,48 @@ Spawner.prototype.saganoSlotStep = function (ct) {
     }
 };
 
+/** 京都の嵯峨野線ホームが満線で、上りが手前で待っているとき、発車まで間のある列車 (駅泊を含む) を園部へ回送して番線を空ける */
+Spawner.prototype.saganoRelieve = function (ct) {
+    const g = this.game;
+    if (ct < (this.saganoRelieveNext || 0)) return;
+    this.saganoRelieveNext = ct + 60;
+    const kb = saganoKyotoBlock(g, "Sagano_Up");
+    if (!kb) return;
+    const free = ["31", "32", "33"].some(lb => { const l = saganoKyotoLane(lb); return l >= 0 && kb.lanes[l] === null; });
+    if (free) { this.saganoFullSince = null; return; }
+    const blks = g.trackMgr.blocks["Sagano_Up"];
+    let waiting = false;
+    for (let k = 1; k <= 3; k++) {
+        const b = blks[kb.index - k];
+        if (b && b.lanes.some(o => o && o.dir === 1 && (o.state !== "running" || o.stuckTime > 60))) waiting = true;
+    }
+    if (!waiting) { this.saganoFullSince = null; return; }
+    if (this.saganoFullSince === null || this.saganoFullSince === undefined) this.saganoFullSince = ct;
+    if (ct - this.saganoFullSince < 240) return;
+    // 発車まで いちばん間のある普通・快速・駅泊 (6分以上先) を選ぶ
+    let best = null, bestLead = 360;
+    for (const o of kb.lanes) {
+        if (!o || o.dir !== -1 || o.state !== "waiting_start" || saganoIsHaruka(o) || o.type === "特急" || o.toMainline) continue;
+        const s = o.saganoSlot;
+        const lead = s ? s.at - ct : o.timer;
+        if (lead > bestLead) { bestLead = lead; best = o; }
+    }
+    if (!best) return;
+    const s = best.saganoSlot;
+    if (s) { s.train = null; best.saganoSlot = null; }
+    g.spawner.activeTrainNos.delete(best.trainNo);
+    const old = best.trainNo || "留置の編成";
+    best.saganoStable = false;
+    best.type = "回送"; best.dest = "園部"; best.nextAction = "depot";
+    best.trainNo = this.generateTrainNumber("回送", -1, "京都", best.trackId, "園部");
+    best.dutyName = best.trainNo;
+    g.spawner.activeTrainNos.add(best.trainNo);
+    best.timer = 30; best.hasDeparted = false;
+    this.saganoFullSince = null;
+    this.saganoRelieved = (this.saganoRelieved || 0) + 1;
+    g.ui.updateBanner(`【嵯峨野線】京都の嵯峨野線ホームが満線のため、${old} を ${best.trainNo} として園部へ回送し番線を空けます。`, "banner-orange");
+};
+
 /** 受け持つ列車の居ない枠の列車を、京都の嵯峨野線ホームで出す */
 Spawner.prototype.saganoSpawnSlot = function (s, ct) {
     const g = this.game;
@@ -631,7 +787,7 @@ Spawner.prototype.saganoPlaceInitial = function (ct) {
     if (!kb) return;
     const slots = this.saganoSlotsOf(Math.floor(ct / 86400)).filter(s => !s.exp && !s.done && !saganoSlotHolder(s));
     let k = 0;
-    for (const lb of ["31", "32", "33"]) {
+    for (const lb of SAGANO_KYOTO_STABLE_LANES.slice(0, SAGANO_KYOTO_STABLE_MAX)) {
         const s = slots[k];
         const lane = saganoKyotoLane(lb);
         if (!s || lane < 0 || kb.lanes[lane]) continue;
@@ -664,7 +820,7 @@ Spawner.prototype.saganoPlaceInitial = function (ct) {
     const prev = GameSystem.prototype.addTrain;
     GameSystem.prototype.addTrain = function (config) {
         const want = config && config.startName === "京都" && isSaganoTrack(config.trackId)
-            ? (config.toMainline ? SAGANO_LINK_LABELS : (config.saganoLane || null)) : null;
+            ? (config.toMainline ? (/はるか/.test(config.name || "") ? ["30"] : ["31"]) : (config.saganoLane || null)) : null;
         const saved = globalThis.__saganoLaneWant;
         globalThis.__saganoLaneWant = want;
         let r;

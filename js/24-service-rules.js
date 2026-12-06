@@ -444,6 +444,17 @@ const SERVICE_RULES = [
                           minCars: 4, label: "嵯峨野線" })
     },
     {
+        id: "sagano-deadhead",
+        label: "嵯峨野線の回送・臨時 (京都支所の221系/223系のみ)",
+        /* ★嵯峨野線に明石支所の 207系・321系の回送が入っていた (利用者の指摘 2026-12)。
+             嵯峨野線を走る回送も京都支所の 221系・223系だけにする (事業用車 group "WORK" は入ってよい)。特急編成の回送は上の express-deadhead、
+             工臨の機関車は isStockDeadhead で通る */
+        when: (c) => c.isSagano && (c.type === "回送" || c.type === "臨時"),
+        profile: () => ({ groups: ["KYOTO", "WORK"],
+                          pred: (v) => v.group === "WORK" || (VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v))),
+                          minCars: 1, label: "嵯峨野線の回送" })
+    },
+    {
         id: "kosei-local",
         label: "湖西線の普通 (京都支所の221系/223系のみ)",
         when: (c) => c.isKosei && c.type === "普通",
