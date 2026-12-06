@@ -528,6 +528,8 @@ function depBoardPanelKeys(game, name) {
 function depBoardRouteOf(p, k, name) {
     const t = p.train, cur = p.stops[k];
     const dirOf = (e) => trackDirOf(e.trackId) || t.dir;
+    /* ★はるかは京都の30番 (嵯峨野線の頭端式ホーム) に着くが、JR京都線を大阪方面へ走る列車。嵯峨野線の面に出さない (利用者の指摘 2026-12) */
+    if (t.type === "特急" && /はるか/.test(t.trainNo || "")) return "main|" + (t.dir === 1 ? 1 : -1);
     const famCur = depBoardFamily(cur.trackId);
     // 分岐線の駅 (分岐する駅ではない) は、その線の面
     if (famCur !== "main" && depBoardBranchPos(famCur, name) !== undefined) return famCur + "|" + dirOf(cur);
@@ -600,7 +602,8 @@ function departureBoardData(game, stName, maxRows) {
                 typeLabel: (t.type === "特急" ? (t.trainNo || "特急") : trainTypeLabel(t)),
                 colorKey: trainColorKey(t), dest: t.dest || "", cars: depBoardCars(t),
                 platform: etaPlatformOf(snap, e), delayMin: delayMin, notes: notes, here: !!e.here,
-                via: depBoardViaRoute(x.plan, x.plan.stops.indexOf(e), stName, key)
+                // 普通は行先に「○○方面」を付けない (利用者の指摘 2026-12)
+                via: t.type === "普通" ? "" : depBoardViaRoute(x.plan, x.plan.stops.indexOf(e), stName, key)
             };
         });
         const info = depBoardPanelInfo(stName, key);
@@ -793,10 +796,14 @@ function depBoardRowHtml(r, kind, panel) {
     const via = [...r.dest].length <= 2 ? via0 : "";
     // 方面の付かない2〜3字の行先は、4字ぶんの幅に均等割り付け (「京　都」「西 明 石」。利用者の指摘 2026-12)
     const jt = !via && r.dest.length >= 2 && r.dest.length <= 3 && !/[\x20-\x7e]/.test(r.dest);
+    // 湖西線経由の列車は「○○方面」ではなく「湖西経由」(例: 湖西経由敦賀。利用者の指摘 2026-12)
+    //   湖西線の駅を方面にするとき (これから湖西線へ入る列車) だけ。湖西線から来て神戸線へ行く列車は通常の方面
+    const kosei = !!(via && r.train && r.train.isKoseiRoute && depBoardBranchPos("kosei", via) !== undefined);
     const destJa = jt ? `<span class="dbd-jt">${esc(r.dest)}</span>`
-                      : (via ? `${esc(via)}<small class="dbd-hou">方面</small>` : "") + esc(r.dest);
+                      : (kosei ? `湖西<small class="dbd-hou">経由</small>`
+                               : via ? `${esc(via)}<small class="dbd-hou">方面</small>` : "") + esc(r.dest);
     // 均等割り付けの幅は 4字ぶん (主要駅の発車標は少し狭めて 3.6字ぶん。css の .is-lcd .dbd-jt と同じ)
-    const destW = jt ? (kind === "lcd" ? 3.6 : 4) : depBoardTextWidth(via + r.dest) - (via ? 0.8 : 0);
+    const destW = jt ? (kind === "lcd" ? 3.6 : 4) : depBoardTextWidth((kosei ? "湖西" : via) + r.dest) - (via ? 0.8 : 0);
     const destEn = depBoardDestEn(r.dest);
     const destCell = depBoardAltHtml(depBoardSqueezeHtml(destJa, destW, cap.dest, "center"),
                                      destEn && depBoardSqueezeHtml(esc(destEn), depBoardTextWidth(destEn), cap.dest, "center"));

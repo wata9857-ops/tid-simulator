@@ -162,11 +162,12 @@ const checkVia = (label) => {
             const route = di >= 0 ? names.slice(0, di) : names;
             const hub = route.some(x => x !== r.dest && DEP_BOARD_HUB_SET.indexOf(x) >= 0 && !(r.train.isKoseiRoute && x === '米原'));
             if (r.via) withVia++;
-            if (hub && !r.via) miss.push(st + ' ' + r.typeLabel + ' ' + r.dest);
+            if (r.train.type === '普通' && r.via) miss.push(st + ' 普通に方面 ' + r.dest);   // 普通は方面を付けない
+            if (hub && !r.via && r.train.type !== '普通') miss.push(st + ' ' + r.typeLabel + ' ' + r.dest);
             if (r.train.isKoseiRoute && r.via === '米原') badKosei.push(st + ' ' + r.dest);
             // 方面を出すのは行先が2字以下のときだけ (3字以上は行先だけ)
             const h = depBoardRowHtml(r, 'lcd', p);
-            const shown = /class="dbd-hou">方面/.test(h);
+            const shown = /class="dbd-hou">(方面|経由)/.test(h);   // 湖西線経由は「湖西経由」
             if (r.via && [...r.dest].length <= 2 && !shown) noShow.push(st + ' ' + r.dest);
             if ([...r.dest].length >= 3 && shown) noShow.push(st + ' ' + r.dest + ' (3字以上なのに方面)');
         }));
