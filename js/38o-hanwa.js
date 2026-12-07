@@ -358,9 +358,10 @@ const HANWA_LEAD = {
     kt:    50 * 60,     // 関西空港 → 天王寺 (はるか上り)
     wt:    70 * 60,     // 和歌山 → 天王寺 (くろしお上り)
     wk:    40 * 60,     // 和歌山 → 日根野 (紀州路快速の部分列車。日根野で 3分待つぶんを含む)
-    kh:    12 * 60      // 関西空港 → 日根野 (関空快速の部分列車)
+    kh:    12 * 60,     // 関西空港 → 日根野 (関空快速の部分列車)
+    feed:  75 * 60      // 日根野支所 (鳳派出所) → 天王寺 (送り込みの回送)
 };
-const HANWA_LEAD_REF = { kyoto: "天王寺", shin: "天王寺", loop: "天王寺", kt: "天王寺", wt: "天王寺", wk: "日根野", kh: "日根野" };
+const HANWA_LEAD_REF = { kyoto: "天王寺", shin: "天王寺", loop: "天王寺", kt: "天王寺", wt: "天王寺", wk: "日根野", kh: "日根野", feed: "天王寺" };
 const HANWA_LEAD_MARGIN = { wk: 180, kh: 120 };
 function hanwaLearn(t, refName) {
     const k = t.hanwaLeadKey;
@@ -700,6 +701,13 @@ function hanwaTurnBack(t) {
     /* 天王寺の阪和線ホーム (頭端) … 次の天王寺発の枠 (45分以内)。深夜は駅泊。どちらも無ければ鳳派出所へ回送 */
     if (st === "天王寺") {
         if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+        // 送り込みの回送 … 受け持つはずの枠に入る
+        const nx = t.hanwaNext;
+        if (nx && nx.slot && !nx.slot.done && !hanwaHolder(nx.slot)) {
+            hanwaLearn(t, st);
+            hanwaTake(t, nx.slot, st);
+            return true;
+        }
         const two = (t.vehicles || []).length >= 2;
         const s = sp.hanwaNextSlot(["tn"], 4 * 60, 45 * 60, x => !x.kishuDest || two);
         if (s) { hanwaTake(t, s, st); return true; }
@@ -897,6 +905,7 @@ function hanwaSplitStep(t) {
             this.dest = "天王寺";
             this.isFinalStop = false;
         }
+        if (this.hanwaLeadKey && !this.hanwaDepAt && this.hasDeparted && this.state === "running") this.hanwaDepAt = this.game.currentTime;
         if (this.hanwaLeadKey && !this.hanwaLeadDone && this.state === "stopped") {
             const here = hanwaHere(this);
             if (here) hanwaLearn(this, here);
@@ -1043,7 +1052,14 @@ Spawner.prototype.hanwaSlotStep = function (ct) {
         if (ct > at + 1800) { s.done = true; s.missed = true; hanwaNote(g, "missed", s, null); continue; }
         if (ct < s.nextTry) continue;
         switch (s.kind) {
-            case "tn":   if (ct >= at - 180) this.hanwaFill(s, "天王寺", "Hanwa_Up", 1, (s.ureshi || s.kishuDest) ? 8 : 0); break;
+            case "tn": {
+                /* 天王寺には車両所が無い。着く上りで足りないときは、日根野支所 (鳳派出所) から送り込みの回送を出す */
+                const feeder = s.feeder && g.trains.find(o => o.state !== "finished" && o.hanwaNext && o.hanwaNext.slot === s);
+                if (!feeder && ct >= at - HANWA_LEAD.feed - 300 && ct < at - 15 * 60 && !hanwaTnSupplied(this, s)) this.hanwaFeed(s);
+                // 送り込みが間に合わない・出せなかったときの最後の受け皿 (天王寺で出す)
+                if (!feeder && ct >= at - 180) this.hanwaFill(s, "天王寺", "Hanwa_Up", 1, (s.ureshi || s.kishuDest) ? 8 : 0);
+                break;
+            }
             case "hn":   if (ct >= at - 240) this.hanwaFill(s, "日根野", "Hanwa_Down", -1, 0); break;
             case "kankuUp": if (ct >= at - 120) this.hanwaFill(s, "関西空港", "Kanku_Down", -1, 4); break;
             case "loop":
@@ -1073,6 +1089,57 @@ Spawner.prototype.hanwaSlotStep = function (ct) {
             }
         }
     }
+};
+/** 天王寺発の枠 s の時刻までに、天王寺に着いて枠を受け持てる列車が足りているか (早い枠から順に割り当てて見る) */
+function hanwaTnSupplied(sp, s) {
+    const g = sp.game, now = g.currentTime;
+    const tnIdx = 59 * UNITS_PER_STATION;
+    const eta = [];
+    for (const o of g.trains) {
+        if (o.state === "finished" || o.trackId !== "Hanwa_Down" || o.dest !== "天王寺" || o.type === "特急") continue;
+        if (o.hanwaNext && o.hanwaNext.slot) continue;                 // ほかの枠への送り込み
+        if (o.hanwaSlot && !o.hanwaSlot.done && o.hanwaSlot.kind === "tn") continue;
+        const gaps = Math.max(0, (o.currBlockIndex - tnIdx) / UNITS_PER_STATION);
+        eta.push(now + gaps * 150 + (hanwaHere(o) === "天王寺" ? 0 : 300));
+    }
+    eta.sort((a, b) => a - b);
+    const need = hanwaAllSlots(sp).filter(x => x.kind === "tn" && !x.done && !hanwaHolder(x) && !x.feeder && x.ref <= s.ref)
+                                  .sort((a, b) => a.ref - b.ref);
+    let k = 0;
+    for (const x of need) {
+        const ok = k < eta.length && eta[k] <= x.ref - 240;
+        if (x === s) return ok;
+        if (ok) k++;
+    }
+    return true;
+}
+/** 天王寺発の枠 s のための送り込みの回送 (日根野支所・鳳派出所 → 天王寺) */
+Spawner.prototype.hanwaFeed = function (s) {
+    const g = this.game;
+    s.nextTry = g.currentTime + 120;
+    const from = DEPOTS["鳳"] ? "鳳" : "日根野";
+    const cars = (s.ureshi || s.kishuDest) ? 8 : 0;
+    const vs = (() => {
+        let v = g.fleet.assign(from, s.type, "Hanwa_Down", "天王寺", "", { noBorrow: true });
+        if (v && v.length && cars === 8 && v.reduce((a, x) => a + x.cars, 0) === 4) {
+            try {
+                const prof = g.fleet.profileFor(from, s.type, "Hanwa_Down", "天王寺", "");
+                const add = g.fleet.findOne(fleetHomeOf(from), prof, 4, v, true, true);
+                if (add) v.push(add[0]);
+            } catch (e) { /* 4両のまま */ }
+        }
+        return v && v.length ? v : null;
+    })();
+    if (!vs) return false;
+    const t = hanwaSpawn(g, { type: "回送", dir: -1, trackId: "Hanwa_Down", startName: from, dest: "天王寺",
+                              nextAction: "hanwa_turn", vehicles: vs, hanwaNext: { slot: s } });
+    if (!t) return false;
+    t.hanwaNext = { slot: s };
+    t.hanwaLeadKey = "feed"; t.hanwaLeadDone = false;
+    s.feeder = t.trainNo;
+    g.hanwaFeeds = (g.hanwaFeeds || 0) + 1;
+    hanwaNote(g, "feed", s, t);
+    return true;
 };
 /** 受け持つ列車の居ない枠の列車を、始発の駅で出す */
 Spawner.prototype.hanwaFill = function (s, start, trackId, dir, cars, asTennoji) {
