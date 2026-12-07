@@ -205,7 +205,7 @@ function dutyCompareId(a, b) {
 }
 
 /* 車両所の並び順 (画面の一覧もこの順に出す) */
-const DUTY_GROUP_ORDER = ["ABOSHI", "AKASHI", "MIYAHARA", "KYOTO"];
+const DUTY_GROUP_ORDER = ["ABOSHI", "AKASHI", "MIYAHARA", "KYOTO", "MORINOMIYA", "HINENO", "NARA"];
 
 /**
  * 「所属・形式」ごとにまとめた編成の一覧を返す。
