@@ -688,8 +688,15 @@ Spawner.prototype.higashiSlotStep = function (ct) {
 Spawner.prototype.higashiSpawnSlot = function (s, ct) {
     const g = this.game;
     s.nextTry = ct + 60;
-    // 送り込みの回送が大阪へ向かっているあいだは待つ
-    if (s.rapid && s.feed && g.trains.some(o => o.state !== "finished" && o.trainNo === s.feed && o.higashiFeed === s) && ct < s.at + 600) return false;
+    /* 送り込みの回送が大阪の近く (新大阪〜JR野江・梅田貨物線) まで来ていれば待つ。
+       まだ遠い (久宝寺の 3番が空かずに大和路線で待っているなど) ときは、待たずに大阪で編成を出し、
+       送り込みの回送は大阪に着いてから奈良支所へ帰す (以前は待ち続けて、夕方の奈良行きが半分出なかった) */
+    if (s.rapid && s.feed) {
+        const f = g.trains.find(o => o.state !== "finished" && o.trainNo === s.feed && o.higashiFeed === s);
+        const near = f && (/^UmedaN_/.test(f.trackId) || (f.trackId === "Higashi_Down" && f.currBlockIndex <= 52 * UNITS_PER_STATION));
+        if (near && ct < s.at + 600) return false;
+        if (f) f.higashiFeed = null;
+    }
     const trackId = s.st === "大阪" ? "UmedaN_Up" : "Higashi_Down";   // 大阪 (うめきた) は梅田貨物線の上
     const vs = higashiTakeStock(g, s.st, s.type, trackId, s.dest, s.name);
     if (!vs) return false;
