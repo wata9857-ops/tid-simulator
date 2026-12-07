@@ -131,6 +131,11 @@ const YJ_RUN = {
 };
 
 /* ------------------------------------------------------------------ 小さな道具 */
+/** 天王寺の環状線ホームから内回り (寺田町・鶴橋・京橋方) へ出る線路。
+    環状線を 大阪〜天王寺 で折りたたむ配置なら LoopE_Down、寺田町・福島で折りたたむ配置 (天王寺が西九条方の段の途中) なら LoopW_Up */
+function yjLoopUpTrack() {
+    return (typeof lineStationIdx === "function" && lineStationIdx("loop_e", "天王寺") !== undefined) ? "LoopE_Down" : "LoopW_Up";
+}
 function isYamatojiTrack(tid) { return /^Yamatoji_/.test(tid || ""); }
 function yjBlockName(g, t) {
     const b = (g.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
@@ -234,8 +239,9 @@ Spawner.prototype.yjSlotsOf = function (day) {
         if (e.kind === "raku" || e.kind === "direct") return;
         const loop = (e.kind === "section" || e.kind === "yamatoji");
         const at = loop ? e.t - R.loopUp : e.t - R.nambaToTennoji[e.kind];
+        // 天王寺の環状線ホームから内回り (寺田町・京橋方) へ出る線路
         mk({ at: at, origin: loop ? "天王寺" : "JR難波", dir: 1, kind: e.kind, dest: e.dest, ureshi: e.ureshi,
-             ref: e.t, refName: "天王寺", track: loop ? "LoopE_Down" : "Yamatoji_Up" });
+             ref: e.t, refName: "天王寺", track: loop ? yjLoopUpTrack() : "Yamatoji_Up" });
     });
     // 奈良始発の加茂行き (天王寺からの加茂行きに当たらないもの)
     const kamoUsed = {};
@@ -296,6 +302,17 @@ Spawner.prototype.yjNextSlot = function (origin, dir, minLead, maxLead, accept) 
 };
 
 /** 列車に枠の種別・行先・番号を付けて、枠の時刻に出るよう待たせる */
+/** 列車に枠の種類・行先を付ける (番号・状態は触らない) */
+function yjMark(t, s) {
+    t.yjKind = s.kind;
+    t.type = s.kind === "local" ? "普通" : "快速";
+    t.dest = s.dest;
+    t.yjLoopRun = !!s.loopRun;
+    t.yjLoopTurned = false;
+    t.ureshi = !!s.ureshi;
+    t.nextAction = "turnback";
+    t.yjSlot = s; s.train = t; s.claimed = true;
+}
 function yjTakeSlot(t, s, startName, departAt, keepNo) {
     const g = t.game, sp = g.spawner;
     if (!keepNo) sp.activeTrainNos.delete(t.trainNo);
@@ -446,6 +463,11 @@ function yjHide(t, poolName, readyAt) {
     const prev = OperationsManager.prototype.canReach;
     OperationsManager.prototype.canReach = function (train) {
         if (train && train.yjKind && YJ_BEYOND.indexOf(train.dest) >= 0 && train.trackId === "Yamatoji_Up") return true;
+        /* 環状線を回る列車 (天王寺の環状線ホームから内回りで出て大和路線へ・新今宮から外回りで回って天王寺へ) は、
+           線路と直通・乗り移りをたどって見る (以前の判定は天王寺の位置を取り違えて「着けない」とし、行先を草津に変えていた) */
+        if (train && (train.yjKind || train.yjKaiso) && branchLineOfTrack(train.trackId) && train.state !== "in_depot") {
+            return lineReachable(this.game.trackMgr.blocks, train.trackId, Math.floor(train.currBlockIndex / UNITS_PER_STATION), train.dest);
+        }
         return prev.call(this, train);
     };
 })();
@@ -466,9 +488,12 @@ function yjHide(t, poolName, readyAt) {
 /* ------------------------------------------------------------------ 列車を出す */
 Spawner.prototype.yjVehicles = function (origin, type, track, dest, name) {
     const g = this.game;
-    const home = (globalThis.__YJ_BORROW_FROM) || origin;
+    /* 留置場のある駅 (奈良) はその在庫から。JR難波・王寺・天王寺 (王寺電留・JR難波の引上線・天王寺の引上線は留置場として無い) は
+       奈良支所の在庫から借りて始発駅に置く (割り切り。README) */
+    const own = !!DEPOTS[origin];
+    const home = globalThis.__YJ_BORROW_FROM || (own ? origin : "奈良");
     let vs = null;
-    try { vs = g.fleet.assign(home, type, track, dest, name, { noBorrow: !globalThis.__YJ_BORROW_FROM }); } catch (e) { vs = null; }
+    try { vs = g.fleet.assign(home, type, track, dest, name, { noBorrow: own && !globalThis.__YJ_BORROW_FROM }); } catch (e) { vs = null; }
     return (vs && vs.length) ? vs : null;
 };
 /** 受け持つ列車の居ない枠の列車を始発駅で出す */
@@ -485,7 +510,7 @@ Spawner.prototype.yjSpawnSlot = function (s, ct) {
     }
     if (!vs) vs = this.yjVehicles(s.origin, type, s.track, s.dest, name);
     if (!vs) { this.activeTrainNos.delete(name); this.yjStats = this.yjStats || {}; this.yjStats.noStock = (this.yjStats.noStock || 0) + 1; return false; }
-    const ok = g.addTrain({ type: type, dir: s.dir, trackId: s.track, dest: s.dest, startName: s.origin, name: name,
+    const ok = g.addTrain({ type: type, dir: trackDirOf(s.track) || s.dir, trackId: s.track, dest: s.dest, startName: s.origin, name: name,
                             nextAction: "turnback", vehicles: vs });
     const t = ok !== false ? g.trains.find(o => o.state !== "finished" && o.trainNo === name) : null;
     if (!t) {
@@ -494,6 +519,13 @@ Spawner.prototype.yjSpawnSlot = function (s, ct) {
         return false;
     }
     if (fromPool) this.yjPools["天王寺"].splice(this.yjPools["天王寺"].indexOf(fromPool), 1);
+    if (t.state === "in_depot") {
+        // 留置場 (奈良支所) から出区して枠の列車になる
+        yjMark(t, s);
+        t.depotOutConfig = { type: t.type, dest: t.dest, trainNo: t.trainNo, dir: t.dir, dutyName: t.trainNo };
+        t.timer = Math.max(15, s.at - ct - 150);
+        return true;
+    }
     yjTakeSlot(t, s, s.origin, null, true);
     t.timer = Math.max(15, s.at - ct);
     return true;
@@ -550,7 +582,8 @@ Spawner.prototype.yjStep = function (ct) {
             if (s.claimed && !s.train) continue;   // 加茂から戻る編成が受け持つ
             if (s.claimed && s.train && s.train.state === "finished") s.claimed = false;
             if (ct > s.at + 1800) { s.done = true; s.missed = true; continue; }
-            if (ct < s.at - 90 || ct < s.nextTry) continue;
+            const lead = DEPOTS[s.origin] ? 600 : 90;   // 留置場から出る列車は出区のぶん早く手配する
+            if (ct < s.at - lead || ct < s.nextTry) continue;
             this.yjSpawnSlot(s, ct);
         }
     }
@@ -576,5 +609,28 @@ Spawner.prototype.yjStep = function (ct) {
     Train.prototype.checkHold = function (isStarting) {
         if (isStarting && this.yjSlot && this.state !== "running") return prev.call(this, false);
         return prev.call(this, isStarting);
+    };
+})();
+
+/* 運転整理 (途中の駅での折り返し・打ち切り) で行先を付け直すときの受け皿。
+   大和路線の上では、上り (奈良方面) は 王寺 (王寺より先なら奈良)、下り (天王寺方面) は JR難波 にする
+   (以前は本線の表から選ばれ、奈良線の京都行きなどになっていた) */
+(function () {
+    const prev = Spawner.prototype.getDestination;
+    Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
+        if (!isYamatojiTrack(trackId)) return prev.call(this, type, dir, startName, trackId);
+        const here = lineStationIdx("yamatoji", startName);
+        if (dir === 1) return (here !== undefined && here >= lineStationIdx("yamatoji", "王寺")) ? "奈良" : "王寺";
+        return (here !== undefined && here <= lineStationIdx("yamatoji", "JR難波")) ? "王寺" : "JR難波";
+    };
+    const prevTb = Train.prototype.executeTurnBack;
+    Train.prototype.executeTurnBack = function () {
+        const r = prevTb.call(this);
+        // 途中の駅で運転整理として折り返した列車は、枠の列車ではない。行先が大和路線の外なら付け直す
+        if (this.yjKind && isYamatojiTrack(this.trackId) && this.state !== "finished" && !this.yjSlot &&
+            this.dest && lineStationIdx("yamatoji", this.dest) === undefined && YJ_BEYOND.indexOf(this.dest) < 0 && this.type !== "回送") {
+            this.dest = this.game.spawner.getDestination(this.type, this.dir, yjBlockName(this.game, this) || this.startName, this.trackId);
+        }
+        return r;
     };
 })();
