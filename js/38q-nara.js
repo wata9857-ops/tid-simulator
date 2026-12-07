@@ -60,8 +60,9 @@ const NARA_PLATFORMS = {
     /* 京都 … 奈良線用の頭端式 2面3線 8・9・10番 (Wikipedia 京都駅「南側に奈良線用の頭端式ホーム2面3線 (このうち1線のみ大阪方面に延びている)」)。
        配線略図 (949) では 10番の片面ホーム・8番と9番の島式ホーム・その2つを行き止まりの端でつなぐホームの3つの長方形に、線は3本。
        8番だけ京都貨物方へ伸びて東海道本線につながる (この線路図では本線の京都とはつながない)。
-       並びは上 (下り線の側) から 8・9・10 にして、8・9番を島式、10番を片面に描く。どの番線も東福寺方の上下線につながる */
-    [NARA_KYOTO_KEY]: { labels: ["8", "9", "10"], ys: (u, d) => [d, (u + d) / 2, u] }
+       並びは上 (下り線の側) から 8・9・10 にして (レーンは上り線の側から 10・9・8)、8・9番を島式、10番を片面に描く。
+       どの番線も東福寺方の上下線につながる */
+    [NARA_KYOTO_KEY]: { labels: ["10", "9", "8"], ys: (u, d) => [u, (u + d) / 2, d] }
 };
 
 if (NARA_ON) {
@@ -115,6 +116,18 @@ if (NARA_ON) {
     TRACKS.push({ id: "Sid_Joyo", label: "城陽 引上線", dir: 0, type: "siding", siding: "城陽" });
     STATION_REVERSE_BY_DRAWUP["城陽"] = "木津方の引上線。2番に着いた城陽止まりが引上線で向きを変え、1番から京都方へ出る (配線略図 (948)・Wikipedia 城陽駅)";
 
+    /* 木津の側線 (配線略図 (948) の細い線)。1番の線 (線4) の平城山方から2本出て、どちらも行き止まり
+       (1本はホームの下に沿って加茂方へ、1本は平城山方へ)。名前は図に無いので「側線」と呼ぶ。
+       1番で折り返す学研都市線の列車が、待ちの長いとき (js/35-sidings.js の SIDING_MIN_LAYOVER 以上) に入って 1番を空ける。
+       戻るときは単線区間 (祝園〜木津) に列車が居なければ (spawnConflict)。
+       ★図の右上 (2番・3番の線の平城山方) の細い線は、本線との接続部が短い横棒で描かれていて、つながっているか読めないので作らない */
+    if (BRANCH_LINE_BY_KEY.yamatoji) {
+        SIDINGS["木津"] = { id: "Kizu", name: "側線 (平城山方)", pos: lineStationIdx("nara", "木津") * UNITS_PER_STATION - 1, side: "R",
+                            from: ["Tozai_Up", "Tozai_Down"], labels: ["1"], lanes: 2, rows: ["Yamatoji_Up", "Yamatoji_Down"],
+                            ref: "スクリーンショット (948)" };
+        TRACKS.push({ id: "Sid_Kizu", label: "木津 側線", dir: 0, type: "siding", siding: "木津" });
+    }
+
     /* 京都 (奈良線) は本線の京都と同じ名前の別の駅 (1つの駅にしない)。奈良線の線路ではその番線の表 (「京都 奈良線」) を使う */
     const prevForeign = newLineForeignStation;
     newLineForeignStation = function (stName, trackId) {
@@ -131,6 +144,7 @@ if (NARA_ON) {
     TrackManager.prototype.initLayout = function () {
         prevLayout.call(this);
         if (this.trackY["Nara_Up"] !== undefined) this.trackY["Sid_Joyo"] = this.trackY["Nara_Up"];
+        if (this.trackY["Yamatoji_Up"] !== undefined && SIDINGS["木津"]) this.trackY["Sid_Kizu"] = this.trackY["Yamatoji_Up"];
     };
     /* 京都 (奈良線) のホームを上下で共有のレーンにする (本線と同じ名前の別の駅なので、骨組みの共有に入らない) */
     const prevShare = TrackManager.prototype.shareStationLanes;

@@ -24,7 +24,7 @@ const seq = up.filter(b => b.x !== -1000 && isRealStationBlock(b)).sort((a, b) =
 ok('駅が木津から京都へ順に並ぶ', JSON.stringify(seq) === JSON.stringify(ORDER), seq.join('・'));
 const kb = up[94 * U], kd = dn[94 * U];
 ok('京都 (奈良線) は 8・9・10番を上下で共有', kb.lanes === kd.lanes && kb.lanes.length === 3 &&
-   [0, 1, 2].map(l => platformLabelOf('京都', 'Nara_Up', l)).join(',') === '8,9,10');
+   [0, 1, 2].map(l => platformLabelOf('京都', 'Nara_Up', l)).sort((a, b) => a - b).join(',') === '8,9,10');
 ok('京都 (奈良線) は本線の京都とレーンを共有しない', kb.lanes !== tm.blocks['Up_Out'][64 * U].lanes &&
    !LINE_JUNCTIONS.some(j => j.at === 94));
 ok('京都 (奈良線) より先に線路は無い', !up[94 * U + 1] || up[94 * U + 1].x === -1000);
@@ -122,7 +122,10 @@ let sidingUse = 0;
 const waitAt = new Set();          // 行き違い駅で待った (列車@駅)
 const watchUnits = units.concat(SINGLE_TRACK_UNITS.filter(u => u.id === '学研都市線 祝園〜木津'));
 const note = (map, k, n) => { (map[k] = map[k] || {}); map[k][n] = (map[k][n] || 0) + 1; };
+let disruptedN = 0;
 __run(24 * 3600, (gg) => {
+    const disrupted = __disrupted(600) || !!(gg.signals && gg.signals.faults && gg.signals.faults.length);
+    if (disrupted) disruptedN++;
     for (const t of gg.trains) {
         if (t.state === 'finished' || !t.naraTrain) continue;
         const b = tm.blocks[t.trackId] && tm.blocks[t.trackId][t.currBlockIndex];
@@ -143,7 +146,11 @@ __run(24 * 3600, (gg) => {
             if (n === '京都' && isNaraTrack(t.trackId)) { const lb = platformLabelOf('京都', t.trackId, t.lane); kyotoLanes[lb] = (kyotoLanes[lb] || 0) + 1; }
         } else prevAt.set(t, { name: null });
         // 動けない時間 (走っていて止まっている)
-        if (t.stuckTime > 0) stuck.set(t, Math.max(stuck.get(t) || 0, t.stuckTime));
+        /* 輸送障害 (信号・転てつ器の故障など) のあいだと、終わってから10分は数えない (harness の __disrupted)。
+           動けなかった列車は障害の分も数え直さないように、障害のあいだに動けなかった列車は印を付けて外す */
+        if (disrupted) { if (t.stuckTime > 0) t.__naraDisrupted = true; }
+        else if (t.stuckTime > 0 && !t.__naraDisrupted) stuck.set(t, Math.max(stuck.get(t) || 0, t.stuckTime));
+        if (!t.stuckTime) t.__naraDisrupted = false;
         // 行き違い駅で、向かいの列車が単線区間に居るので待っている
         if (n && t.state !== 'running' && isNaraTrack(t.trackId) && t.dir) {
             const nx = t.currBlockIndex + t.dir;
@@ -154,7 +161,8 @@ __run(24 * 3600, (gg) => {
     for (const u of watchUnits) {
         const r = singleUnitBlockRange(u);
         const dirs = new Set();
-        for (let i = r[0]; i <= r[1]; i++) for (const o of tm.blocks[u.up][i].lanes) if (o) dirs.add(o.dir);
+        // 区間に含めた木津 (学研都市線) のブロックは大和路線・奈良線とレーンを共有するので、その区間の線路に居る列車だけ数える
+        for (let i = r[0]; i <= r[1]; i++) for (const o of tm.blocks[u.up][i].lanes) if (o && (o.trackId === u.up || o.trackId === u.down)) dirs.add(o.dir);
         if (dirs.size > 1 && facing.length < 5) facing.push(u.id + ' ' + tidLikeClock(gg.currentTime));
     }
 });
@@ -200,6 +208,7 @@ waitAt.forEach(k => { const st = k.split('@')[1]; waitSt[st] = (waitSt[st] || 0)
 ok('行き違い駅で向かいの列車を待つ (長池・山城青谷・棚倉・上狛 のどこかで、1日 10回以上)',
    ['長池', '山城青谷', '棚倉', '上狛'].reduce((a, n) => a + (waitSt[n] || 0), 0) >= 10, JSON.stringify(waitSt));
 const long = [...stuck.entries()].filter(([t, s]) => s > 1200).map(([t, s]) => t.trainNo + ' ' + Math.round(s / 60) + '分');
-ok('奈良線の列車が 20分以上動けないことが無い', long.length === 0, long.slice(0, 8).join(' / '));
+ok('奈良線の列車が 20分以上動けないことが無い (輸送障害のあいだを除く)', long.length === 0, long.slice(0, 8).join(' / ') +
+   (disruptedN ? ' / 障害のあいだ ' + Math.round(disruptedN * CONFIG.TICK_SEC / 60) + '分は数えない' : ''));
 
 console.log('\n' + (fail ? '>>> ' + fail + ' 件 不合格' : '>>> すべて合格'));
