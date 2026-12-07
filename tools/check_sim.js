@@ -88,8 +88,10 @@ function inspect(t) {
     const nl = branchLineOfTrack(tid);
     if (nl && nl.isNew) return;
 
+    // 新しい線区 (環状線の京橋・鴫野など、東西線と同じ名前の駅がある) の線路の列車は東西線の規則の対象外
+    const newLineTrk = !!(branchLineOfTrack(tid) && branchLineOfTrack(tid).isNew);
     const isTozai = tid.indexOf('Tozai') >= 0 ||
-        TOZAI_PLACES.indexOf(t.startName) >= 0 || TOZAI_PLACES.indexOf(t.dest) >= 0;
+        (!newLineTrk && (TOZAI_PLACES.indexOf(t.startName) >= 0 || TOZAI_PLACES.indexOf(t.dest) >= 0));
     const isKosei = tid.indexOf('Kosei') >= 0 ||
         KOSEI_PLACES.indexOf(t.startName) >= 0 || KOSEI_PLACES.indexOf(t.dest) >= 0;
     const isFukuchi = tid.indexOf('Fukuchi') >= 0 ||

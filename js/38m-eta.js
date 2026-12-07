@@ -487,7 +487,10 @@ function depBoardPanelInfo(name, key) {
         const m = depBoardMainLine(name, d);
         return { fam: fam, dir: d, line: m.line, label: [m.to, depBoardEn(m.to)], mark: { s: "A", c: "#0072BC" } };
     }
-    const b = DEP_BOARD_BRANCH[fam];
+    // 面の見出しの無い線区 (2026-12 に足した線区で、まだ書いていないもの) は線名と向きだけ
+    const L0 = BRANCH_LINE_BY_KEY[fam];
+    const b = DEP_BOARD_BRANCH[fam] || { s: "", c: "#666666", name: L0 ? L0.name : fam,
+        up: (L0 ? L0.upName : "") + "方面", down: (L0 ? L0.downName : "") + "方面" };
     let line = b.name, to = d === 1 ? b.up : b.down;
     // 放出より先 (学研都市線) の駅
     if (fam === "tozai" && depBoardPos(fam, name) >= depBoardBranchPos("tozai", "放出")) {
@@ -543,7 +546,8 @@ function depBoardRouteOf(p, k, name) {
 /** 方面の呼び方 (日本語・英語)。線路の名前から */
 function depBoardDirLabel(tid) {
     const fam = depBoardFamily(tid), d = trackDirOf(tid) === 1 ? 1 : -1;
-    const to = fam === "main" ? (d === 1 ? "大阪・京都方面" : "三ノ宮・姫路方面") : (d === 1 ? DEP_BOARD_BRANCH[fam].up : DEP_BOARD_BRANCH[fam].down);
+    const B = DEP_BOARD_BRANCH[fam];
+    const to = fam === "main" ? (d === 1 ? "大阪・京都方面" : "三ノ宮・姫路方面") : B ? (d === 1 ? B.up : B.down) : "";
     return [to, depBoardEn(to)];
 }
 function depBoardClock(sec) {

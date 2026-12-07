@@ -274,6 +274,13 @@ const MERGED_STATIONS = NEW_LINES_ON ? {
     "草津": { idx: 71, main: true, lines: {
         kusatsu: { table: "草津 草津線", up: ["1"], down: [], arrDown: ["1"] } } }
 } : {};
+/* 大阪環状線の長円の左の端 (福島[46])。京橋方の段と西九条方の段の両方にあり、外回り・内回りの列車が
+   向きを変えて通り抜ける (LINE_TURNS)。どちらの段のブロックも同じ2線を使う (右の端は 天王寺[59] ⇔ 寺田町[60] の半円)。
+   相対式・島式の2線で 1番 = 内回り・2番 = 外回り (docs/research/loop-sakurajima.md)。
+   京橋方の段は _Up が外回り、西九条方の段は _Up が内回り */
+if (NEW_LINES_ON) Object.assign(MERGED_STATIONS, {
+    "福島":   { idx: 46, lines: { loop_e: { up: ["2"], down: ["1"] }, loop_w: { up: ["1"], down: ["2"] } } }
+});
 /** その線区の、その乗り換え駅での番線の表の名前 (1つの駅でなければ null) */
 function mergedTableOf(stName, lineKey) {
     const m = MERGED_STATIONS[stName];
@@ -380,6 +387,24 @@ const MERGED_TABLES = {};
         STATION_PLATFORM_RULES[tn] = { labels: t.labels.slice(), lanes: t.labels.map(lb => !/^貨/.test(lb)), merged: true };
     }
 })();
+
+/* ---- 大阪環状線・桜島線の途中駅 (配線略図 スクリーンショット(940)〜(943) = docs/data/loop-haisen.md。
+   図に番線番号が無いので番号は docs/research/loop-sakurajima.md の各駅ののりば)。乗り換え駅・両端は上の MERGED_STATIONS。
+     環状線の中間駅は 1番 = 内回り・2番 = 外回り。京橋方の段 (loop_e) は _Up が外回りなので ["2","1"]、
+     西九条方の段 (loop_w) は _Up が内回りなので ["1","2"]。
+     安治川口・ユニバーサルシティ … 1番 = 上り (西九条方)・2番 = 下り (桜島方)。桜島 … 島式1面2線の行き止まり (上下で共有) */
+Object.assign(STATION_PLATFORM_RULES, {
+    "天満": { labels:["2","1"], lanes:[true,true] }, "桜ノ宮": { labels:["2","1"], lanes:[true,true] },
+    "大阪城公園": { labels:["2","1"], lanes:[true,true] }, "森ノ宮": { labels:["2","1"], lanes:[true,true] },
+    "玉造": { labels:["2","1"], lanes:[true,true] }, "鶴橋": { labels:["2","1"], lanes:[true,true] },
+    "桃谷": { labels:["2","1"], lanes:[true,true] }, "寺田町": { labels:["2","1"], lanes:[true,true] },
+    "野田": { labels:["1","2"], lanes:[true,true] }, "弁天町": { labels:["1","2"], lanes:[true,true] },
+    "大正": { labels:["1","2"], lanes:[true,true] }, "芦原橋": { labels:["1","2"], lanes:[true,true] },
+    "安治川口": { labels:["2","1"], lanes:[true,true] }, "ユニバーサルシティ": { labels:["2","1"], lanes:[true,true] },
+    "桜島": { labels:["1","2"], lanes:[true,true] }
+});
+const LOOP_TWO_TRACK_STATIONS = ["天満", "桜ノ宮", "大阪城公園", "森ノ宮", "玉造", "鶴橋", "桃谷", "寺田町",
+    "野田", "弁天町", "大正", "芦原橋", "安治川口", "ユニバーサルシティ", "桜島"];
 
 /* JR東西線ブロックの東端。京橋の先、片町線の鴫野・放出まで作る。
    ここを伸ばすと線路・駅・留置場もそこまで描かれる。 */
@@ -1285,6 +1310,10 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
         yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15];
     }
     else if (stationBranchLine(stationName) === "sagano") {
+        yPositions = [upOutY, downOutY];
+    }
+    /* ---- 大阪環状線・桜島線の途中駅 (2線。_Up の線路に labels[0]・_Down の線路に labels[1]) */
+    else if (LOOP_TWO_TRACK_STATIONS.indexOf(stationName) >= 0) {
         yPositions = [upOutY, downOutY];
     }
     /* ---- 大和路線 (docs/data/yamatoji-haisen.md)。番線の並びは STATION_PLATFORM_RULES の大和路線の表と同じ */
@@ -2965,6 +2994,20 @@ const STATION_SHARED_LANES = {
         });
     }
 })();
+
+/* 大阪環状線・桜島線で向きを変えられる駅 (配線略図 940〜943)。ほかの環状線の駅は分岐器の無い停留所 */
+STATION_SHARED_LANES["桜島"] = "all";
+Object.assign(STATION_REVERSE_SINGLE_LINE, {
+    "桜島": "ゆめ咲線の終点。島式1面2線の行き止まりで、どちらの番線からも西九条方へ出る"
+});
+Object.assign(STATION_REVERSE_BY_CROSSOVER, {
+    // 西九条: 野田方に 内回り→外回り の片渡り。ゆめ咲線の中線 (2・3番) は1線で、着いた線のまま向きを変える (942)
+    "西九条": [["LoopW_Up", "LoopW_Down"], ["Sakurajima_Up", "Sakurajima_Down"]]
+});
+Object.assign(STATION_REVERSE_BY_DRAWUP, {
+    "天王寺":      "環状線ホームの西側 (新今宮方) に引上線2本。12・13番・14番からつながる (940)",
+    "大阪 環状線": "環状線ホームの福島方に引上線2本。1番・2番の両方からつながる (942)"
+});
 
 /** 番線の対応表から、その線路の列車が使うレーンの並びを返す (共有の駅は共有のぶん) */
 function _laneArrOf(stName, map, key) {
