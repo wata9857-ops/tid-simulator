@@ -824,7 +824,7 @@ class Renderer {
                 ctx.strokeRect(lx - 1, ly - 9, bw + 2, bh + 2);
             }
             ctx.fillStyle = "#000";
-            let dTxt = t.dest || "";
+            let dTxt = (typeof trainDestLabel === "function" ? trainDestLabel(t) : t.dest) || "";   // 分割する列車は「関西空港・和歌山」 (js/38o-hanwa.js)
             if (dTxt.length === 2) dTxt = dTxt[0] + "  " + dTxt[1];
             else if (dTxt.length === 1) dTxt = " " + dTxt + " ";
             ctx.fillText(dTxt, lx + tw + (bw - tw) / 2, ly + 4);

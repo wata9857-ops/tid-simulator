@@ -62,8 +62,8 @@ head('線区・番線');
     ok('天王寺の阪和線ホームは頭端の5線 (1 / 2・3 / 4・5 / 6・7 / 8・9)', tnHead.every(l => MERGED_TABLES['天王寺'].labels.indexOf(l) >= 0) &&
        MERGED_TABLES['天王寺'].labels.filter(l => MERGED_TABLES['天王寺'].owner[l] === 'hanwa').length === 5, ml('天王寺'));
     const ord = (st) => { const m = MERGED_STATIONS[st].lines.hanwa; return m.up.concat(m.down.slice().reverse()).join(','); };
-    ok('鳳: 東から 1・2 (下り本線)・3・4 (上り本線)、5 羽衣線。上りは 4・3・2 に入れる', ml('鳳') === '1,2,4,3,5' && ord('鳳') === '1,2,3,4' &&
-       STATION_ROUTES['鳳'].arrive.Hanwa_Down.join(',') === '4,3,2' && STATION_ROUTES['鳳'].arrive.Hanwa_Up.join(',') === '2,1,3' &&
+    ok('鳳: 東から 1・2 (下り本線)・3・4 (上り本線)、5 羽衣線。上りは 4・3 に入れる', ml('鳳') === '1,2,4,3,5' && ord('鳳') === '1,2,3,4' &&
+       STATION_ROUTES['鳳'].arrive.Hanwa_Down.join(',') === '4,3' && STATION_ROUTES['鳳'].arrive.Hanwa_Up.join(',') === '2,1,3' &&
        (STATION_REVERSE_BY_CROSSOVER['鳳'] || []).length === 2, ml('鳳') + ' / ' + ord('鳳'));
     ok('日根野: 東から 1・2 (下り本線)・3・4 (上り本線)。関西空港へは 1〜3、関西空港からは 3・4', ord('日根野') === '1,2,3,4' &&
        STATION_ROUTES['日根野'].arrive.Kanku_Down.join(',') === '3,4' && STATION_ROUTES['日根野'].depart.Kanku_Up.join(',') === '1,2,3' &&
@@ -104,7 +104,7 @@ const prev = new Map();
 const dep = { tn: {}, hn: {}, haruka: [], harukaUp: [], kanku: 0, wakayama: 0 };
 const badDest = new Set(), stuck = new Set();
 const harukaSeen = new Map();   // はるかの号 → 通った駅
-let hagoromoTrips = 0;
+let hagoromoTrips = 0, kyobashiDeps = 0;
 const cat = (t) => t.type === '特急' ? (/はるか/.test(t.trainNo) ? 'はるか' : 'くろしお')
     : (t.hanwaKind === '関空快速・紀州路快速' || (t.hanwaKind === '関空快速' && t.vehicles && t.vehicles.length > 1)) ? '関空紀州路'
     : t.hanwaKind === '区間快速' ? '区快' : (t.type === '快速' ? (t.hanwaKind || '快速') : t.type);
@@ -119,7 +119,10 @@ __run(HOURS * 3600, () => {
         const p = prev.get(t);
         if (p && p.idx !== t.currBlockIndex) {
             if (p.here === '天王寺' && /^Hanwa_Up/.test(p.tid) && t.dir === 1) add(dep.tn, h, cat(t));
-            if (p.here === '日根野' && p.tid === 'Hanwa_Down' && t.dir === -1 && t.type !== '特急' && t.type !== '回送') add(dep.hn, h, cat(t));
+            if (p.here === '日根野' && p.tid === 'Hanwa_Down' && t.dir === -1 && t.type !== '特急' && t.type !== '回送') {
+                add(dep.hn, h, cat(t));
+                if (t.dest === '京橋' && h >= 5) kyobashiDeps++;
+            }
             if (p.here === '東羽衣' && t.trackId === 'Hagoromo_Down') hagoromoTrips++;
         }
         if (here && /はるか/.test(t.trainNo || '') && t.type === '特急') {
@@ -167,8 +170,18 @@ ok('天王寺発の下りの本数が時刻表の8割以上', tot(dep.tn) >= 0.8
 ok('日根野発の上りの本数が時刻表の8割以上', tot(dep.hn) >= 0.8 * tot(wHn), tot(wHn) + ' → ' + tot(dep.hn));
 const L = g.hanwaLog || [];
 const cnt = (ev) => L.filter(e => e.ev === ev).length;
-ok('日根野で分割している (下りの関空快速・紀州路快速)', (g.hanwaSplits || 0) >= 20, '分割 ' + (g.hanwaSplits || 0));
-ok('日根野で併結している (上り)', (g.hanwaJoins || 0) >= 15, '併結 ' + (g.hanwaJoins || 0) + ' / 片方だけで発車 ' + (g.hanwaJoinAlone || 0));
+// 日根野の分割・併結 (時刻表の本数と比べる。走らせた時間のぶん)
+const inRun = (e) => (e.h % 24) >= 5 && (e.h % 24) <= lastH;
+const wantJoin = hanwaParseTT(HANWA_HINENO_UP_TT).filter(e => inRun(e) && HANWA_TT_KIND[e.code] && HANWA_TT_KIND[e.code].join).length;
+const wantSplit = hanwaParseTT(HANWA_TENNOJI_TT).filter(e => inRun(e) && e.dests.length > 1 && HANWA_TT_KIND[e.code]).length;
+const wantKyobashi = hanwaParseTT(HANWA_HINENO_UP_TT).filter(e => inRun(e) && e.dests[0] === '京橋').length;
+ok('日根野で分割している (下りの関空快速・紀州路快速。時刻表の8割以上)', (g.hanwaSplits || 0) >= 0.8 * wantSplit,
+   '分割 ' + (g.hanwaSplits || 0) + ' / 時刻表 ' + wantSplit);
+ok('日根野で併結している (上り。時刻表の併結の9割以上・片方だけの発車は5本以下)',
+   (g.hanwaJoins || 0) >= 0.9 * wantJoin && (g.hanwaJoinAlone || 0) <= 5,
+   '併結 ' + (g.hanwaJoins || 0) + ' / 時刻表 ' + wantJoin + ' / 片方だけで発車 ' + (g.hanwaJoinAlone || 0));
+ok('日根野発の京橋行き (上りの関空快速・紀州路快速・直通快速) が時刻表の本数どおり (±15%)',
+   Math.abs(kyobashiDeps - wantKyobashi) <= Math.max(2, 0.15 * wantKyobashi), '時刻表 ' + wantKyobashi + ' → 実際 ' + kyobashiDeps);
 const through = [...harukaSeen.entries()].filter(([n, s]) => s.indexOf('天王寺') >= 0 && (s.indexOf('京都') >= 0 || s.indexOf('新大阪') >= 0) &&
                                                          s.indexOf('関西空港') >= 0);
 ok('はるかが京都・新大阪と関西空港のあいだを通しで走る', through.length >= 10, through.length + '本 例: ' + (through[0] ? through[0][0] + ' ' + through[0][1].join('→') : ''));

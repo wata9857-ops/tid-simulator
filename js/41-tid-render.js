@@ -1342,7 +1342,8 @@ class TidRenderer {
             if (this.trackY["Tozai_Down"] === undefined) return null;
             y = this.trackY["Tozai_Down"];                                     // 上の線の延長 (727)
         }
-        const cx = tidStationX(STATION_MAP[stName]);
+        // 新線の駅 (本線の駅の表に無い。阪和線の和歌山など) は SIDINGS の idx (線区の中の駅の位置) で置く (2026-12)
+        const cx = tidStationX(sd.idx !== undefined ? sd.idx : STATION_MAP[stName]);
         const x0 = tidThroatX(cx, sd.side);
         const sgn = sd.side === "R" ? 1 : -1;
         return { x0: x0, x1: x0 + sgn * tidW(BLOCK_WIDTH) * 0.75, y: y, sgn: sgn, cx: cx };

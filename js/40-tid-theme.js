@@ -1153,7 +1153,7 @@ function tidDrawTrainLabel(ctx, t, cx, cy, opt) {
     const noW = Math.max(TID_GEO.trainNoW,
                          Math.min(92, ctx.measureText(noText).width + 10));
     const cars = (t.vehicles || []).reduce((s, v) => s + v.cars, 0);
-    const destText = (t.dest || "") + (cars ? tidCircledNumber(cars) : "");
+    const destText = (typeof trainDestLabel === "function" ? trainDestLabel(t) : (t.dest || "")) + (cars ? tidCircledNumber(cars) : "");
     ctx.font = "bold 11px 'Meiryo UI', 'Yu Gothic', sans-serif";
     const destW = Math.max(58, ctx.measureText(destText).width + 12);
     const w = noW + destW;
@@ -1777,7 +1777,7 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
     let destText = "";
     if (train) {
         const cars = (train.vehicles || []).reduce((s, v) => s + v.cars, 0);
-        destText = tidPadDest(train.dest) + (cars ? tidCircledNumber(cars) : "");
+        destText = tidPadDest(typeof trainDestLabel === "function" ? trainDestLabel(train) : train.dest) + (cars ? tidCircledNumber(cars) : "");
     }
     ctx.font = "bold 11px 'Meiryo UI', 'Yu Gothic', sans-serif";
     const noText = train ? (train.trainNo || "") : "";

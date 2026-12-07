@@ -716,7 +716,7 @@ class TidUI {
             // 工臨・単機・業務回送などの種別ラベル (js/38i-rinji.js。記録の「臨時」と同じ呼び名)
             const rj = (typeof rinjiLabelOfTrain === "function") ? rinjiLabelOfTrain(t) : "";
             const veh = (t.vehicles && t.vehicles.length) ? " " + t.vehicles.map(v => v.id).join("+") : "";
-            return `<option value="${t.id}">${mark}${rj ? "[" + escapeLogHtml(rj) + "]" : ""}${escapeLogHtml(t.trainNo || "(待機)")} ${escapeLogHtml(trainServiceLabel(t))} ${escapeLogHtml(t.dest || "")}${escapeLogHtml(veh)}</option>`;
+            return `<option value="${t.id}">${mark}${rj ? "[" + escapeLogHtml(rj) + "]" : ""}${escapeLogHtml(t.trainNo || "(待機)")} ${escapeLogHtml(trainServiceLabel(t))} ${escapeLogHtml(typeof trainDestLabel === "function" ? trainDestLabel(t) : (t.dest || ""))}${escapeLogHtml(veh)}</option>`;
         }).join("");
 
         /* ★選んでいた列車が一覧から消えた (運用を終えた) 場合。
@@ -753,7 +753,7 @@ class TidUI {
         e.innerHTML =
             `<div class="tid-tno" style="background:${(TID_TYPE_COLORS[trainColorKey(t)] || {}).bg};color:${(TID_TYPE_COLORS[trainColorKey(t)] || {}).text}">` +
                 `${isEventSpecialTrain(t) ? "<span class=\"tid-rin\">臨</span>" : ""}${escapeLogHtml(t.trainNo || "—")}</div>` +
-            `<div class="tid-tdest">${escapeLogHtml(eventSpecialTypeLabel(t))} ${escapeLogHtml(t.dest || "")} ${cars ? cars + "両" : ""}</div>` +
+            `<div class="tid-tdest">${escapeLogHtml(eventSpecialTypeLabel(t))} ${escapeLogHtml(typeof trainDestLabel === "function" ? trainDestLabel(t) : (t.dest || ""))} ${cars ? cars + "両" : ""}</div>` +
             row("在線", escapeLogHtml(where) + " / " +
                         escapeLogHtml((TID_ROWS.find(r => r.id === t.trackId) || {}).label || t.trackId)) +
             /* ★番線は配線データから引く (js/03-stations.js の trainPlatformLabel)。
