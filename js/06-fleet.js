@@ -281,7 +281,11 @@ const FLEET_RESERVE = {
     ABOSHI:   { max: 10, type: "223系2000番台",   prefix: "V",  from: 90, cars: 4, base: "網干総合車両所" },
     AKASHI:   { max: 10, type: "321系",           prefix: "D",  from: 40, cars: 7, base: "網干総合車両所明石支所" },
     MIYAHARA: { max: 4,  type: "223系6000番台",   prefix: "MA", from: 30, cars: 4, base: "網干総合車両所宮原支所" },
-    KYOTO:    { max: 4,  type: "221系",           prefix: "K",  from: 30, cars: 4, base: "吹田総合車両所京都支所" }
+    KYOTO:    { max: 4,  type: "221系",           prefix: "K",  from: 30, cars: 4, base: "吹田総合車両所京都支所" },
+    // 2026-12 の新線の車両所は増備しない (max 0。編成表の本数だけで回す)
+    MORINOMIYA: { max: 0, type: "323系0番台",     prefix: "LS", from: 90, cars: 8, base: "吹田総合車両所森ノ宮支所" },
+    HINENO:   { max: 0,  type: "225系5000番台",   prefix: "HF", from: 490, cars: 4, base: "吹田総合車両所日根野支所" },
+    NARA:     { max: 0,  type: "221系0番台",      prefix: "NA", from: 490, cars: 4, base: "吹田総合車両所奈良支所" }
 };
 
 // ------------------------------------------------------------------ 路線判定
