@@ -1,9 +1,10 @@
 /* 大阪環状線 (loop_e・loop_w) と 桜島線 (JRゆめ咲線, sakurajima) の運転。
 
    ■ 線路と駅 (js/03-stations.js の LOOP_E_STATIONS_MAP・LOOP_W_STATIONS_MAP・SAKURAJIMA_STATIONS_MAP)
-     輪を 大阪[47]〜天王寺[59] の2つの半分に折りたたんでいる。
-       外回り (時計回り: 大阪→京橋→天王寺→西九条→大阪) … LoopE_Up → (天王寺) → LoopW_Down → (大阪) → LoopE_Up
-       内回り                                            … LoopW_Up → (天王寺) → LoopE_Down → (大阪) → LoopW_Up
+     輪を 福島〜寺田町 の2つの半分 (京橋方の段 loop_e・西九条方の段 loop_w) に折りたたんでいる。
+       外回り (時計回り: 大阪→京橋→天王寺→西九条→大阪) … LoopE_Up → (寺田町) → LoopW_Down → (福島) → LoopE_Up
+       内回り                                            … LoopW_Up → (寺田町) → LoopE_Down → (福島) → LoopW_Up
+     大阪・京橋は京橋方の段、天王寺・西九条・新今宮・今宮は西九条方の段の途中の駅 (乗り換え駅は MERGED_STATIONS の1つの駅)。
      番線は配線略図 スクリーンショット(940)〜(943) (docs/data/loop-haisen.md) と各駅の「のりば」(docs/research/loop-sakurajima.md)。
        天王寺 11 (内回り) / 12・13 (中の1線) / 14 (外回り)・大阪 1 (内回り) / 2 (外回り)・京橋 3 (内回り) / 4 (外回り)、
        西九条 4 (内回り) / 2・3 (ゆめ咲線の中線) / 1 (外回り)、桜島 1・2 (行き止まり)
@@ -150,14 +151,14 @@ function loopSlotPlan() {
     const plan = [];
     const destOf = (code) => (code === "環") ? "天王寺" : (LOOP_TT_DEST[code] || "天王寺");
     // 天王寺の発車 (普通だけ)
-    tu.filter(e => e.kind === "").forEach(e => plan.push({ min: e.min, at: "天王寺", ring: "uchi", track: "LoopE_Down",
+    tu.filter(e => e.kind === "").forEach(e => plan.push({ min: e.min, at: "天王寺", ring: "uchi", track: "LoopW_Up",
         code: e.code, dest: destOf(e.code), kind: e.code === "桜" ? "yume" : (e.code === "環" ? "loop" : "short") }));
     ts.filter(e => e.kind === "").forEach(e => plan.push({ min: e.min, at: "天王寺", ring: "soto", track: "LoopW_Down",
         code: e.code, dest: destOf(e.code), kind: e.code === "環" ? "loop" : "short" }));
     // 大阪の発車のうち、天王寺から来る普通で説明できないもの
     const matched = (list, min, off) => list.some(x => x.kind === "" && Math.abs(x.min + off - min) <= LOOP_MATCH_TOL);
     ou.filter(e => e.kind === "" && !matched(tu, e.min, LOOP_TN_TO_OSAKA.uchi)).forEach(e => plan.push({
-        min: e.min, at: "大阪", ring: "uchi", track: "LoopW_Up", code: e.code, dest: destOf(e.code),
+        min: e.min, at: "大阪", ring: "uchi", track: "LoopE_Down", code: e.code, dest: destOf(e.code),
         kind: e.code === "桜" ? "yume" : "loop" }));
     os.filter(e => e.kind === "" && !matched(ts, e.min, LOOP_TN_TO_OSAKA.soto)).forEach(e => plan.push({
         min: e.min, at: "大阪", ring: "soto", track: "LoopE_Up", code: e.code, dest: destOf(e.code),
@@ -348,7 +349,7 @@ function loopToDepot(t, here) {
     const target = dep ? dep : "京橋";
     // 京橋 (森ノ宮支所の出入口) へ向かう線路。京橋は京橋方の段 (LoopE) にしか無い
     let track = null;
-    if (here === "天王寺") track = "LoopE_Down";
+    if (here === "天王寺") track = "LoopW_Up";      // 内回りで寺田町から京橋方の段へ
     else if (here === "大阪") track = "LoopE_Up";
     else if (here === "西九条") track = t.trackId === "Sakurajima_Up" ? "Sakurajima_Down" : null;   // 中線から外回り (野田方) へ
     if (track && !loopSwitchTrack(t, track)) return false;
@@ -363,6 +364,10 @@ function loopToDepot(t, here) {
     const prev = Train.prototype.executeTurnBack;
     Train.prototype.executeTurnBack = function () {
         const hereInfo = (isLoopTrack(this.trackId) || isYumeTrack(this.trackId)) ? loopHere(this) : null;
+        /* 環状線・ゆめ咲線で折り返す普通・回送は、ほかの処理から来た列車でもこの線区の列車として扱う
+           (以前は本線の折り返しの処理に回り、本線の行先 (西明石・高槻) が付いてその場で消えていた) */
+        if (hereInfo && !loopOwned(this) && (this.type === "普通" || this.type === "回送") &&
+            ["天王寺", "大阪", "京橋", "西九条", "桜島"].indexOf(hereInfo.name) >= 0 && !this.workRun) this.loopSvc = true;
         if (!hereInfo || !loopOwned(this)) return prev.call(this);
         const here = hereInfo.name;
         const g = this.game, sp = g.spawner, now = g.currentTime;
@@ -541,17 +546,23 @@ Spawner.prototype.loopSlotStep = function (ct) {
 /* 森ノ宮支所からの送り込み回送。天王寺へは外回りの線路 (森ノ宮→玉造→…→天王寺)、大阪へは内回りの線路 (森ノ宮→京橋→大阪)。
    枠の何秒前から考えるか (支所の出区の準備 5〜11分と、走る時間) */
 const LOOP_FEED_LEAD = { "天王寺": 32 * 60, "大阪": 34 * 60 };
-const LOOP_FEED_TRACK = { "天王寺": "LoopE_Up", "大阪": "LoopE_Down" };
+const LOOP_FEED_TRACK = { "天王寺": "LoopE_Up", "大阪": "LoopE_Down" };   // 天王寺へは外回りで寺田町を回って、大阪へは内回りで京橋から
+/* その駅へ着く列車を数える線路と、その線路の上での目当ての位置 (寺田町・福島を回って来る列車はその端の駅) */
+const LOOP_APPROACH = {
+    "天王寺": [["LoopW_Up", "天王寺"], ["LoopW_Down", "天王寺"], ["LoopE_Up", "寺田町"]],
+    "大阪":   [["LoopE_Down", "大阪"], ["LoopE_Up", "大阪"], ["LoopW_Down", "福島"]]
+};
 /** その駅へ向かっていて、その駅の枠を受け持てそうな列車の数 (送り込み中の回送を含む) */
 function loopApproaching(g, station) {
-    const U = UNITS_PER_STATION, at = loopIdx(station) * U;
-    const tracks = station === "天王寺" ? ["LoopW_Up", "LoopE_Up"] : ["LoopE_Down", "LoopW_Down"];
+    const U = UNITS_PER_STATION;
+    const spec = LOOP_APPROACH[station] || [];
     let n = 0;
     for (const t of g.trains) {
         if (t.state === "finished" || !loopOwned(t) || t.dest !== station || t.loopToDepot) continue;
         if (t.loopFeeder) { n++; continue; }
-        if (t.loopSlot || tracks.indexOf(t.trackId) < 0) continue;
-        const d = (at - t.currBlockIndex) * trackDirOf(t.trackId);
+        const sp = spec.find(x => x[0] === t.trackId);
+        if (t.loopSlot || !sp) continue;
+        const d = (loopIdx(sp[1]) * U - t.currBlockIndex) * trackDirOf(t.trackId);
         if (d >= 0 && d <= 9 * U) n++;
     }
     return n;
@@ -645,64 +656,6 @@ Spawner.prototype.checkLoopSpawns = function (ct) {
             if (hi && hi.name === this.loopSlot.station) return prev.call(this, false);
         }
         return prev.call(this, isStarting);
-    };
-})();
-
-/* ------------------------------------------------------------------ 番線の選び方
-
-   ・大阪の「梅貨」(梅田貨物線。ホームなし) は、地下ホーム (おおさか東線の段) から西九条へ向かう列車だけが通る。
-     環状線の列車は 1番・2番に入れる。
-   ・西九条でゆめ咲線へ入る列車は中線 (2・3番) に入るが、中線がふさがっているときは 4番 (内回り) に入り、
-     そこから桜島線へ出る (実物も桜島行きの一部は 4番。docs/research/loop-sakurajima.md) */
-(function () {
-    const prevFind = Train.prototype.findFreeLane;
-    Train.prototype.findFreeLane = function (block, toTrack) {
-        const st = block && isRealStationBlock(block) ? blockStationName(block) : null;
-        const tk = toTrack || this.trackId;
-        if (st === "大阪" && isLoopTrack(tk) && platKey("大阪", tk) === "大阪 環状線") {
-            const fromUmekita = /^Higashi_/.test(this.trackId);
-            const want = fromUmekita ? ["梅貨"] : null;
-            const l = prevFind.call(this, block, toTrack);
-            const lb = l >= 0 ? platformLabelOf("大阪", tk, l) : null;
-            if (want) {
-                const k = stationLaneIndexOf("大阪", tk, "梅貨");
-                return (k >= 0 && block.lanes[k] === null) ? k : -1;
-            }
-            if (lb === "梅貨") {
-                for (const x of ["1", "2"]) {
-                    const k = stationLaneIndexOf("大阪", tk, x);
-                    if (k >= 0 && block.lanes[k] === null && canArriveAt("大阪", tk, k)) return k;
-                }
-                return -1;
-            }
-            return l;
-        }
-        return prevFind.call(this, block, toTrack);
-    };
-})();
-(function () {
-    const prevJ = lineJunctionTrack;
-    lineJunctionTrack = function (trackId, stIdx, dest) {
-        const r = prevJ(trackId, stIdx, dest);
-        const t = globalThis.__loopMoving;
-        if (r === "Sakurajima_Up" && trackId === "LoopW_Up" && stIdx === loopIdx("西九条") && t && t.game) {
-            // 西九条に入るとき (いま西九条の手前) だけ見る。西九条の 4番から出るときはそのまま桜島線へ
-            const blks = t.game.trackMgr.blocks[t.trackId];
-            const cur = blks && blks[t.currBlockIndex];
-            const atNishikujo = cur && isRealStationBlock(cur) && cur.stationIdx === stIdx;
-            if (!atNishikujo) {
-                const mid = loopStationBlock(t.game, "Sakurajima_Up", stIdx);
-                if (mid && !mid.lanes.some(l => l === null)) return null;
-            }
-        }
-        return r;
-    };
-    const prevMove = Train.prototype.move;
-    Train.prototype.move = function () {
-        const save = globalThis.__loopMoving;
-        globalThis.__loopMoving = this;
-        try { return prevMove.apply(this, arguments); }
-        finally { globalThis.__loopMoving = save; }
     };
 })();
 

@@ -1,11 +1,11 @@
 /* 大阪環状線・桜島線 (JRゆめ咲線) の確認。
    使い方: node tools/harness.js --seed=20260922 tools/check_loop.js   (--tid を付けると Super-TID の読み込みも)
-   ・番線: 中間駅は 1 = 内回り・2 = 外回り (今宮 4/3)、天王寺 11/12・13/14、大阪 1/2 (+梅貨)、京橋 3/4、西九条 4/1 と中線 2・3、桜島 1・2
+   ・番線: 中間駅は 1 = 内回り・2 = 外回り (今宮 4/3)、天王寺 11/12・13/14、大阪 1/2、京橋 3/4、西九条 4/1 と中線 2・3、桜島 1・2
    ・天王寺・大阪・京橋・西九条 (中線)・桜島は番線を上下で共有し、そこで向きを変えられる。ほかの駅では折り返せない
    ・時刻表 (docs/data/loop-tt.md) の普通の枠: 天王寺の発車が時刻表どおりの本数で出る (毎時 ±1)、取り消した枠が少ない
    ・環状運転の列車が一周して天王寺に着き、次の枠を受け持つ (列車番号が変わる)
    ・ゆめ咲線: 直通 (天王寺・大阪 → 桜島) とシャトル (西九条 → 桜島) が走り、桜島へ着く。毎時の本数が目安 ±2
-   ・大阪の「梅貨」に環状線の普通が入らない。西九条の中線は1線
+   ・西九条の中線は1線
    ・環状線・ゆめ咲線の上で 15分以上動けない列車が居ない
    ・夜中 1時に桜島で編成が夜を明かしている */
 'use strict';
@@ -23,36 +23,40 @@ const lab = (st, tid) => {
 };
 const EXPECT = [
     ['天満', 'LoopE_Up', '2'], ['天満', 'LoopE_Down', '1'], ['鶴橋', 'LoopE_Up', '2'], ['鶴橋', 'LoopE_Down', '1'],
-    ['福島', 'LoopW_Up', '1'], ['福島', 'LoopW_Down', '2'], ['弁天町', 'LoopW_Up', '1'], ['弁天町', 'LoopW_Down', '2'],
-    ['今宮', 'LoopW_Up', '4'], ['今宮', 'LoopW_Down', '3'], ['新今宮', 'LoopW_Up', '1'], ['新今宮', 'LoopW_Down', '4'],
-    ['西九条', 'LoopW_Up', '4'], ['西九条', 'LoopW_Down', '1'], ['西九条', 'Sakurajima_Up', '2・3'], ['西九条', 'Sakurajima_Down', '2・3'],
+    ['野田', 'LoopW_Up', '1'], ['野田', 'LoopW_Down', '2'], ['弁天町', 'LoopW_Up', '1'], ['弁天町', 'LoopW_Down', '2'],
     ['安治川口', 'Sakurajima_Up', '2'], ['安治川口', 'Sakurajima_Down', '1'],
-    ['京橋', 'LoopE_Up', '4/3'], ['京橋', 'LoopE_Down', '4/3'],
-    ['桜島', 'Sakurajima_Up', '1/2'], ['桜島', 'Sakurajima_Down', '1/2'],
-    ['天王寺', 'LoopE_Up', '11/12・13/14'], ['天王寺', 'LoopW_Down', '11/12・13/14'],
-    ['大阪', 'LoopE_Up', '1/梅貨/2'], ['大阪', 'LoopW_Up', '1/梅貨/2']
+    ['桜島', 'Sakurajima_Up', '1/2'], ['桜島', 'Sakurajima_Down', '1/2']
 ];
 const bad = EXPECT.filter(([st, tid, want]) => lab(st, tid) !== want).map(([st, tid, want]) => st + ' ' + tid + ' ' + lab(st, tid) + ' (期待 ' + want + ')');
-ok('駅ごとの番線', bad.length === 0, bad.join(' / ') || EXPECT.length + '件');
+ok('途中駅の番線', bad.length === 0, bad.join(' / ') || EXPECT.length + '件');
+// 1つの駅にした乗り換え駅・両端: その線路から入れる番線
+const arr = (st, tid) => (stationRouteLanes(st, tid, 'arrive') || []).map(l => platformLabelOf(st, tid, l)).join('/');
+const EXPECT_ARR = [
+    ['天王寺', 'LoopW_Up', '11/12・13'], ['天王寺', 'LoopW_Down', '14/12・13'],
+    ['大阪', 'LoopE_Up', '2'], ['大阪', 'LoopE_Down', '1'], ['京橋', 'LoopE_Up', '4'], ['京橋', 'LoopE_Down', '3'],
+    ['西九条', 'LoopW_Up', '4'], ['西九条', 'LoopW_Down', '1'], ['西九条', 'Sakurajima_Down', '2・3'],
+    ['新今宮', 'LoopW_Up', '1'], ['新今宮', 'LoopW_Down', '4'], ['今宮', 'LoopW_Up', '4'], ['今宮', 'LoopW_Down', '3'],
+    ['福島', 'LoopE_Up', '2'], ['福島', 'LoopW_Up', '1'], ['寺田町', 'LoopE_Up', '2'], ['寺田町', 'LoopW_Down', '2']
+];
+const badA = EXPECT_ARR.filter(([st, tid, want]) => arr(st, tid) !== want).map(([st, tid, want]) => st + ' ' + tid + ' ' + arr(st, tid) + ' (期待 ' + want + ')');
+ok('乗り換え駅・両端で入れる番線', badA.length === 0, badA.join(' / ') || EXPECT_ARR.length + '件');
 const shared = (st, a, b) => {
     const x = (tm.blocks[a] || []).find(y => y.x !== -1000 && isRealStationBlock(y) && blockStationName(y) === st);
     const z = (tm.blocks[b] || []).find(y => y.x !== -1000 && isRealStationBlock(y) && blockStationName(y) === st);
     return !!x && !!z && x.lanes === z.lanes;
 };
-ok('天王寺・大阪は環状線の4本の線路で番線を共有', ['天王寺', '大阪'].every(st =>
-    shared(st, 'LoopE_Up', 'LoopW_Down') && shared(st, 'LoopE_Up', 'LoopE_Down') && shared(st, 'LoopW_Up', 'LoopE_Up')));
-ok('天王寺の環状線ホームは大和路線・阪和線の番線と別', !shared('天王寺', 'LoopE_Up', 'Yamatoji_Up') && !shared('天王寺', 'LoopE_Up', 'Hanwa_Up'));
+ok('天王寺は環状線の上下と大和路線で番線を共有 (1つの駅)', shared('天王寺', 'LoopW_Up', 'LoopW_Down') && shared('天王寺', 'LoopW_Up', 'Yamatoji_Up'));
+ok('福島・寺田町は長円の両方の段で番線を共有', ['福島', '寺田町'].every(st => shared(st, 'LoopE_Up', 'LoopW_Down') && shared(st, 'LoopE_Down', 'LoopW_Up')));
 ok('大阪の環状線ホームは本線の大阪と別', (() => {
     const a = tm.blocks.LoopE_Up.find(y => y.stationIdx === loopIdx("大阪") && y.x !== -1000);
     const m = tm.blocks.Up_In.find(y => y.stationIdx === loopIdx("大阪") && y.x !== -1000);
     return a && m && a.lanes !== m.lanes;
 })());
-ok('京橋の環状線ホームは東西線の京橋と別・上下で共有', shared('京橋', 'LoopE_Up', 'LoopE_Down') && !shared('京橋', 'LoopE_Up', 'Tozai_Up'));
-ok('西九条の中線は1線 (ゆめ咲線の上下で共有)・環状線の番線と別', shared('西九条', 'Sakurajima_Up', 'Sakurajima_Down') &&
-   !shared('西九条', 'Sakurajima_Up', 'LoopW_Up') && tm.blocks.Sakurajima_Up.find(y => y.stationIdx === loopIdx("西九条") && y.x !== -1000).lanes.length === 1);
+ok('西九条のゆめ咲線の中線は1線 (2・3番)', stationLaneIndexOf('西九条', 'Sakurajima_Up', '2・3') >= 0 &&
+   stationLaneIndexOf('西九条', 'Sakurajima_Up', '2・3') === stationLaneIndexOf('西九条', 'Sakurajima_Down', '2・3'));
 ok('桜島は上下で共有の2線', shared('桜島', 'Sakurajima_Up', 'Sakurajima_Down'));
-ok('折り返せる駅 (天王寺・大阪・京橋・西九条・桜島)', canReverseAt('天王寺 環状線') && canReverseAt('大阪 環状線') &&
-   canReverseAt('京橋 環状線') && canReverseAt('西九条') && canReverseAt('桜島') && canReverseAt('西九条 ゆめ咲線'));
+ok('折り返せる駅 (天王寺・大阪・京橋・西九条・桜島)', canReverseAt('天王寺') && canReverseAt('大阪 環状線') &&
+   canReverseAt('京橋') && canReverseAt('西九条') && canReverseAt('桜島'));
 ok('停留所 (鶴橋・大阪城公園・弁天町・ユニバーサルシティ) では折り返せない (森ノ宮は支所があるので除く)',
    ['鶴橋', '大阪城公園', '弁天町', 'ユニバーサルシティ'].every(n => !canReverseAt(n)));
 
@@ -97,7 +101,6 @@ while (g.currentTime < END) {
         if (p && p.st === '西九条' && t.trackId === 'Sakurajima_Up' && st !== '西九条') S.yume[h] = (S.yume[h] || 0) + 1;
         if (p && p.st !== '桜島' && st === '桜島') S.arrSak++;
         if (p && p.st !== '天王寺' && st === '天王寺' && t.loopSvc && t.dest === '天王寺' && t.trackId === 'LoopW_Up') S.loops++;
-        if (st === '大阪' && /^Loop/.test(t.trackId) && !/^Higashi/.test(t.trackId) && platformLabelOf('大阪', t.trackId, t.lane) === '梅貨' && t.type === '普通') S.umekita++;
         if (t.stuckTime > 900 && !__disrupted()) {
             const key = t.trainNo + '@' + (st || t.trackId + ':' + t.currBlockIndex);
             if (!S.stuck.has(key) && S.stuck.size < 8) {
@@ -145,7 +148,6 @@ ok('天王寺の発車の遅れの中央値が 3分以下', med <= 3, med.toFixe
 ok('環状運転の列車が一周して天王寺に着く', S.loops >= 50, S.loops + '本');
 ok('ゆめ咲線の毎時の本数が目安 ±2 (外れる時間が3つ以下)', yoff <= 3, yoff + '時間');
 ok('桜島へ列車が着く', S.arrSak >= 80, S.arrSak + '本');
-ok('大阪の「梅貨」に環状線の普通が入らない', S.umekita === 0, S.umekita + '回');
 ok('環状線・ゆめ咲線で 15分以上動けない列車が居ない', S.stuck.size === 0, [...S.stuck.keys()].slice(0, 6).join(', '));
 ok('線路の上で2ブロック以上飛ばない', S.warps.length === 0, S.warps.slice(0, 5).join(', '));
 ok('夜中1時に桜島で編成が夜を明かしている', stable1 >= 1, stable1 + '本');

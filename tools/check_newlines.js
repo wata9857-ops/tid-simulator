@@ -1,10 +1,11 @@
 /* 2026-12 に足した線区 (阪和線・大和路線・奈良線・大阪環状線・桜島線・おおさか東線・草津線ほか) の
    骨組みを確かめる。
      ・どの駅も決めた位置 (インデックス) にある
-     ・乗り換えの駅が線区どうしで同じ位置にそろっている (そろえないと決めた 京橋・京都 を除く)
-     ・同じ高さに描く線区どうしが横に重ならない
+     ・乗り換えの駅が線区どうしで同じ位置にそろっている (別の駅のままにすると決めた 奈良線の京都 を除く)
+     ・乗り換えの駅は1つの駅 (MERGED_STATIONS): どの線区の線路のブロックも同じ番線の表・同じレーンの配列を使う
+     ・同じ高さに描く線区どうしが横に重ならない (端の同じ駅1つだけは重なってよい … 木津の大和路線・奈良線)
      ・試しの列車が、環状線を両回りで一周でき、線区どうしの直通 (天王寺・久宝寺・木津・草津・日根野・
-       西九条・大阪の地下ホーム) を通って行先に着く
+       西九条・梅田貨物線 (新大阪〜うめきた〜西九条)) を通って行先に着く
    使い方: node tools/harness.js tools/check_newlines.js
 */
 'use strict';
@@ -27,14 +28,16 @@ const U = UNITS_PER_STATION;
 // ------------------------------------------------------------------ 駅の位置
 head('駅の位置 (利用者と決めた配置)');
 const PLAN = {
-    loop_e:   '大阪47 天満49 桜ノ宮50 京橋52 大阪城公園53 森ノ宮54 玉造55 鶴橋56 桃谷57 寺田町58 天王寺59',
-    loop_w:   '大阪47 福島49 野田51 西九条53 弁天町54 大正55 芦原橋56 今宮57 新今宮58 天王寺59',
+    loop_e:   '福島46 大阪47 天満49 桜ノ宮51 京橋53 大阪城公園54 森ノ宮55 玉造56 鶴橋57 桃谷58 寺田町60',
+    loop_w:   '福島46 野田51 西九条53 弁天町54 大正55 芦原橋56 今宮57 新今宮58 天王寺59 寺田町60',
+    umeda_n:  '大阪47 新大阪48',
+    umeda_s:  '大阪47 西九条53',
     yamatoji: 'JR難波56 今宮57 新今宮58 天王寺59 東部市場前60 平野61 加美62 久宝寺63 八尾64 志紀65 柏原66 高井田67 河内堅上68 三郷69 王寺70 法隆寺71 大和小泉72 郡山73 奈良74 平城山75 木津76',
     nara:     '木津76 上狛77 棚倉78 玉水79 山城多賀80 山城青谷81 長池82 城陽83 新田84 JR小倉85 宇治86 黄檗87 木幡88 六地蔵89 桃山90 JR藤森91 稲荷92 東福寺93 京都94',
     hanwa:    '天王寺59 美章園60 南田辺61 鶴ケ丘62 長居63 我孫子町64 杉本町65 浅香66 堺市67 三国ケ丘68 百舌鳥69 上野芝70 津久野71 鳳72 富木73 北信太74 信太山75 和泉府中76 久米田77 下松78 東岸和田79 東貝塚80 和泉橋本81 東佐野82 熊取83 日根野84 長滝85 新家86 和泉砂川87 和泉鳥取88 山中渓89 紀伊90 六十谷91 紀伊中ノ島92 和歌山93',
     kanku:    '日根野84 りんくうタウン85 関西空港86',
     hagoromo: '鳳72 東羽衣73',
-    higashi:  '大阪47 新大阪48 南吹田49 JR淡路50 城北公園通51 JR野江52 鴫野54 放出55 高井田中央56 JR河内永和57 JR俊徳道58 JR長瀬59 衣摺加美北60 新加美62 久宝寺63',
+    higashi:  '新大阪48 南吹田49 JR淡路50 城北公園通51 JR野江52 鴫野54 放出55 高井田中央56 JR河内永和57 JR俊徳道58 JR長瀬59 衣摺加美北60 新加美62 久宝寺63',
     sakurajima: '西九条53 安治川口54 ユニバーサルシティ55 桜島56',
     kusatsu:  '草津71 手原72 石部73 甲西74 三雲75 貴生川76 甲南77 寺庄78 甲賀79 油日80 柘植81'
 };
@@ -66,9 +69,10 @@ for (const key in PLAN) {
 
 head('乗り換えの駅がそろっている');
 const SAME = [
-    ['天王寺', ['loop_e', 'loop_w', 'yamatoji', 'hanwa']], ['新今宮', ['loop_w', 'yamatoji']], ['今宮', ['loop_w', 'yamatoji']],
-    ['久宝寺', ['yamatoji', 'higashi']], ['西九条', ['loop_w', 'sakurajima']], ['木津', ['yamatoji', 'nara']],
-    ['日根野', ['hanwa', 'kanku']], ['鳳', ['hanwa', 'hagoromo']], ['大阪', ['loop_e', 'loop_w', 'higashi']]
+    ['天王寺', ['loop_w', 'yamatoji', 'hanwa']], ['新今宮', ['loop_w', 'yamatoji']], ['今宮', ['loop_w', 'yamatoji']],
+    ['久宝寺', ['yamatoji', 'higashi']], ['西九条', ['loop_w', 'sakurajima', 'umeda_s']], ['木津', ['yamatoji', 'nara']],
+    ['日根野', ['hanwa', 'kanku']], ['鳳', ['hanwa', 'hagoromo']], ['大阪', ['loop_e', 'umeda_n', 'umeda_s']],
+    ['新大阪', ['higashi', 'umeda_n']], ['福島', ['loop_e', 'loop_w']], ['寺田町', ['loop_e', 'loop_w']]
 ];
 SAME.forEach(([name, keys]) => {
     const ps = keys.map(k => posOf[k] && posOf[k][name]);
@@ -77,9 +81,36 @@ SAME.forEach(([name, keys]) => {
 // 既存の線区・本線の駅
 [['大阪', 'loop_e'], ['新大阪', 'higashi'], ['草津', 'kusatsu']].forEach(([name, key]) =>
     ok(name + ' は本線の ' + name + ' と同じ位置', posOf[key][name] === STATION_MAP[name], posOf[key][name] + ' / ' + STATION_MAP[name]));
-[['鴫野', 'higashi'], ['放出', 'higashi'], ['木津', 'yamatoji']].forEach(([name, key]) =>
+[['鴫野', 'higashi'], ['放出', 'higashi'], ['木津', 'yamatoji'], ['京橋', 'loop_e']].forEach(([name, key]) =>
     ok(name + ' は学研都市線の ' + name + ' と同じ位置', posOf[key][name] === lineStationIdx('tozai', name), posOf[key][name] + ' / ' + lineStationIdx('tozai', name)));
-ok('京橋 は環状線 52・東西線 53 (そろえないと決めた駅)', posOf.loop_e['京橋'] === 52 && lineStationIdx('tozai', '京橋') === 53);
+ok('環状線の長円の端は 福島[46]・寺田町[60] (大阪・天王寺は途中の駅)',
+   LINE_TURNS.filter(u => u.arc).every(u => u.at === 46 || u.at === 60) && LINE_TURNS.filter(u => u.arc).length === 4);
+
+head('乗り換えの駅は1つの駅 (同じ番線の表・同じレーン)');
+for (const st in MERGED_STATIONS) {
+    const m = MERGED_STATIONS[st];
+    const byTable = {};
+    for (const key in m.lines) {
+        const L = BRANCH_LINE_BY_KEY[key];
+        ['_Up', '_Down'].forEach(sfx => {
+            const tid = L.prefix + sfx;
+            const b = tm.blocks[tid][m.idx * U];
+            const tn = platKey(blockStationName(b), tid);
+            (byTable[tn] = byTable[tn] || []).push({ tid: tid, b: b });
+        });
+    }
+    for (const tn in byTable) {
+        const hs = byTable[tn];
+        const okName = hs.every(h => h.b.x !== -1000 && blockStationName(h.b) === st);
+        const shared = hs.every(h => h.b.lanes === hs[0].b.lanes);
+        const rule = STATION_PLATFORM_RULES[tn];
+        const n = rule ? rule.labels.length : 0;
+        const noForeign = hs.every(h => !newLineForeignStation(st, h.tid));
+        ok(st + (tn !== st ? ' (' + tn + ')' : '') + ' … ' + hs.map(h => h.tid).join('・'),
+           okName && shared && hs[0].b.lanes.length === n && noForeign && STATION_SHARED_LANES[tn] === 'all',
+           (rule ? rule.labels.join(',') : '表なし') + ' / レーン ' + hs[0].b.lanes.length + (shared ? '' : ' 共有していない') + (okName ? '' : ' 駅名が違う'));
+    }
+}
 ok('奈良線の京都 (94) は本線の京都 (64) とつながない', posOf.nara['京都'] === 94 && STATION_MAP['京都'] === 64 &&
    !LINE_JUNCTIONS.some(j => j.at === 94) && !LINE_TURNS.some(j => j.at === 94));
 
@@ -97,14 +128,19 @@ head('同じ高さの線区が横に重ならない');
             if (ls[a] === ls[b]) continue;
             // 湖西線と東西線は以前から同じ高さで 65〜76 が重なっている (このチェックの対象外)
             if (!ls[a].isNew && !ls[b].isNew) continue;
-            if (ls[a].lo <= ls[b].hi && ls[b].lo <= ls[a].hi) clash.push(ls[a].key + '/' + ls[b].key + '@' + y);
+            if (ls[a].lo <= ls[b].hi && ls[b].lo <= ls[a].hi) {
+                // 端の同じ駅1つだけが重なる (大和路線と奈良線の木津) のはよい … 一本の線路
+                const lo = Math.max(ls[a].lo, ls[b].lo), hi = Math.min(ls[a].hi, ls[b].hi);
+                if (lo === hi && ls[a].stations[lo] && ls[a].stations[lo] === ls[b].stations[lo]) continue;
+                clash.push(ls[a].key + '/' + ls[b].key + '@' + y);
+            }
         }
     }
     ok('新しい線区は同じ高さのほかの線区と横に重ならない', clash.length === 0, clash.join(' '));
     const maxY = Math.max(...Object.values(tm.trackY));
     ok('線路図の高さに収まる', maxY + 100 < CANVAS_HEIGHT, maxY + ' / ' + CANVAS_HEIGHT);
-    const order = ['LoopE_Up', 'LoopE_Down', 'LoopW_Up', 'LoopW_Down'].map(id => tm.trackY[id]);
-    ok('環状線は 外回り(京橋方)・内回り(京橋方)・内回り(西九条方)・外回り(西九条方) の順に上から',
+    const order = ['LoopE_Up', 'LoopE_Down', 'UmedaN_Up', 'UmedaN_Down', 'UmedaS_Up', 'UmedaS_Down', 'LoopW_Up', 'LoopW_Down'].map(id => tm.trackY[id]);
+    ok('環状線は 外回り(京橋方)・内回り(京橋方)・[梅田貨物線]・内回り(西九条方)・外回り(西九条方) の順に上から',
        order.every((y, i) => i === 0 || y > order[i - 1]), order.join(','));
 }
 
@@ -159,14 +195,18 @@ function trial(label, trackId, dir, startName, dest, expect) {
     if (t.vehicles && t.vehicles.length) game.fleet.release('京都', t.vehicles);
 }
 // 一周 (始発の駅を行先にすると始発のときに別の行先に替わるので、1つ手前の駅まで)
-trial('環状線 外回り ほぼ一周 (大阪→京橋→天王寺→西九条→福島)', 'LoopE_Up', 1, '大阪', '福島', { track: 'LoopW_Down', via: ['京橋', '天王寺', '西九条'] });
-trial('環状線 内回り ほぼ一周 (大阪→西九条→天王寺→京橋→天満)', 'LoopW_Up', 1, '大阪', '天満', { track: 'LoopE_Down', via: ['西九条', '天王寺', '京橋'] });
-trial('関空快速の道 (大阪→西九条→天王寺→阪和線→日根野→関西空港)', 'LoopW_Up', 1, '大阪', '関西空港', { track: 'Kanku', via: ['西九条', '天王寺', '日根野'] });
+trial('環状線 外回り ほぼ一周 (大阪→京橋→寺田町→天王寺→西九条→福島)', 'LoopE_Up', 1, '大阪', '福島', { track: 'LoopW_Down', via: ['京橋', '寺田町', '天王寺', '西九条'] });
+trial('環状線 内回り ほぼ一周 (大阪→福島→西九条→天王寺→寺田町→京橋→天満)', 'LoopE_Down', -1, '大阪', '天満', { track: 'LoopE_Down', via: ['福島', '西九条', '天王寺', '寺田町', '京橋'] });
+trial('関空快速の道 (大阪→西九条→天王寺→阪和線→日根野→関西空港)', 'LoopE_Down', -1, '大阪', '関西空港', { track: 'Kanku', via: ['西九条', '天王寺', '日根野'] });
 trial('大和路快速の道 (奈良→天王寺→西九条→大阪→京橋)', 'Yamatoji_Down', -1, '奈良', '京橋', { track: 'LoopE', via: ['天王寺', '西九条', '大阪'] });
-trial('大和路快速の帰り (大阪→京橋→天王寺→奈良)', 'LoopE_Up', 1, '大阪', '奈良', { track: 'Yamatoji', via: ['京橋', '天王寺'] });
+trial('大和路快速の帰り (大阪→京橋→寺田町→天王寺→奈良)', 'LoopE_Up', 1, '大阪', '奈良', { track: 'Yamatoji', via: ['京橋', '寺田町', '天王寺'] });
 trial('直通快速の道 (新大阪→放出→久宝寺→奈良)', 'Higashi_Up', 1, '新大阪', '奈良', { track: 'Yamatoji', via: ['放出', '久宝寺'] });
-trial('はるかの道 (新大阪→大阪 (地下)→西九条→天王寺→関西空港)', 'Higashi_Down', -1, '新大阪', '関西空港', { track: 'Kanku', via: ['大阪', '西九条', '天王寺', '日根野'] });
-trial('ゆめ咲線 (大阪→西九条→桜島)', 'LoopW_Up', 1, '大阪', '桜島', { track: 'Sakurajima', via: ['西九条'] });
+trial('はるかの道 (新大阪→大阪 (うめきた)→西九条→天王寺→関西空港)', 'UmedaN_Down', -1, '新大阪', '関西空港', { track: 'Kanku', via: ['大阪', '西九条', '天王寺', '日根野'] });
+trial('はるか 京都発 (京都→新大阪→うめきた→西九条→天王寺→関西空港)', 'Down_Out', -1, '京都', '関西空港', { track: 'Kanku', via: ['新大阪', '大阪', '西九条', '天王寺', '日根野'] });
+trial('はるか 京都行き (関西空港→天王寺→西九条→うめきた→新大阪→京都)', 'Kanku_Down', -1, '関西空港', '京都', { track: 'Up_', via: ['日根野', '天王寺', '西九条', '大阪', '新大阪'] });
+trial('貨物 (吹田貨→新大阪→うめきた→西九条→安治川口)', 'Down_Hoppo', -1, '吹田貨', '安治川口', { track: 'Sakurajima', via: ['新大阪', '大阪', '西九条'] });
+trial('おおさか東線 大阪行き (久宝寺→放出→新大阪→大阪 (うめきた))', 'Higashi_Down', -1, '久宝寺', '大阪', { track: 'UmedaN', via: ['放出', '新大阪'] });
+trial('ゆめ咲線 (大阪→福島→西九条→桜島)', 'LoopE_Down', -1, '大阪', '桜島', { track: 'Sakurajima', via: ['福島', '西九条'] });
 trial('みやこ路快速の道 (京都→宇治→木津→奈良)', 'Nara_Down', -1, '京都', '奈良', { track: 'Yamatoji', via: ['宇治', '木津'] });
 trial('草津線へ (京都→草津→柘植)', 'Up_Out', 1, '京都', '柘植', { track: 'Kusatsu', via: ['草津'] });
 trial('草津線から (柘植→草津→京都)', 'Kusatsu_Down', -1, '柘植', '京都', { track: 'Down', via: ['草津'] });

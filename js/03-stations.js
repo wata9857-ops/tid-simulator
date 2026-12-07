@@ -103,11 +103,13 @@ Object.assign(STATION_PLATFORM_RULES, {
     "川西池田": { labels:["3","2","1"], lanes:[true,true,true] }, "北伊丹": { labels:["2","1"], lanes:[true,true] }, "伊丹": { labels:["2","1"], lanes:[true,true] },
     "猪名寺": { labels:["2","1"], lanes:[true,true] }, "塚口": { labels:["3","2","1"], lanes:[true,true,true] }, "加島": { labels:["2","1"], lanes:[true,true] },
     "御幣島": { labels:["2","1"], lanes:[true,true] }, "海老江": { labels:["2","1"], lanes:[true,true] }, "新福島": { labels:["2","1"], lanes:[true,true] }, "北新地": { labels:["2","1"], lanes:[true,true] }, "大阪天満宮": { labels:["2","1"], lanes:[true,true] }, "大阪城北詰": { labels:["2","1"], lanes:[true,true] },
-    /* JR東西線・学研都市線の京橋。1・2番のりばは大阪環状線 (この線路図の範囲外)。
-       学研都市線・JR東西線は 3番 (木津方面) / 4番 (北新地・尼崎方面) の2面2線
-       (配線略図 スクリーンショット(712).png)。大阪城北詰方に引上線がある。
+    /* JR東西線・学研都市線の京橋。地平の 2面2線 (配線略図 スクリーンショット(712).png)。大阪城北詰方に引上線がある。
+       ★以前は「3番 (木津方面) / 4番 (尼崎方面)、1・2番は環状線」としていたが、実物は逆で
+         1番 = JR東西線 北新地・尼崎方面 / 2番 = 学研都市線 四条畷・松井山手方面 (地平)、
+         3番 = 環状線 内回り / 4番 = 環状線 外回り (高架) (Wikipedia「京橋駅 (大阪府)」のりば。2026-12 に確かめた)。
+         環状線と1つの駅にしたので (MERGED_STATIONS)、ここは実物の 2・1 に直した。表は下の MERGED_STATIONS で作り直す。
        ★以前は4本の番線を持たせていて、実在しない番線が2本あった。 */
-    "京橋": { labels:["3","4"], lanes:[true,true] },
+    "京橋": { labels:["2","1"], lanes:[true,true] },
     "鴫野": { labels:["4","1"], lanes:[true,true] },
     "放出": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
     /* 学研都市線 放出〜木津 (配線略図 スクリーンショット(726)〜(728).png)
@@ -155,43 +157,152 @@ Object.assign(STATION_PLATFORM_RULES, {
     "京都 嵯峨野線": { labels:["33","32","31","30"], lanes:[true,true,true,true] }
 });
 
-/* ---- 大阪環状線・桜島線 (JRゆめ咲線)。配線略図 スクリーンショット(940)〜(943) (docs/data/loop-haisen.md) と
-   Wikipedia の各駅の「のりば」(docs/research/loop-sakurajima.md)。図に番線番号が無いので、番号は調査のとおり。
-     中間駅 (相対式・島式の2線) … 1番 = 内回り、2番 = 外回り (今宮は 4 = 内回り・3 = 外回り)。
-       京橋方 (loop_e) は _Up が外回りなので ["2","1"]、西九条方 (loop_w) は _Up が内回りなので ["1","2"]。
-     天王寺 … 環状線ホーム 2面3線 11 (内回り) / 12・13 (1本の線を両側から使う。12 = 内回り始発・13 = 降車) / 14 (外回り)。
-              大和路線ホーム 2面4線 15・16 (奈良・阪和方へ) / 17・18 (新今宮方へ)。番線の表は「天王寺 環状線」「天王寺 大和路線」
-     大阪   … 環状線は高架の 1番 (内回り)・2番 (外回り)。西側に引上線2本。
-              梅田貨物線 (はるか・くろしお・おおさか東線の地下ホームから西九条への線) は環状線ホームに入らないので、ホームの無い「梅貨」を置く
-     京橋   … 3番 (内回り)・4番 (外回り)。天王寺方に引上線と森ノ宮支所への入出区線
-     西九条 … 4番 (内回り)・1番 (外回り)。2・3番は1本の中線 (ゆめ咲線の発着。番線の表は「西九条 ゆめ咲線」)
-     新今宮 … 外側 1番 (内回り)・4番 (外回り) が環状線、内側 2番・3番が大和路線 (「新今宮 大和路線」)
-     安治川口・ユニバーサルシティ … 1番 = 上り (西九条方)、2番 = 下り (桜島方)。桜島 … 島式1面2線 (行き止まり。どちらも西九条方へ)
-   ★大和路線の線路に「天王寺 大和路線」「新今宮 大和路線」を使うには、大和路線の行 (BRANCH_LINES) の platKeys に書く */
+/* ------------------------------------------------------------------ 1つの駅にする乗り換え駅 (2026-12)
+
+   ■ 何をするか
+     線区ごとに別の駅として描いていた乗り換え駅を、尼崎・相生・京都 (嵯峨野線) と同じく1つの駅にする
+     (利用者の指摘 2026-12。別の駅のままにするのは奈良線の京都[94] だけ)。
+       ・番線は実物の番号の1つの表 (STATION_PLATFORM_RULES[駅名])。どの線区の線路のブロックも
+         同じレーンの配列を使う (STATION_SHARED_LANES "all"。js/05-track-manager.js の shareStationLanes)
+       ・線区ごとに入れる番線・出られる番線は STATION_ROUTES の arrive / depart (下の _mergedRoutes が作る)
+       ・線路図 (js/17-renderer.js)・Super-TID (js/41-tid-render.js) は1つの駅の枠で描き、
+         列車はその番線を持つ線区の段の、その番線の位置に描く (mergedLaneY)
+   ■ 書き方 (lines の各線区)
+       up / down … その線区の段に描く番線 (_Up の線路の側 / _Down の線路の側)。番線の持ち主はこの線区
+       arrUp / arrDown … その線区の _Up / _Down の線路から入れる番線 (無ければ up / down)
+       depart … 出られる番線 (無ければ、その線区の up・down・arrUp・arrDown ぜんぶ。折り返せるように)
+       table … 番線の表の名前 (本線と同じ名前の駅で、線路がまったく別の番線。大阪の環状線・うめきた など)
+     番線の番号は docs/research/*.md (Wikipedia の各駅ののりば) のとおり。配線の細部 (どの番線からどこへ渡れるか) は
+     線区ごとの担当が入れる (骨組み)。ホームの無い線は「貨1」のように番号でない名前にする。
+   ■ 本線と同じ名前の駅 (大阪・新大阪・草津) … 本線の番線の表はそのままにして、新線の線路の番線を
+     別の表 (table) に持つ (線路が別で、ホームも別)。線路図では本線の駅と同じ名前の枠でまとめて描く。 */
+const MERGED_STATIONS = NEW_LINES_ON ? {
+    /* 天王寺: 阪和線ホーム 1・3・4・7・8 (頭端)、環状線 11・12・13 (1本の線)・14、大和路線 15〜18 (阪和線直通は 15・18)。
+       ホームの無い 4番線 (14と15のあいだ) は略した。docs/research/loop-sakurajima.md・hanwa.md・yamatoji.md */
+    "天王寺": { idx: 59, lines: {
+        loop_w:   { up: ["11", "12・13"], down: ["14"], arrDown: ["14", "12・13"] },
+        yamatoji: { up: ["15", "16"], down: ["17", "18"], arrUp: ["15", "16", "14"] },
+        hanwa:    { up: ["1", "3", "4"], down: ["7", "8"], arrUp: ["15", "1", "3", "4", "7", "8"], arrDown: ["7", "8", "1", "3", "4", "18"] } } },
+    /* 新今宮: 外側 1 (内回り)・4 (外回り) が環状線、内側 2 (JR難波方面)・3 (天王寺方面) が大和路線 */
+    "新今宮": { idx: 58, lines: {
+        loop_w:   { up: ["1"], down: ["4"] },
+        yamatoji: { up: ["3"], down: ["2"] } } },
+    /* 今宮: 環状線 3 (外回り)・4 (内回り)、大和路線 1 (天王寺・王寺方面)・2 (JR難波方面) */
+    "今宮": { idx: 57, lines: {
+        loop_w:   { up: ["4"], down: ["3"] },
+        yamatoji: { up: ["1"], down: ["2"] } } },
+    /* 西九条: 1 (外回り)・2・3 (ゆめ咲線の中線1本)・4 (内回り)。北側にホームの無い梅田貨物線2本
+       (貨1 = 桜島線へ向かう貨物、貨2 = うめきたへ向かう線) */
+    "西九条": { idx: 53, lines: {
+        loop_w:     { up: ["4"], down: ["1"] },
+        sakurajima: { up: ["2・3"], down: [], arrDown: ["2・3"] },
+        umeda_s:    { up: ["貨1"], down: ["貨2"] } } },
+    /* 京橋: 地平 1 (JR東西線 尼崎方面)・2 (学研都市線 木津方面)、高架 3 (環状線 内回り)・4 (外回り) */
+    "京橋": { idx: 53, lines: {
+        tozai:  { up: ["2"], down: ["1"] },
+        loop_e: { up: ["4"], down: ["3"] } } },
+    /* 鴫野: 線路別。1・2 がおおさか東線 (1 放出方面・2 新大阪方面)、3・4 が学研都市線 (3 四条畷方面・4 京橋方面) */
+    "鴫野": { idx: 54, lines: {
+        tozai:   { up: ["3"], down: ["4"] },
+        higashi: { up: ["1"], down: ["2"] } } },
+    /* 放出: 方向別。1 学研上り (四条畷方面)・2 おおさか東線 久宝寺方面・3 おおさか東線 新大阪方面・4 学研下り (京橋方面)。
+       学研都市線は一部 2・3 も使う */
+    "放出": { idx: 55, lines: {
+        tozai:   { up: ["1"], down: ["4"], arrUp: ["1", "2"], arrDown: ["4", "3"] },
+        higashi: { up: ["2"], down: ["3"] } } },
+    /* 久宝寺: 1 大和路 上り本線・2 上り副本線 (おおさか東線の当駅止まり・緩急接続の快速)・3 下り副本線 (おおさか東線)・4 下り本線 */
+    "久宝寺": { idx: 63, lines: {
+        yamatoji: { up: ["1"], down: ["4"], arrUp: ["1", "2"], arrDown: ["4", "3"] },
+        higashi:  { up: ["2"], down: ["3"] } } },
+    /* 木津: 1 学研都市線 (上下とも)、2 奈良線 京都方面・大和路線 加茂方面、3 奈良線 奈良方面、4 大和路線 奈良方面 */
+    "木津": { idx: 76, lines: {
+        tozai:    { up: ["1"], down: [], arrDown: ["1"] },
+        yamatoji: { up: ["2"], down: ["4"], arrDown: ["4", "3"] },
+        nara:     { up: [], down: ["3"], arrUp: ["2"], arrDown: ["3", "4"] } } },
+    /* 日根野: 1・2 下り (和泉砂川・関西空港方面)、3・4 上り (天王寺方面)。関西空港へ出られるのは 1〜3、関西空港からは 3・4 */
+    "日根野": { idx: 84, lines: {
+        hanwa: { up: ["2", "1"], down: ["4", "3"] },
+        kanku: { up: [], down: [], arrUp: ["1", "2", "3"], arrDown: ["3", "4"] } } },
+    /* 鳳: 1・2 下り・3・4 上り (島式2面4線)、5 羽衣線 (西側の単式) */
+    "鳳": { idx: 72, lines: {
+        hanwa:    { up: ["1", "2"], down: ["3", "4"] },
+        hagoromo: { up: ["5"], down: [], arrDown: ["5"] } } },
+    /* 大阪: 本線 3〜11 (本線の表のまま)、環状線 1 (内回り)・2 (外回り) (高架)、うめきた 21・22 (西九条方面)・23・24 (新大阪方面) (地下) */
+    "大阪": { idx: 47, main: true, lines: {
+        loop_e:  { table: "大阪 環状線", up: ["2"], down: ["1"] },
+        umeda_n: { table: "大阪 うめきた", up: ["24"], down: ["23"], arrUp: ["24"], arrDown: ["23", "22"] },
+        umeda_s: { table: "大阪 うめきた", up: ["21"], down: ["22"], arrUp: ["21"], arrDown: ["22", "23"] } } },
+    /* 新大阪: 1 おおさか東線 久宝寺方面・はるか京都方面、2 くろしお・おおさか東線の一部、3 梅田貨物線 下り (はるか 関空方面・おおさか東線 大阪方面)。
+       ★本線の表にも 1・2 がある (本線の下り外。実物の番号と食い違う。本線の担当が直す) */
+    "新大阪": { idx: 48, main: true, lines: {
+        higashi: { table: "新大阪 梅田貨物線", up: ["1"], down: ["2"], arrDown: ["3", "2"] },
+        umeda_n: { table: "新大阪 梅田貨物線", up: [], down: ["3"], arrUp: ["1", "2"], arrDown: ["3", "2"] } } },
+    /* 草津: 草津線は 1 (行き止まり)・2 (草津線から京都方面へ。本線の表の 2番)。ここでは 1 だけを草津線の表に持つ */
+    "草津": { idx: 71, main: true, lines: {
+        kusatsu: { table: "草津 草津線", up: ["1"], down: [], arrDown: ["1"] } } }
+} : {};
+/* 大阪環状線の長円の両端 (福島[46]・寺田町[60])。京橋方の段と西九条方の段の両方にあり、外回り・内回りの列車が
+   向きを変えて通り抜ける (LINE_TURNS)。どちらの段のブロックも同じ2線を使う。
+   相対式・島式の2線で 1番 = 内回り・2番 = 外回り (docs/research/loop-sakurajima.md)。
+   京橋方の段は _Up が外回り、西九条方の段は _Up が内回り */
+if (NEW_LINES_ON) Object.assign(MERGED_STATIONS, {
+    "福島":   { idx: 46, lines: { loop_e: { up: ["2"], down: ["1"] }, loop_w: { up: ["1"], down: ["2"] } } },
+    "寺田町": { idx: 60, lines: { loop_e: { up: ["2"], down: ["1"] }, loop_w: { up: ["1"], down: ["2"] } } }
+});
+/** その線区の、その乗り換え駅での番線の表の名前 (1つの駅でなければ null) */
+function mergedTableOf(stName, lineKey) {
+    const m = MERGED_STATIONS[stName];
+    const spec = m && m.lines[lineKey];
+    return spec ? (spec.table || stName) : null;
+}
+/** 番線の表の、_Up の側・_Down の側の番線の数 */
+function mergedSideCount(tableName) {
+    const t = MERGED_TABLES[tableName];
+    let up = 0, down = 0;
+    if (t) t.labels.forEach(lb => { if (t.side[lb] === "down") down++; else up++; });
+    return { up: up, down: down };
+}
+/** 1つの駅にした駅か (本線と同じ名前の駅も含む) */
+function isMergedStation(stName) { return !!MERGED_STATIONS[stName]; }
+/* 番線の表名 → { labels, owner: {番線: 線区}, side: {番線: "up"/"down"}, lines: [線区] } */
+const MERGED_TABLES = {};
+(function () {
+    for (const st in MERGED_STATIONS) {
+        const m = MERGED_STATIONS[st];
+        for (const key in m.lines) {
+            const sp = m.lines[key];
+            const tn = sp.table || st;
+            const t = MERGED_TABLES[tn] = MERGED_TABLES[tn] || { station: st, labels: [], owner: {}, side: {}, lines: [] };
+            t.lines.push(key);
+            [["up", sp.up], ["down", sp.down]].forEach(([side, arr]) => (arr || []).forEach(lb => {
+                if (t.labels.indexOf(lb) >= 0) return;
+                t.labels.push(lb); t.owner[lb] = key; t.side[lb] = side;
+            }));
+        }
+    }
+    for (const tn in MERGED_TABLES) {
+        const t = MERGED_TABLES[tn];
+        STATION_PLATFORM_RULES[tn] = { labels: t.labels.slice(), lanes: t.labels.map(lb => !/^貨/.test(lb)), merged: true };
+    }
+})();
+
+/* ---- 大阪環状線・桜島線の途中駅 (配線略図 スクリーンショット(940)〜(943) = docs/data/loop-haisen.md。
+   図に番線番号が無いので番号は docs/research/loop-sakurajima.md の各駅ののりば)。乗り換え駅・両端は上の MERGED_STATIONS。
+     環状線の中間駅は 1番 = 内回り・2番 = 外回り。京橋方の段 (loop_e) は _Up が外回りなので ["2","1"]、
+     西九条方の段 (loop_w) は _Up が内回りなので ["1","2"]。
+     安治川口・ユニバーサルシティ … 1番 = 上り (西九条方)・2番 = 下り (桜島方)。桜島 … 島式1面2線の行き止まり (上下で共有) */
 Object.assign(STATION_PLATFORM_RULES, {
     "天満": { labels:["2","1"], lanes:[true,true] }, "桜ノ宮": { labels:["2","1"], lanes:[true,true] },
     "大阪城公園": { labels:["2","1"], lanes:[true,true] }, "森ノ宮": { labels:["2","1"], lanes:[true,true] },
     "玉造": { labels:["2","1"], lanes:[true,true] }, "鶴橋": { labels:["2","1"], lanes:[true,true] },
-    "桃谷": { labels:["2","1"], lanes:[true,true] }, "寺田町": { labels:["2","1"], lanes:[true,true] },
-    "福島": { labels:["1","2"], lanes:[true,true] }, "野田": { labels:["1","2"], lanes:[true,true] },
-    "弁天町": { labels:["1","2"], lanes:[true,true] }, "大正": { labels:["1","2"], lanes:[true,true] },
-    "芦原橋": { labels:["1","2"], lanes:[true,true] },
-    "今宮": { labels:["4","3"], lanes:[true,true] },
-    "新今宮": { labels:["1","4"], lanes:[true,true] },
-    "西九条": { labels:["4","1"], lanes:[true,true] },
+    "桃谷": { labels:["2","1"], lanes:[true,true] },
+    "野田": { labels:["1","2"], lanes:[true,true] }, "弁天町": { labels:["1","2"], lanes:[true,true] },
+    "大正": { labels:["1","2"], lanes:[true,true] }, "芦原橋": { labels:["1","2"], lanes:[true,true] },
     "安治川口": { labels:["2","1"], lanes:[true,true] }, "ユニバーサルシティ": { labels:["2","1"], lanes:[true,true] },
-    "桜島": { labels:["1","2"], lanes:[true,true] },
-    "天王寺 環状線": { labels:["11","12・13","14"], lanes:[true,true,true] },
-    "天王寺 大和路線": { labels:["15","16","17","18"], lanes:[true,true,true,true] },
-    "大阪 環状線": { labels:["1","梅貨","2"], lanes:[true,false,true] },
-    "京橋 環状線": { labels:["4","3"], lanes:[true,true] },
-    "西九条 ゆめ咲線": { labels:["2・3"], lanes:[true] },
-    "新今宮 大和路線": { labels:["2","3"], lanes:[true,true] }
+    "桜島": { labels:["1","2"], lanes:[true,true] }
 });
-/* 2線の駅 (上の表で、_Up の線路に labels[0]・_Down の線路に labels[1]) */
-const LOOP_TWO_TRACK_STATIONS = ["天満", "桜ノ宮", "大阪城公園", "森ノ宮", "玉造", "鶴橋", "桃谷", "寺田町",
-    "福島", "野田", "弁天町", "大正", "芦原橋", "今宮", "新今宮", "西九条", "安治川口", "ユニバーサルシティ", "桜島",
-    "京橋 環状線", "新今宮 大和路線"];
+const LOOP_TWO_TRACK_STATIONS = ["天満", "桜ノ宮", "大阪城公園", "森ノ宮", "玉造", "鶴橋", "桃谷",
+    "野田", "弁天町", "大正", "芦原橋", "安治川口", "ユニバーサルシティ", "桜島"];
 
 /* JR東西線ブロックの東端。京橋の先、片町線の鴫野・放出まで作る。
    ここを伸ばすと線路・駅・留置場もそこまで描かれる。 */
@@ -403,7 +514,7 @@ function singleUnitAt(trackId, blockIndex) {
     return null;
 }
 const TOTAL_WIDTH = (STATIONS.length * UNITS_PER_STATION * BLOCK_WIDTH) + 200;
-const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 1680 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
+const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 2240 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
 const INTERVALS = { "普通": 650, "快速": 1250, "新快速": 1100, "特急": 5400, "貨物": 1600, "回送": 7200 };
 /* ★回送は新快速と同じ格 (利用者の指摘 ⑤)。以前は 7 で何よりも先に通していたが、
      逆に新快速と同格にしておかないと「新快速が来るから回送が待避する」「回送が来るから新快速が待つ」の
@@ -489,6 +600,9 @@ function platKey(stName, trackId) {
        BRANCH_LINES はこの関数より後で作るので、呼ばれた時点で引く */
     if (typeof branchLineOfTrack === "function") {
         const L = branchLineOfTrack(trackId);
+        // 1つの駅にした乗り換え駅 (MERGED_STATIONS)。本線と同じ名前の駅 (大阪・新大阪・草津) は新線の線路の番線の表
+        const mt = L && mergedTableOf(stName, L.key);
+        if (mt) return mt;
         if (L && L.platKeys && L.platKeys[stName]) return L.platKeys[stName];
     }
     return stName;
@@ -498,22 +612,21 @@ function platKey(stName, trackId) {
 
    阪和線・大和路線・奈良線・大阪環状線・桜島線・おおさか東線・草津線。
    どれも本線と同じインデックスの目盛りに置く (1駅 = 1インデックス)。
-   乗り換えのできる駅は、できるだけ同じインデックスに置いて縦にそろえる。
+   乗り換え駅は同じインデックスに置き、尼崎・相生と同じく「1つの駅」にする (MERGED_STATIONS)。
      天王寺[59] … 環状線・大和路線・阪和線     久宝寺[63] … 大和路線・おおさか東線
-     新今宮[58]・今宮[57] … 環状線・大和路線  西九条[53] … 環状線・桜島線
+     新今宮[58]・今宮[57] … 環状線・大和路線  西九条[53] … 環状線・桜島線・梅田貨物線
      鴫野[54]・放出[55] … 学研都市線・おおさか東線   木津[76] … 学研都市線・大和路線・奈良線
-     大阪[47] … 本線・環状線   新大阪[48] … 本線・おおさか東線   草津[71] … 本線・草津線
-   ★そろわない駅が2つある (どちらも利用者と相談して決めた)。
-     京橋 … 東西線は 53、環状線は 52。尼崎〜京橋〜(環状線)〜天王寺〜(大和路線)〜木津 の駅数が、
-             尼崎〜京橋〜(学研都市線)〜木津 より1駅多く、両方をそろえる置き方が無い。
-             環状線と東西線のあいだに直通の線路は無いので、京橋は環状線の側を1つずらす。
-     京都 … 奈良線は木津[76] から右へ伸ばし、京都は 94 (本線の京都[64] とはつながない)。
-   ★STATION_MAP には、まだ入っていない駅名だけを入れる (京橋・京都は東西線・本線のまま)。
-     環状線の京橋・奈良線の京都を引くときは lineStationIdx(線区, 駅名) を使う。 */
-const LOOP_E_STATIONS_MAP = { 47: "大阪", 49: "天満", 50: "桜ノ宮", 52: "京橋", 53: "大阪城公園", 54: "森ノ宮",
-    55: "玉造", 56: "鶴橋", 57: "桃谷", 58: "寺田町", 59: "天王寺" };
-const LOOP_W_STATIONS_MAP = { 47: "大阪", 49: "福島", 51: "野田", 53: "西九条", 54: "弁天町", 55: "大正",
-    56: "芦原橋", 57: "今宮", 58: "新今宮", 59: "天王寺" };
+     京橋[53] … JR東西線/学研都市線・環状線   日根野[84] … 阪和線・関西空港線   鳳[72] … 阪和線・羽衣線
+     大阪[47] … 本線・環状線・梅田貨物線 (うめきた)   新大阪[48] … 本線・おおさか東線・梅田貨物線   草津[71] … 本線・草津線
+   ★大阪環状線は長円に折りたたむ。左の端は福島[46]、右の端は寺田町[60] (利用者の案 2026-12)。
+     大阪[47] は京橋方の段 (loop_e)、天王寺[59] は西九条方の段 (loop_w) の途中の駅になる。
+   ★別の駅のままにするのは奈良線の京都[94] だけ (本線の京都[64] とはつながない。利用者と決めた)。
+   ★STATION_MAP には、まだ入っていない駅名だけを入れる (京都は本線のまま)。
+     奈良線の京都を引くときは lineStationIdx(線区, 駅名) を使う。 */
+const LOOP_E_STATIONS_MAP = { 46: "福島", 47: "大阪", 49: "天満", 51: "桜ノ宮", 53: "京橋", 54: "大阪城公園",
+    55: "森ノ宮", 56: "玉造", 57: "鶴橋", 58: "桃谷", 60: "寺田町" };
+const LOOP_W_STATIONS_MAP = { 46: "福島", 51: "野田", 53: "西九条", 54: "弁天町", 55: "大正",
+    56: "芦原橋", 57: "今宮", 58: "新今宮", 59: "天王寺", 60: "寺田町" };
 const YAMATOJI_STATIONS_MAP = { 56: "JR難波", 57: "今宮", 58: "新今宮", 59: "天王寺", 60: "東部市場前", 61: "平野",
     62: "加美", 63: "久宝寺", 64: "八尾", 65: "志紀", 66: "柏原", 67: "高井田", 68: "河内堅上", 69: "三郷",
     70: "王寺", 71: "法隆寺", 72: "大和小泉", 73: "郡山", 74: "奈良", 75: "平城山", 76: "木津" };
@@ -527,11 +640,16 @@ const HANWA_STATIONS_MAP = { 59: "天王寺", 60: "美章園", 61: "南田辺", 
     87: "和泉砂川", 88: "和泉鳥取", 89: "山中渓", 90: "紀伊", 91: "六十谷", 92: "紀伊中ノ島", 93: "和歌山" };
 const KANKU_STATIONS_MAP = { 84: "日根野", 85: "りんくうタウン", 86: "関西空港" };
 const HAGOROMO_STATIONS_MAP = { 72: "鳳", 73: "東羽衣" };
-/* おおさか東線の起点は大阪 (うめきた地下ホーム 21〜24番)。本線の大阪[47] とは別のホームで、線路はつながない
-   (番線の表は「大阪 うめきた」。BRANCH_LINES の platKeys) */
-const HIGASHI_STATIONS_MAP = { 47: "大阪", 48: "新大阪", 49: "南吹田", 50: "JR淡路", 51: "城北公園通", 52: "JR野江",
+/* おおさか東線は新大阪[48] から久宝寺[63]。大阪 (うめきた地下ホーム 21〜24番) へは、新大阪から梅田貨物線 (UmedaN) で入る */
+const HIGASHI_STATIONS_MAP = { 48: "新大阪", 49: "南吹田", 50: "JR淡路", 51: "城北公園通", 52: "JR野江",
     54: "鴫野", 55: "放出", 56: "高井田中央", 57: "JR河内永和", 58: "JR俊徳道", 59: "JR長瀬",
     60: "衣摺加美北", 62: "新加美", 63: "久宝寺" };
+/* 梅田貨物線 (新大阪〜大阪 (うめきた)〜西九条)。環状線・本線の大阪のホームとは別の線路。
+   インデックスでは 新大阪[48] → 大阪[47] が左向き、大阪[47] → 西九条[53] が右向きになるので、2本に分けて
+   大阪 (うめきた) で向きの変わる乗り移り (LINE_TURNS) でつなぐ。
+     umeda_n (UmedaN) … 大阪(うめきた)47・新大阪48   umeda_s (UmedaS) … 大阪(うめきた)47 〜 西九条53 (途中に駅は無い) */
+const UMEDA_N_STATIONS_MAP = { 47: "大阪", 48: "新大阪" };
+const UMEDA_S_STATIONS_MAP = { 47: "大阪", 53: "西九条" };
 const SAKURAJIMA_STATIONS_MAP = { 53: "西九条", 54: "安治川口", 55: "ユニバーサルシティ", 56: "桜島" };
 const KUSATSU_STATIONS_MAP = { 71: "草津", 72: "手原", 73: "石部", 74: "甲西", 75: "三雲", 76: "貴生川",
     77: "甲南", 78: "寺庄", 79: "甲賀", 80: "油日", 81: "柘植" };
@@ -577,45 +695,49 @@ const BRANCH_LINES = [
       ends: { [SAGANO_JUNCTION_IDX]: { name: "京都", lanes: 4 } }, pass: "嵯峨野線通過",
       upName: "上り", downName: "下り", tidGroup: "嵯峨野線" },
 
-    /* ---- 2026-12 に足した線区 (番線は仮。配線図を取り込むまで、駅は上下1線ずつ) */
-    /* 大阪環状線は輪なので、大阪[47]〜天王寺[59] を東半分 (京橋側) と西半分 (西九条側) の2つに折りたたむ。
-       両端の大阪・天王寺で、止まらずに向きを変えてもう半分へ移る (LOOP_UTURNS)。
-       外回り (時計回り: 大阪→京橋→天王寺→西九条→大阪) は 東の _Up → 西の _Down、
-       内回り は 西の _Up → 東の _Down。 */
-    { key: "loop_e",  prefix: "LoopE",   name: "大阪環状線", lo: 47, hi: 59, stations: LOOP_E_STATIONS_MAP,
-      ends: { 47: { name: "大阪", lanes: 1 } }, pass: "環状線通過",
-      upName: "外回り", downName: "内回り", row: "loopE", isNew: true, tidGroup: "大阪環状線 (京橋方)",
-      platKeys: { "大阪": "大阪 環状線", "京橋": "京橋 環状線", "天王寺": "天王寺 環状線" } },
-    { key: "loop_w",  prefix: "LoopW",   name: "大阪環状線", lo: 47, hi: 59, stations: LOOP_W_STATIONS_MAP,
-      ends: { 47: { name: "大阪", lanes: 1 } }, pass: "環状線通過",
-      upName: "内回り", downName: "外回り", row: "loopW", isNew: true, tidGroup: "大阪環状線 (西九条方)",
-      platKeys: { "大阪": "大阪 環状線", "天王寺": "天王寺 環状線" } },
+    /* ---- 2026-12 に足した線区。並びは段 (row) の上からの順 (Super-TID の段の並びもこの順になる)。
+       段: higashi → loopE → umedaN → umedaS → loopW → yamatoji → hanwa → kanku (js/05-track-manager.js の NEW_ROWS)。
+       乗り換え駅は1つの駅 (MERGED_STATIONS)。 */
+    /* おおさか東線の上り・下りは要確認 (仮に新大阪→久宝寺を下りとしている)。鴫野は線路別、放出は方向別 (docs/research/osaka-higashi.md) */
+    { key: "higashi", prefix: "Higashi", name: "おおさか東線", lo: 48, hi: 63, stations: HIGASHI_STATIONS_MAP, ends: {},
+      pass: "おおさか東線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線" },
+    /* 大阪環状線は輪なので、福島[46]〜寺田町[60] を京橋方 (上) と西九条方 (下) の2つに折りたたむ。
+       両端の福島・寺田町で、止まらずに向きを変えてもう半分へ移る (LINE_TURNS)。
+       外回り (時計回り: 大阪→京橋→天王寺→西九条→大阪) は 京橋方の _Up → 西九条方の _Down、
+       内回り は 西九条方の _Up → 京橋方の _Down。 */
+    { key: "loop_e",  prefix: "LoopE",   name: "大阪環状線", lo: 46, hi: 60, stations: LOOP_E_STATIONS_MAP, ends: {},
+      pass: "環状線通過", upName: "外回り", downName: "内回り", row: "loopE", isNew: true, tidGroup: "大阪環状線 (京橋方)",
+      platKeys: { "大阪": "大阪 環状線" } },
+    /* 梅田貨物線。新大阪方 (UmedaN: _Up が新大阪へ = 上り) と西九条方 (UmedaS: _Up が西九条へ = 下り) */
+    { key: "umeda_n", prefix: "UmedaN",  name: "梅田貨物線", lo: 47, hi: 48, stations: UMEDA_N_STATIONS_MAP, ends: {},
+      pass: "梅田貨物線通過", upName: "上り", downName: "下り", row: "umedaN", isNew: true, tidGroup: "梅田貨物線 (新大阪〜うめきた)",
+      platKeys: { "大阪": "大阪 うめきた", "新大阪": "新大阪 梅田貨物線" } },
+    { key: "umeda_s", prefix: "UmedaS",  name: "梅田貨物線", lo: 47, hi: 53, stations: UMEDA_S_STATIONS_MAP, ends: {},
+      pass: "梅田貨物線通過", upName: "下り", downName: "上り", row: "umedaS", isNew: true, tidGroup: "梅田貨物線 (うめきた〜西九条)",
+      platKeys: { "大阪": "大阪 うめきた" } },
+    { key: "loop_w",  prefix: "LoopW",   name: "大阪環状線", lo: 46, hi: 60, stations: LOOP_W_STATIONS_MAP, ends: {},
+      pass: "環状線通過", upName: "内回り", downName: "外回り", row: "loopW", isNew: true, tidGroup: "大阪環状線 (西九条方)" },
+    /* 関西本線は加茂 (名古屋方) が起点なので、木津へ向かう _Up (右) が上り。
+       奈良線は同じ段で木津[76] から右へ続く (木津で一本の線路。奈良→木津→京都) */
+    { key: "yamatoji", prefix: "Yamatoji", name: "大和路線", lo: 56, hi: 76, stations: YAMATOJI_STATIONS_MAP, ends: {},
+      pass: "大和路線通過", upName: "上り", downName: "下り", row: "yamatoji", isNew: true, tidGroup: "大和路線・奈良線" },
+    /* 奈良線は京都が起点なので、京都[94] へ向かう _Up (右) が上り */
+    { key: "nara",    prefix: "Nara",    name: "奈良線",   lo: 76, hi: 94, stations: NARA_STATIONS_MAP, ends: {},
+      pass: "奈良線通過", upName: "上り", downName: "下り", row: "yamatoji", isNew: true, tidGroup: "大和路線・奈良線",
+      platKeys: { "京都": "京都 奈良線" } },
     { key: "hanwa",   prefix: "Hanwa",   name: "阪和線",   lo: 59, hi: 93, stations: HANWA_STATIONS_MAP, ends: {},
       pass: "阪和線通過", upName: "下り", downName: "上り", row: "hanwa", isNew: true, tidGroup: "阪和線・桜島線" },
     { key: "sakurajima", prefix: "Sakurajima", name: "桜島線 (JRゆめ咲線)", lo: 53, hi: 56, stations: SAKURAJIMA_STATIONS_MAP, ends: {},
-      pass: "桜島線通過", upName: "下り", downName: "上り", row: "hanwa", isNew: true, tidGroup: "阪和線・桜島線",
-      platKeys: { "西九条": "西九条 ゆめ咲線" } },
-    /* 関西本線は加茂 (名古屋方) が起点なので、木津へ向かう _Up (右) が上り */
-    { key: "yamatoji", prefix: "Yamatoji", name: "大和路線", lo: 56, hi: 76, stations: YAMATOJI_STATIONS_MAP, ends: {},
-      pass: "大和路線通過", upName: "上り", downName: "下り", row: "yamatoji", isNew: true, tidGroup: "大和路線・関西空港線" },
-    { key: "kanku",   prefix: "Kanku",   name: "関西空港線", lo: 84, hi: 86, stations: KANKU_STATIONS_MAP, ends: {},
-      pass: "関西空港線通過", upName: "下り", downName: "上り", row: "yamatoji", isNew: true, tidGroup: "大和路線・関西空港線" },
-    /* おおさか東線の上り・下りは要確認 (仮に新大阪→久宝寺を下りとしている) */
-    /* 放出は方向別 (1 学研上り / 2・3 おおさか東線 / 4 学研下り)、鴫野は線路別 (docs/research/osaka-higashi.md)。
-       骨組みでは学研都市線とは別の段に1線ずつ置く */
-    { key: "higashi", prefix: "Higashi", name: "おおさか東線", lo: 47, hi: 63, stations: HIGASHI_STATIONS_MAP, ends: {},
-      pass: "おおさか東線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線",
-      platKeys: { "大阪": "大阪 うめきた" } },
-    /* 奈良線は京都が起点なので、京都[94] へ向かう _Up (右) が上り */
-    { key: "nara",    prefix: "Nara",    name: "奈良線",   lo: 76, hi: 94, stations: NARA_STATIONS_MAP, ends: {},
-      pass: "奈良線通過", upName: "上り", downName: "下り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線",
-      platKeys: { "京都": "京都 奈良線", "木津": "木津 奈良線" } },
+      pass: "桜島線通過", upName: "下り", downName: "上り", row: "hanwa", isNew: true, tidGroup: "阪和線・桜島線" },
     { key: "hagoromo", prefix: "Hagoromo", name: "羽衣線", lo: 72, hi: 73, stations: HAGOROMO_STATIONS_MAP, ends: {},
-      pass: "羽衣線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線" },
+      pass: "羽衣線通過", upName: "下り", downName: "上り", row: "kanku", isNew: true, tidGroup: "羽衣線・関西空港線" },
+    { key: "kanku",   prefix: "Kanku",   name: "関西空港線", lo: 84, hi: 86, stations: KANKU_STATIONS_MAP, ends: {},
+      pass: "関西空港線通過", upName: "下り", downName: "上り", row: "kanku", isNew: true, tidGroup: "羽衣線・関西空港線" },
     /* 草津線は柘植が起点なので、柘植[81] へ向かう _Up (右) が上り。段は嵯峨野線と共有 (嵯峨野線は 49〜64) */
     { key: "kusatsu", prefix: "Kusatsu", name: "草津線",   lo: 71, hi: 81, stations: KUSATSU_STATIONS_MAP,
       ends: { 71: { name: "草津", lanes: 1 } }, pass: "草津線通過",
-      upName: "上り", downName: "下り", row: "sagano", isNew: true, tidGroup: "嵯峨野線" }
+      upName: "上り", downName: "下り", row: "sagano", isNew: true, tidGroup: "嵯峨野線",
+      platKeys: { "草津": "草津 草津線" } }
 ].filter(L => NEW_LINES_ON || !L.isNew);
 const BRANCH_LINE_BY_KEY = {}, BRANCH_LINE_BY_PREFIX = {};
 BRANCH_LINES.forEach(L => { BRANCH_LINE_BY_KEY[L.key] = L; BRANCH_LINE_BY_PREFIX[L.prefix] = L; });
@@ -642,8 +764,8 @@ function lineTrackId(lineOrTrack, dir) {
 /** 新しい線区 (isNew) の線路が、その線区の駅ではない駅 (本線・別の線区の駅) を通るか */
 function newLineForeignStation(stName, trackId) {
     const L = branchLineOfTrack(trackId);
-    /* 線区の行の platKeys に書いた駅 (環状線の大阪・天王寺・京橋、ゆめ咲線の西九条 …) は、その番線の表を使う */
-    if (L && L.isNew && L.platKeys && L.platKeys[stName] && STATION_PLATFORM_RULES[L.platKeys[stName]]) return false;
+    // 1つの駅にした乗り換え駅 (MERGED_STATIONS) は、その駅の番線の表を使う
+    if (L && mergedTableOf(stName, L.key)) return false;
     return !!(L && L.isNew && stationBranchLine(stName) !== L.key);
 }
 /** 分岐線の線路の向き (_Up は 1、_Down は -1) */
@@ -689,13 +811,20 @@ const HIGASHI_PLACES = _stationsOf(HIGASHI_STATIONS_MAP);
 const SAKURAJIMA_PLACES = _minus(_stationsOf(SAKURAJIMA_STATIONS_MAP), "西九条");
 const NARA_PLACES = _minus(_stationsOf(NARA_STATIONS_MAP), "木津");
 const KUSATSU_PLACES = _minus(_stationsOf(KUSATSU_STATIONS_MAP), "草津");
+/* 梅田貨物線を通って本線 (京都方) へ出る行先 (はるか・くろしお) と、北方貨物線へ出る貨物の行先 */
+const HARUKA_MAIN_DESTS = ["新大阪", "京都", "米原", "草津", "野洲", "高槻"];
+const UMEDA_MAIN_DESTS = _minus(["京都", "米原", "草津", "野洲", "高槻"].concat(MAINLINE_EAST_OF_AMAGASAKI), "大阪", "新大阪", "尼崎")
+    .filter((n, i, a) => a.indexOf(n) === i);
+const UMEDA_FREIGHT_NORTH = ["吹田タ", "吹田貨"];
+/* 梅田貨物線から西九条・天王寺方へ出る行先 (はるか・くろしお 関西空港・和歌山方面、ゆめ咲線方面の貨物) */
+const UMEDA_SOUTH_DESTS = HANWA_PLACES.concat(["天王寺", "西九条"], SAKURAJIMA_PLACES);
 const LINE_JUNCTIONS = [
-    // 天王寺: 大和路快速 (外回りで京橋方から来て大和路線へ) / 関空快速・紀州路快速 (内回りで西九条方から来て阪和線へ)
-    { at: 59, from: "LoopE_Up", to: "Yamatoji_Up", dests: YAMATOJI_EAST_PLACES },
+    /* 天王寺 (西九条方の段の途中の駅): 関空快速・紀州路快速 (内回りで西九条方から来て阪和線へ)・区間快速 (内回りから大和路線へ) */
     { at: 59, from: "LoopW_Up", to: "Hanwa_Up", dests: HANWA_PLACES },
-    // 天王寺: 大和路線・阪和線から環状線へ (どちらも 新今宮・西九条方へ出る外回り)
+    { at: 59, from: "LoopW_Up", to: "Yamatoji_Up", dests: YAMATOJI_EAST_PLACES },
+    // 天王寺: 大和路線・阪和線から環状線へ (どちらも 新今宮・西九条方へ出る外回り。はるか・くろしおは西九条から梅田貨物線へ)
     { at: 59, from: "Yamatoji_Down", to: "LoopW_Down", dests: _minus(LOOP_PLACES, "今宮", "新今宮", "天王寺") },
-    { at: 59, from: "Hanwa_Down", to: "LoopW_Down", dests: _minus(LOOP_PLACES, "天王寺") },
+    { at: 59, from: "Hanwa_Down", to: "LoopW_Down", dests: _minus(LOOP_PLACES, "天王寺").concat(HARUKA_MAIN_DESTS, UMEDA_MAIN_DESTS, HIGASHI_PLACES) },
     /* 新今宮: 外側 1・4番が環状線、内側 2・3番が大和路線で、あいだに渡り線がある (docs/research/loop-sakurajima.md)。
        天王寺の手前で環状線と大和路線を行き来できる */
     { at: 58, from: "Yamatoji_Down", to: "LoopW_Down", dests: _minus(LOOP_PLACES, "今宮", "新今宮", "天王寺") },
@@ -703,15 +832,30 @@ const LINE_JUNCTIONS = [
     // 西九条: 環状線 ⇔ 桜島線
     { at: 53, from: "LoopW_Up", to: "Sakurajima_Up", dests: SAKURAJIMA_PLACES },
     { at: 53, from: "Sakurajima_Down", to: "LoopW_Down", dests: _minus(LOOP_PLACES, "西九条") },
+    /* 西九条: 梅田貨物線 ⇔ 環状線 (はるか・くろしお・らくラクやまと) / 桜島線 (安治川口の貨物)。
+       梅田貨物線の線路は西九条の北側 (ホームの無い 貨1・貨2) で環状線・桜島線に入る */
+    { at: 53, from: "UmedaS_Up", to: "Sakurajima_Up", dests: SAKURAJIMA_PLACES },
+    { at: 53, from: "UmedaS_Up", to: "LoopW_Up", dests: _minus(LOOP_PLACES, "西九条", "福島", "野田").concat(HANWA_PLACES, YAMATOJI_EAST_PLACES) },
+    { at: 53, from: "LoopW_Down", to: "UmedaS_Down", dests: HARUKA_MAIN_DESTS.concat(UMEDA_MAIN_DESTS, _minus(HIGASHI_PLACES, "新大阪")) },
+    { at: 53, from: "Sakurajima_Down", to: "UmedaS_Down", dests: UMEDA_FREIGHT_NORTH.concat(HARUKA_MAIN_DESTS) },
+    /* 新大阪: 本線 (京都方) ⇔ 梅田貨物線 (はるか・くろしお)、北方貨物線 ⇔ 梅田貨物線 (安治川口の貨物)、
+       おおさか東線 ⇔ 梅田貨物線 (うめきたの大阪行き)。新大阪の 1〜3番は梅田貨物線・おおさか東線のホーム ("新大阪 梅田貨物線") */
+    { at: 48, from: "Down_Out", to: "UmedaN_Down", dests: UMEDA_SOUTH_DESTS },
+    { at: 48, from: "Down_In", to: "UmedaN_Down", dests: UMEDA_SOUTH_DESTS },
+    { at: 48, from: "Down_Hoppo", to: "UmedaN_Down", dests: SAKURAJIMA_PLACES },
+    { at: 48, from: "Higashi_Down", to: "UmedaN_Down", dests: ["大阪"].concat(UMEDA_SOUTH_DESTS) },
+    { at: 48, from: "UmedaN_Up", to: "Higashi_Up", dests: _minus(HIGASHI_PLACES, "新大阪").concat(YAMATOJI_EAST_PLACES) },
+    { at: 48, from: "UmedaN_Up", to: "Up_Out", dests: _minus(HARUKA_MAIN_DESTS, "新大阪").concat(UMEDA_MAIN_DESTS) },
+    { at: 48, from: "UmedaN_Up", to: "Up_Hoppo", dests: UMEDA_FREIGHT_NORTH },
     // 久宝寺: おおさか東線 ⇔ 大和路線 (直通快速 新大阪〜奈良)
     { at: 63, from: "Higashi_Up", to: "Yamatoji_Up", dests: _minus(YAMATOJI_EAST_PLACES, "東部市場前", "平野", "加美", "久宝寺") },
-    { at: 63, from: "Yamatoji_Down", to: "Higashi_Down", dests: _minus(HIGASHI_PLACES, "久宝寺") },
-    // 木津: 奈良線 ⇔ 大和路線 (みやこ路快速 京都〜奈良)
-    { at: 76, from: "Nara_Down", to: "Yamatoji_Down", dests: ["平城山", "奈良"] },
+    { at: 63, from: "Yamatoji_Down", to: "Higashi_Down", dests: _minus(HIGASHI_PLACES, "久宝寺").concat(["大阪"]) },
+    // 木津: 奈良線 ⇔ 大和路線 (同じ段で一本の線路。みやこ路快速 京都〜奈良)
+    { at: 76, from: "Nara_Down", to: "Yamatoji_Down", dests: _minus(_stationsOf(YAMATOJI_STATIONS_MAP), "木津") },
     { at: 76, from: "Yamatoji_Up", to: "Nara_Up", dests: NARA_PLACES },
     // 日根野: 阪和線 ⇔ 関西空港線
     { at: 84, from: "Hanwa_Up", to: "Kanku_Up", dests: ["りんくうタウン", "関西空港"] },
-    { at: 84, from: "Kanku_Down", to: "Hanwa_Down", dests: _minus(HANWA_PLACES, "日根野", "りんくうタウン", "関西空港").concat(LOOP_PLACES) },
+    { at: 84, from: "Kanku_Down", to: "Hanwa_Down", dests: _minus(HANWA_PLACES, "日根野", "りんくうタウン", "関西空港").concat(LOOP_PLACES, HARUKA_MAIN_DESTS, UMEDA_MAIN_DESTS) },
     // 鳳: 阪和線 ⇔ 羽衣線
     { at: 72, from: "Hanwa_Up", to: "Hagoromo_Up", dests: ["東羽衣"] },
     { at: 72, from: "Hagoromo_Down", to: "Hanwa_Down", dests: _minus(HANWA_PLACES, "鳳", "東羽衣").concat(LOOP_PLACES) },
@@ -732,25 +876,27 @@ function lineJunctionTrack(trackId, stIdx, dest) {
 
    その駅に from の線路で着いた列車を、同じ駅の to の線路 (反対向き) に置く。
    向きは変わるが「折り返し」ではない (運転士は替わらず、そのまま先へ進む)。
-     ・大阪環状線の両端 (大阪・天王寺)。輪を2つに折りたたんでいるので、端で向きが変わる
-       (dests 無し … その駅止まりでない列車はすべて)
-     ・大阪 (うめきた地下ホーム)。おおさか東線・特急 (はるか・くろしお) は地下ホームから
-       梅田貨物線で西九条へ出る。画面ではおおさか東線の段の 47 から、環状線 西九条方の段へ移る
-     ・新大阪の北方貨物線 ⇔ おおさか東線 (吹田タ〜百済タの貨物。骨組みだけ)
+     ・大阪環状線の長円の両端 (福島[46]・寺田町[60])。輪を2つに折りたたんでいるので、端で向きが変わる
+       (dests 無し … その駅止まりでない列車はすべて)。線路図・Super-TID で半円に描くのはここだけ (arc)
+     ・天王寺: 外回り (寺田町→天王寺 は画面の左向き) から大和路線・阪和線 (右向き) へ入る列車
+     ・大阪 (うめきた): 梅田貨物線は 新大阪[48]→大阪[47] が左向き、大阪[47]→西九条[53] が右向きなので、
+       うめきたで UmedaN ⇔ UmedaS に移る (環状線・本線の大阪のホームは通らない)
+     ・新大阪の北方貨物線 → おおさか東線 (百済タの貨物。骨組みだけ)
+   半円 (arc) でないものは、尼崎と同じ斜めの線で描く。
    dests のある乗り移りが先。その駅止まり (行先がその駅) の列車は乗り移らずに着く
    (js/12-train-move.js の move)。 */
-const HARUKA_MAIN_DESTS = ["新大阪", "京都", "米原", "草津", "野洲", "高槻"];
 const LINE_TURNS = [
-    { at: 59, from: "LoopE_Up",   to: "LoopW_Down" },   // 天王寺: 外回り 寺田町方 → 新今宮方
-    { at: 59, from: "LoopW_Up",   to: "LoopE_Down" },   // 天王寺: 内回り 新今宮方 → 寺田町方
-    { at: 47, from: "LoopW_Down", to: "Higashi_Up", dests: HARUKA_MAIN_DESTS.concat(HIGASHI_TURN_DESTS()) },  // 大阪: 西九条方から地下ホームを通って新大阪方へ
-    { at: 47, from: "LoopW_Down", to: "LoopE_Up" },     // 大阪: 外回り 福島方 → 天満方
-    { at: 47, from: "LoopE_Down", to: "LoopW_Up" },     // 大阪: 内回り 天満方 → 福島方
-    { at: 47, from: "Higashi_Down", to: "LoopW_Up", dests: _minus(LOOP_PLACES, "大阪").concat(HANWA_PLACES) },   // 大阪 (地下): 西九条方へ
-    { at: 48, from: "Down_Hoppo", to: "Higashi_Up", dests: ["百済タ"] },             // 新大阪: 北方貨物線 → おおさか東線 (貨物)
-    { at: 48, from: "Higashi_Down", to: "Up_Hoppo", dests: ["吹田タ", "吹田貨"] }     // 新大阪: おおさか東線 → 北方貨物線 (貨物)
+    { at: 60, from: "LoopE_Up",   to: "LoopW_Down", arc: true },   // 寺田町: 外回り 桃谷方 → 天王寺方
+    { at: 60, from: "LoopW_Up",   to: "LoopE_Down", arc: true },   // 寺田町: 内回り 天王寺方 → 桃谷方
+    { at: 46, from: "LoopW_Down", to: "LoopE_Up", arc: true },     // 福島: 外回り 野田方 → 大阪方
+    { at: 46, from: "LoopE_Down", to: "LoopW_Up", arc: true },     // 福島: 内回り 大阪方 → 野田方
+    { at: 59, from: "LoopW_Down", to: "Yamatoji_Up", dests: YAMATOJI_EAST_PLACES.concat(NARA_PLACES) },   // 天王寺: 外回り (寺田町方から) → 大和路線
+    { at: 59, from: "LoopW_Down", to: "Hanwa_Up", dests: HANWA_PLACES },                                 // 天王寺: 外回り (寺田町方から) → 阪和線
+    { at: 47, from: "UmedaN_Down", to: "UmedaS_Up" },               // 大阪 (うめきた): 新大阪方から → 西九条方へ
+    { at: 47, from: "UmedaS_Down", to: "UmedaN_Up" },               // 大阪 (うめきた): 西九条方から → 新大阪方へ
+    { at: 48, from: "Down_Hoppo", to: "Higashi_Up", dests: ["百済タ"] }   // 新大阪: 北方貨物線 → おおさか東線 (貨物)
 ];
-function HIGASHI_TURN_DESTS() { return _minus(HIGASHI_PLACES, "大阪").concat(YAMATOJI_EAST_PLACES); }
+function HIGASHI_TURN_DESTS() { return _minus(HIGASHI_PLACES, "新大阪").concat(YAMATOJI_EAST_PLACES); }
 /**
  * trackId の線路の fromIdx の駅から、その線路の向きに進んで行先 dest に着けるか。
  * 途中の駅の直通 (LINE_JUNCTIONS) と乗り移り (LINE_TURNS) もたどる。行先の条件 (dests) は見ない
@@ -1006,7 +1152,13 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
     /* ---- 姫路より西 (スクリーンショット(725).png)
        竜野・網干は3本目の線が下り側 (南) にある。既定の並べ方 (中線を上り側) では
        線路と番線が食い違うので、ここで書く。 */
-    if (stationName === "竜野" || stationName === "網干") {
+    /* ---- 1つの駅にした乗り換え駅 (MERGED_STATIONS)。線区ごとに段が違うので、ここでは番線の数だけ等間隔に並べる
+       (レーンの数を数えるため。_Up の側の番線は上り外、_Down の側は下り外の位置。線路図・Super-TID は mergedLaneY で線区の段の上の位置を引く) */
+    if (rule.merged) {
+        const t = MERGED_TABLES[stationName];
+        yPositions = rule.labels.map(lb => (t && t.side[lb] === "down") ? downOutY : upOutY);
+    }
+    else if (stationName === "竜野" || stationName === "網干") {
         yPositions = [upOutY, downOutY, downOutY + 30];
     }
     /* ---- 単線区間の駅・線区の端の駅 (上下で番線を共有する駅)
@@ -1036,22 +1188,9 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
     else if (stationBranchLine(stationName) === "sagano") {
         yPositions = [upOutY, downOutY];
     }
-    /* ---- 大阪環状線・桜島線 (配線略図 スクリーンショット(940)〜(943))。
-       上下で番線を共有する駅は、上り線・下り線の位置を少なくとも1本ずつ使う (余りのレーンが「待避線」として足されないように) */
+    /* ---- 大阪環状線・桜島線の途中駅 (2線。_Up の線路に labels[0]・_Down の線路に labels[1]) */
     else if (LOOP_TWO_TRACK_STATIONS.indexOf(stationName) >= 0) {
         yPositions = [upOutY, downOutY];
-    }
-    else if (stationName === "天王寺 環状線" || stationName === "大阪 環状線") {
-        // 天王寺: 11 / 12・13 (中の1線) / 14。大阪: 1 / 梅貨 (ホームの無い梅田貨物線) / 2
-        yPositions = [upOutY, (upOutY + downOutY) / 2, downOutY];
-    }
-    else if (stationName === "天王寺 大和路線") {
-        // 15・16 (島式。奈良・阪和方へ出る側) / 17・18 (島式。新今宮方へ出る側)
-        yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15];
-    }
-    else if (stationName === "西九条 ゆめ咲線") {
-        // 中線 1本 (2番・3番のりばが両側にある)
-        yPositions = [upOutY];
     }
     /* ---- 2026-12 に足した線区の駅 (仮。配線図を取り込むまで上下1線ずつ。STATION_PLATFORM_RULES の provisional) */
     else if (STATION_PLATFORM_RULES[stationName].provisional) {
@@ -1344,8 +1483,11 @@ const BRANCH_LINE_OF = {};
     BRANCH_LINES.forEach(L => { if (!L.isNew) add(L.stations, L.key); });
     /* 新しい線区の駅は、まだどの線区にも入っていない駅名だけを入れる。
        本線の駅 (大阪・新大阪・草津・京都) と、東西線・学研都市線の駅 (京橋・鴫野・放出・木津) はそのまま。
-       2つ以上の新しい線区にある駅 (天王寺・新今宮・久宝寺・西九条 …) は、表の先の線区にする。 */
-    BRANCH_LINES.forEach(L => {
+       2つ以上の新しい線区にある駅 (天王寺・新今宮・久宝寺・西九条 …) は、下の順の先の線区にする
+       (BRANCH_LINES の並びは段の順なので、ここで決めた順で引く。車両の受け持ち (js/06-fleet.js) などがこの線区を見る) */
+    const ORDER = ["loop_e", "loop_w", "hanwa", "sakurajima", "yamatoji", "kanku", "higashi", "nara", "hagoromo",
+                   "umeda_n", "umeda_s", "kusatsu"];
+    BRANCH_LINES.slice().sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).forEach(L => {
         if (!L.isNew) return;
         for (const k in L.stations) {
             const n = L.stations[k];
@@ -1353,8 +1495,6 @@ const BRANCH_LINE_OF = {};
             BRANCH_LINE_OF[n] = L.key;
         }
     });
-    /* 西九条のゆめ咲線の中線 (1線を上下で使う) は桜島線のレーン数で数える (下り側に「待避線」を足さない) */
-    if (BRANCH_LINE_BY_KEY.sakurajima) BRANCH_LINE_OF["西九条 ゆめ咲線"] = "sakurajima";
 })();
 
 /* 2026-12 に足した線区の駅の番線 (仮)。その線区だけの駅に、上り線 (_Up)・下り線 (_Down) の2線を置く。
@@ -1377,6 +1517,7 @@ const _branchLaneCache = {};
 function stationBranchLanes(name) {
     const hit = _branchLaneCache[name];
     if (hit) return hit;
+    if (MERGED_TABLES[name]) return (_branchLaneCache[name] = mergedSideCount(name));
     const rule = STATION_PLATFORM_RULES[name];
     let up = 1, down = 1;
     if (rule) {
@@ -1399,6 +1540,11 @@ function stationBranchLanes(name) {
 
 /** その駅・その線路のレーン数 (本線のみ。0 ならその線路はその駅に無い) */
 function stationMainLaneCount(stName, trackId) {
+    // 1つの駅にした乗り換え駅の番線の表 (MERGED_TABLES) … _Up の側の番線は上り外、_Down の側は下り外
+    if (MERGED_TABLES[stName]) {
+        const c = mergedSideCount(stName);
+        return trackId === "Up_Out" ? c.up : trackId === "Down_Out" ? c.down : 0;
+    }
     const idx = STATION_MAP[stName];
     const isInner = (trackId === "Up_In" || trackId === "Down_In");
 
@@ -1859,9 +2005,10 @@ const STATION_ROUTES = {
     "吹田": {
         drawUp: [{ label: "吹田 京都方引上線", from: ["2", "3"], side: "E" }]
     },
-    /* 京橋。大阪城北詰方の引上線は 3番・4番のどちらからも入れる。 */
+    /* 京橋。大阪城北詰方の引上線は JR東西線/学研都市線の 1番・2番のどちらからも入れる
+       (以前は 3番・4番と書いていた。実物は 1番 = JR東西線 尼崎方面・2番 = 学研都市線 木津方面、3・4番は環状線。MERGED_STATIONS) */
     "京橋": {
-        drawUp: [{ label: "京橋 引上線", from: ["3", "4"], side: "W" }]
+        drawUp: [{ label: "京橋 引上線", from: ["2", "1"], side: "W" }]
     },
 
     /* 京都。0番と2〜7番 (8〜10番は奈良線・特急で、この線路図の範囲外)。
@@ -2124,7 +2271,7 @@ function canTurnBackOnPlatform(stName, trackId, lane, toTrackId) {
             (c[0] === trackId && c[1] === toTrackId) ||
             (c[1] === trackId && c[0] === toTrackId));
         // ★渡り線が、ホームから来た方へ出る向きに渡れる形であること (灘の下り内 → 大阪方は渡れない)
-        if (linked && crossoverThroatAllows(stName, trackId, "depart")) return true;
+        if (linked && crossoverThroatAllows(stName, trackId, "depart") && throatLaneOk(stName, trackId, lane)) return true;
     }
 
     // --- 引上線につながる番線か
@@ -2132,7 +2279,8 @@ function canTurnBackOnPlatform(stName, trackId, lane, toTrackId) {
     if (drawUps.length) return canUseDrawUp(stName, trackId, lane);
     /* ★のどの渡り線の向きまで分かっている駅で、ここまでにつながりが見つからなければ折り返せない
          (以前は下の「これまでどおり折り返せる」に落ちて、渡り線の無い所から発車していた) */
-    if (toTrackId && STATION_CROSSOVER_THROAT[stName] && !crossoverThroatAllows(stName, trackId, "depart")) return false;
+    if (toTrackId && STATION_CROSSOVER_THROAT[stName] &&
+        (!crossoverThroatAllows(stName, trackId, "depart") || !throatLaneOk(stName, trackId, lane))) return false;
 
     /* 渡り線の書き起こしが無い駅は、これまでどおり折り返せるものとする。
        (tools/check_turnouts.js が「折り返す駅はすべて渡り線か引上線を持つ」
@@ -2166,7 +2314,7 @@ function oppositeTrackLinked(stName, fromTrackId, lane, toTrackId, fromLanes, to
     /* ★ホームで向きを変えて出るときに通るのど (着いた側) の渡り線が、その向きに渡れる形であること。
          灘の下り内から大阪方へは渡れない (STATION_CROSSOVER_THROAT) */
     if (trackDirOf(fromTrackId) && trackDirOf(fromTrackId) !== trackDirOf(toTrackId) &&
-        !crossoverThroatAllows(stName, fromTrackId, "depart")) return false;
+        (!crossoverThroatAllows(stName, fromTrackId, "depart") || !throatLaneOk(stName, fromTrackId, lane))) return false;
     const pairs = STATION_REVERSE_BY_CROSSOVER[stName] || [];
     const sideless = (tid) => tid.replace(/_(In|Out)$/, "");
     const sw = typeof SWITCHABLE_STATIONS !== "undefined" && SWITCHABLE_STATIONS.indexOf(stName) >= 0;
@@ -2435,7 +2583,14 @@ const STATION_CROSSOVER_THROAT = {
     "敦賀": { up: "ad", down: "ad" }, "大津京": { up: "ad", down: "" }, "堅田": { up: "ad", down: "ad" },
     "和邇": { up: "a", down: "" }, "近江舞子": { up: "ad", down: "" }, "安曇川": { up: "ad", down: "" },
     "近江今津": { up: "ad", down: "ad" }, "永原": { up: "ad", down: "" }, "塚口": { up: "a", down: "ad" },
-    "宝塚": { up: "a", down: "d" }, "道場": { up: "", down: "a" }, "新三田": { up: "", down: "ad" },
+    /* ★宝塚は向きを取り違えていた (利用者の指摘 2026-12。配線略図 スクリーンショット(709).png を拡大して読み直した)。
+         1番 (下り本線・単式) と 2番 (中線)・3番 (上り本線) の島式。上下の渡り線は 2番 (中線) にだけつながり、
+           尼崎方ののど … 下り本線 → 2番 (下り列車が 2番へ着ける = "a")。1番から尼崎方の上りへは出られない
+           生瀬方ののど … 2番 → 下り本線 (2番で向きを変えて新三田方へ出られる = "d")。上り列車は 1番へは入れない
+         以前は { up: "a", down: "d" } (逆) で、宝塚止まりの下りが 1番 (下りの1線しかない本線) に着いて向きを変え、
+         夜はそのまま 1番で駅泊して下りの後続 (新三田行き) を朝まで止めていた。
+         via … 渡り線がつながる番線 (上り線側の 2番だけ。3番へは渡れない) */
+    "宝塚": { up: "d", down: "a", via: ["2"] }, "道場": { up: "", down: "a" }, "新三田": { up: "", down: "ad" },
     "京橋": { up: "ad", down: "ad" }, "放出": { up: "ad", down: "ad" }, "徳庵": { up: "a", down: "" },
     "四条畷": { up: "ad", down: "d" }, "長尾": { up: "ad", down: "a" }, "松井山手": { up: "ad", down: "d" }
 };
@@ -2455,6 +2610,17 @@ function crossoverThroatAllows(stName, trackId, kind) {
     if (!d) return true;
     const s = d === 1 ? t.up : t.down;
     return s.indexOf(kind === "arrive" ? "a" : "d") >= 0;
+}
+
+/**
+ * のどの渡り線が、その番線につながっているか (STATION_CROSSOVER_THROAT の via。書いていなければどの番線も)。
+ * 宝塚は上下の渡り線が 2番 (中線) にだけつながる。3番 (上り本線) からは下りへ渡れず、下りの列車も 3番へは着けない。
+ */
+function throatLaneOk(stName, trackId, lane) {
+    const t = STATION_CROSSOVER_THROAT[stName];
+    if (!t || !t.via) return true;
+    const e = stationLaneEntry(stName, trackId, lane);
+    return !!(e && t.via.indexOf(e.label) >= 0);
 }
 
 /** dir の向きに着いて折り返す列車が、反対側のホームへ入るしかない駅か (ホームのままでは渡れない・引上線も無い) */
@@ -2645,55 +2811,42 @@ const STATION_SHARED_LANES = {
     "京都 嵯峨野線": "all", "園部": "all"
 };
 
-/* ------------------------------------------------------------------ 大阪環状線・桜島線の進路 (2026-12)
-
-   配線略図 スクリーンショット(940)〜(943) (docs/data/loop-haisen.md)。環状線は輪を2つに折りたたんでいるので、
-   両端の大阪・天王寺では、4本の線路 (LoopE_Up/Down・LoopW_Up/Down) のブロックが同じ番線を共有する ("all")。
-     天王寺 … 寺田町方から: 上の線 (内回りの発車) が 11・12・13 へ、下の線 (外回りの到着) が 12・13・14 へ。
-              新今宮方へ: 11 が内回り (新今宮1番)、14 が外回り (新今宮4番)。12・13 は新今宮方で引上線2本と 11 の線・14 の線につながる。
-              日中の大和路快速は 14着 → 西側の引上線 → 11発、関空・紀州路快速は 13着 → 12発 (docs/research/loop-sakurajima.md)
-     大阪   … 1番 (内回り)・2番 (外回り)。福島方の2本の引上線は 1番・2番の両方とつながる (交差する渡り線)。
-              梅田貨物線 (地下ホーム ⇔ 西九条) の列車は「梅貨」(ホームなし) を通る
-     京橋   … 3番 (内回り)・4番 (外回り)。大阪城公園方に、上下の本線のあいだの中の線 (両方とつながる) と森ノ宮支所への線
-     西九条 … ゆめ咲線の中線 (2・3番のりば) は1線。上下どちらの列車も入り、そのまま向きを変える
-     桜島   … 島式1面2線の行き止まり。どちらの番線からも西九条方へ出る */
-Object.assign(STATION_SHARED_LANES, {
-    "天王寺 環状線": "all", "大阪 環状線": "all", "京橋 環状線": "all", "西九条 ゆめ咲線": "all", "桜島": "all",
-    "天王寺 大和路線": "side"
-});
-Object.assign(STATION_ROUTES, {
-    "天王寺 環状線": {
-        arrive: { LoopE_Up: ["14", "12・13"], LoopW_Down: ["14"], LoopW_Up: ["11", "12・13"], LoopE_Down: ["11"] },
-        depart: { LoopE_Down: ["11", "12・13"], LoopW_Down: ["14", "12・13"] },
-        drawUp: [{ label: "天王寺 環状線 西引上線", from: ["12・13", "14"], side: "R" }]
-    },
-    "大阪 環状線": {
-        arrive: { LoopE_Down: ["1"], LoopW_Up: ["1", "梅貨"], LoopW_Down: ["2"], LoopE_Up: ["2"] },
-        depart: { LoopW_Up: ["1", "梅貨", "2"], LoopE_Up: ["2", "1"] },
-        drawUp: [{ label: "大阪 環状線 西引上線", from: ["1", "2"], side: "L" }]
-    },
-    "京橋 環状線": {
-        arrive: { LoopE_Up: ["4"], LoopE_Down: ["3"] },
-        depart: { LoopE_Up: ["4", "3"], LoopE_Down: ["3", "4"] },
-        drawUp: [{ label: "京橋 環状線 引上線", from: ["3", "4"], side: "R" }]
+/* 1つの駅にした乗り換え駅 (MERGED_STATIONS) の番線の共有と進路。
+   どの線区の線路のブロックも同じレーンの配列 ("all")。線区ごとに入れる番線・出られる番線を進路の表にする。
+   ★すでに進路の表のある駅 (京橋の引上線) は、その表に足す */
+(function () {
+    for (const tn in MERGED_TABLES) {
+        const t = MERGED_TABLES[tn];
+        STATION_SHARED_LANES[tn] = "all";
+        const def = STATION_ROUTES[tn] = STATION_ROUTES[tn] || {};
+        def.arrive = def.arrive || {}; def.depart = def.depart || {};
+        const m = MERGED_STATIONS[t.station];
+        t.lines.forEach(key => {
+            const L = BRANCH_LINE_BY_KEY[key], sp = m.lines[key];
+            if (!L) return;
+            const arrUp = sp.arrUp || sp.up, arrDown = sp.arrDown || sp.down;
+            const dep = sp.depart || [];
+            if (!sp.depart) [sp.up, sp.down, arrUp, arrDown].forEach(a => (a || []).forEach(lb => { if (dep.indexOf(lb) < 0) dep.push(lb); }));
+            if (arrUp.length) def.arrive[L.prefix + "_Up"] = arrUp.slice();
+            if (arrDown.length) def.arrive[L.prefix + "_Down"] = arrDown.slice();
+            def.depart[L.prefix + "_Up"] = dep.slice();
+            def.depart[L.prefix + "_Down"] = dep.slice();
+        });
     }
-});
-Object.assign(STATION_PLATFORM_USE, {
-    "天王寺 環状線": { "普通": { normal: ["14", "11", "12・13"] }, "回送": { normal: ["12・13", "14", "11"] },
-                       "快速": { normal: ["12・13", "14", "11"] } }
-});
+})();
+
+/* 大阪環状線・桜島線で向きを変えられる駅 (配線略図 940〜943)。ほかの環状線の駅は分岐器の無い停留所 */
+STATION_SHARED_LANES["桜島"] = "all";
 Object.assign(STATION_REVERSE_SINGLE_LINE, {
-    "西九条 ゆめ咲線": "ゆめ咲線の中線 (2・3番のりば)。1線を上下で使い、着いた線のまま向きを変える (配線略図 942)",
     "桜島": "ゆめ咲線の終点。島式1面2線の行き止まりで、どちらの番線からも西九条方へ出る"
 });
 Object.assign(STATION_REVERSE_BY_CROSSOVER, {
-    "西九条": [["LoopW_Up", "LoopW_Down"]]      // 野田方に 内回り→外回り の片渡り (942)
+    // 西九条: 野田方に 内回り→外回り の片渡り。ゆめ咲線の中線 (2・3番) は1線で、着いた線のまま向きを変える (942)
+    "西九条": [["LoopW_Up", "LoopW_Down"], ["Sakurajima_Up", "Sakurajima_Down"]]
 });
 Object.assign(STATION_REVERSE_BY_DRAWUP, {
-    "天王寺":        "環状線ホームの西側 (新今宮方) に引上線2本 (940)",
-    "天王寺 環状線": "環状線ホームの西側 (新今宮方) に引上線2本。12・13番・14番からつながる (940)",
-    "大阪 環状線":   "環状線ホームの福島方に引上線2本。1番・2番の両方からつながる (942)",
-    "京橋 環状線":   "大阪城公園方の中の線 (上下の本線とつながる) と森ノ宮支所への線 (941)"
+    "天王寺":      "環状線ホームの西側 (新今宮方) に引上線2本。12・13番・14番からつながる (940)",
+    "大阪 環状線": "環状線ホームの福島方に引上線2本。1番・2番の両方からつながる (942)"
 });
 
 /** 番線の対応表から、その線路の列車が使うレーンの並びを返す (共有の駅は共有のぶん) */
