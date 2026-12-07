@@ -345,11 +345,26 @@ OperationsManager.prototype.krStray = function (ct) {
     const p = ServiceRules.workPool;
     if (!p) return;
     const C = KOURIN_CONFIG, seen = {};
+    p.cars.forEach(c => { if (c.at === C.base) c._krBack = false; });     // 向日町操へ戻った貨車は回収の印を外す
     p.locos.filter(v => v.workKey === "dd51" && v.at !== C.base && v.at !== C.home).forEach(v => {
         seen[v.at] = (seen[v.at] || 0) + 1;
-        kourinLightRun(this.game, v.at, C.base, ct + 600 + (seen[v.at] - 1) * 1200, "取り残された機関車の回収");
+        const at = ct + 600 + (seen[v.at] - 1) * 1200;
+        /* 同じ所にチキ・ホキ (中止した工臨の貨車) が置いてあれば、いっしょに返空で向日町操へ戻す (2026-12) */
+        const car = p.cars.find(c => c.at === v.at && !c._krBack);
+        if (car && kourinBackRun(this.game, v.at, C.base, at, car.workKey)) { car._krBack = true; return; }
+        kourinLightRun(this.game, v.at, C.base, at, "取り残された機関車の回収");
     });
 };
+/** 駅に置いた工臨の編成 (DD51 + 貨車) を返空で戻す */
+function kourinBackRun(g, from, to, at, cars) {
+    const legs = kourinLegs(from, to);
+    if (!legs) return null;
+    const sp = g.spawner;
+    legs.forEach(L => { L.no = sp.allocTrainNo("工", 9, [7, 8], "", L.dir === -1 ? 1 : 0); L.empty = true; });
+    const times = legs.map((L, i) => at + i * 1200);
+    return kourinPushRun(g, { id: "kourin_back", name: `工臨返空 DD51 ${from}→${to} (留置していた編成の回収)`, loco: "dd51", cars: cars },
+                         legs, times, { kind: "back", why: "留置していた編成の回収" });
+}
 
 /* ------------------------------------------------------------------ 仕業の列車に重ねる */
 (function () {

@@ -897,20 +897,22 @@ NIGHT_WORK_SITES.push({ line: "嵯峨野線", from: "嵯峨嵐山", to: "亀岡"
         t.toMainline = !!(L && L.toMainline);
         t.saganoLinkUsed = 0;
     };
-    /* 京都の嵯峨野線ホームに着いた工臨・単機は、着いた番線のまま向きを変えて次の区間に入る。
-       以前は次の区間に線路 (Sagano_Down) が指定されているため「構内で待つ」扱いになり、線路図から外れて
-       京都駅の南側の留置線 (本線側) から出ていた (嵯峨野線ホームから本線の留置線への瞬間移動)。
-       本線へ戻る返空 (toMainline) は、空いていれば渡り線につながる 30・31番へ移ってから向きを変える。 */
+    /* 京都の嵯峨野線ホームに着いた工臨・単機で、京都から次の区間を出るものは、京都の留置線に入って機回しをする
+       (機関車の付け替え。利用者の指摘 2026-12)。編成は仕業が持ったまま京都の構内に置き (構内図に出る。
+       js/04-depots.js の depotExtraStock)、次の区間の時刻に嵯峨野線ホームから出る (addTrain の下で京都の留置線には入れない)。
+       中止になったときも編成は京都の留置線に残る (js/38i-rinji.js の rinjiCancelRun) */
     const prevArrive = Spawner.prototype.workRunArrive;
     Spawner.prototype.workRunArrive = function (t) {
         const run = t && t.workRun;
-        const next = run && run.train === t ? run.pt.legs[run.idx + 1] : null;
-        if (!next || next.from !== "京都" || !isSaganoTrack(next.track) || !saganoAtKyoto(t)) return prevArrive.call(this, t);
-        if (next.toMainline) saganoShiftLane(t, saganoLinkLabelsFor(t));
-        const tr = next.track;
-        delete next.track;           // 38b の「同じ番線で折り返す」に乗せる (線路は向きを変えた Sagano_Down のまま)
-        try { return prevArrive.call(this, t); }
-        finally { next.track = tr; }
+        const L = run && run.train === t ? run.pt.legs[run.idx] : null;
+        const next = L ? run.pt.legs[run.idx + 1] : null;
+        const kyoto = !!next && next.from === "京都" && saganoAtKyoto(t);
+        const r = prevArrive.call(this, t);
+        if (kyoto && run.state === "wait") {
+            this.game.ui.updateBanner(`【工臨】${L.no} は京都 (嵯峨野線) に着き、京都の留置線に入って機回しをします` +
+                ` (${next.no} ${stabledClock((run.times[run.idx] / 3600) % 24)}発 ${next.dest}行き)。`, "banner-blue");
+        }
+        return r;
     };
 })();
 

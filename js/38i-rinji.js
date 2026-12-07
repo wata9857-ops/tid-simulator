@@ -442,30 +442,47 @@ function rinjiCancelRun(g, run) {
     if (!L || run.state === "done") return { ok: false, msg: "その列車はもう運転を終えています。" };
     const t = run.train && run.train.state !== "finished" ? run.train : null;
     const notYet = !t || (t.state === "waiting_start" && !t.hasDeparted) || t.state === "in_depot";
-    const cut = (from) => {
+    const cut = (from, tail) => {
         run.rjCutLegs = (run.rjCutLegs || []).concat(run.pt.legs.slice(from).map((x, k) => Object.assign({ rjAt: run.times[from + k] }, x)));
         // 決まった筋の仕業 (pt) は日ごとに使い回すので、写しを切る
-        run.pt = Object.assign({}, run.pt, { legs: run.pt.legs.slice(0, from) });
-        run.times = run.times.slice(0, from);
+        run.pt = Object.assign({}, run.pt, { legs: run.pt.legs.slice(0, from).concat(tail ? [tail.leg] : []) });
+        run.times = run.times.slice(0, from).concat(tail ? [tail.at] : []);
     };
     run.rjCancelled = now;
     if (notYet) {
-        // まだ出ていない … ここから先をすべて取りやめ、編成は今いる駅へ返す
+        // まだ出ていない … ここから先をすべて取りやめ、編成は今いる駅 (の留置線) に置く
         if (t) rinjiPullTrain(g, run, t);
         const at = run.idx > 0 ? run.pt.legs[run.idx - 1].dest : L.from;
         const name = run.pt.name;
-        cut(run.idx);
+        const tail = rinjiCancelTail(g, run, at, now + 600);
+        cut(run.idx, tail);
+        if (tail) {
+            // 嵯峨野線の途中の駅 … 京都まで戻って京都の留置線に置く
+            run.state = "wait"; run.readyAt = now;
+            g.ui.updateBanner(`【指令】${L.no} (${name}) の運転を取りやめました。編成は ${tail.leg.no} で京都へ戻し、京都の留置線に置きます。`, "banner-orange");
+            return { ok: true, msg: `${L.no} を取りやめ、${tail.leg.no} で京都の留置線へ戻します。` };
+        }
         run.state = "done";
         if (run.vehicles) { sp.giveBackWorkSet(run.vehicles, at); run.vehicles = null; }
-        g.ui.updateBanner(`【指令】${L.no} (${name}) の運転を取りやめました。` + (run.idx > 0 ? ` 編成は${at}にとどめます。` : ""), "banner-orange");
-        return { ok: true, msg: `${L.no} を運転取りやめにしました。` };
+        g.ui.updateBanner(`【指令】${L.no} (${name}) の運転を取りやめました。編成は${at}にとどめます。`, "banner-orange");
+        return { ok: true, msg: `${L.no} を運転取りやめにしました (編成は${at})。` };
     }
     // 走っている … 今の区間の終点で以降を取りやめる (workRunArrive が最後の区間として編成を返す)
-    if (run.idx + 1 >= run.pt.legs.length) return { ok: false, msg: `${L.no} は走行中で、この区間が最後です (着けば運転を終えます)。` };
-    const next = run.pt.legs[run.idx + 1];
-    cut(run.idx + 1);
-    g.ui.updateBanner(`【指令】${L.no} は${L.dest}到着で運転を打ち切り、${next.no} 以降を取りやめます。`, "banner-orange");
+    const tail = rinjiCancelTail(g, run, L.dest, (run.times[run.idx + 1] || now) + 600);
+    if (run.idx + 1 >= run.pt.legs.length && !tail) return { ok: false, msg: `${L.no} は走行中で、この区間が最後です (着けば運転を終えます)。` };
+    if (tail && run.idx + 1 < run.pt.legs.length && run.pt.legs[run.idx + 1].dest === "京都" && run.pt.legs[run.idx + 1].from === L.dest &&
+        run.pt.legs.length === run.idx + 2) return { ok: false, msg: `${L.no} はこのあと京都へ戻るだけなので、取りやめるものがありません。` };
+    cut(run.idx + 1, tail);
+    g.ui.updateBanner(`【指令】${L.no} は${L.dest}到着で運転を打ち切ります。` +
+        (tail ? `編成は ${tail.leg.no} で京都へ戻し、京都の留置線に置きます。` : `以降の区間を取りやめ、編成は${L.dest}に置きます。`), "banner-orange");
     return { ok: true, msg: `${L.no} は${L.dest}で打ち切り、以降を取りやめにしました。` };
+}
+/** 嵯峨野線の途中の駅 (京都より先) で取りやめた工臨・単機を、京都の留置線へ戻す区間 (嵯峨野線の駅には留置線が無い。園部の電留線は電車用) */
+function rinjiCancelTail(g, run, at, when) {
+    if (!at || at === "京都" || typeof routeLineOf !== "function" || routeLineOf(at) !== "sagano") return null;
+    const head = String((run.pt.legs[0] || {}).no || "工").charAt(0) || "工";
+    const no = g.spawner.allocTrainNo(head, 9, [7, 8], "", 0);
+    return { at: when, leg: { no: no, from: at, dest: "京都", dir: 1, track: "Sagano_Up", empty: !!run.pt.cars, rjBack: true } };
 }
 /** 仕業の時刻を min 分ずらす (負 = 早発) */
 function rinjiShiftRun(g, run, min) {

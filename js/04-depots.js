@@ -275,6 +275,13 @@ function depotExtraStock(name) {
         const rs = rvStock();
         for (const k in rs) rs[k].forEach(v => { if (v.at === key) out.push(v); });
     }
+    /* 仕業の途中で構内に入って待っている事業用列車 (工臨の機回し・次の区間の待ち。js/38b-night-work.js の workRunArrive) */
+    const sp = (typeof game !== "undefined" && game && game.spawner) ? game.spawner : null;
+    if (sp && sp.workRuns) {
+        sp.workRuns.forEach(r => {
+            if (r.state === "wait" && r.vehicles && r.vehicles.length && depotKeyOf(r.at) === key) r.vehicles.forEach(v => out.push(v));
+        });
+    }
     if (typeof workStockPool === "function") {
         const ws = workStockPool();
         for (const k in ws) {
