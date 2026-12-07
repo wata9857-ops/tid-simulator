@@ -678,6 +678,35 @@ Spawner.prototype.checkLoopSpawns = function (ct) {
     };
 })();
 
+/* ------------------------------------------------------------------ 走る時間と停車時間
+
+   環状線は輪を福島〜寺田町の2つの半分に折りたたみ、駅を本線の目盛り (1駅 = 3閉塞) に置いているので、
+   本線の閉塞の時間 (普通 48秒) のままだと一周 (84閉塞・19駅) に約86分かかる。実物は約40分
+   (docs/research/loop-sakurajima.md §6.8。外回り・内回りとも)。駅の間は実物で平均 1.15km (福島〜寺田町 約11〜12km を14目盛り)。
+     閉塞の時間 … 本線の 0.43 倍 (普通 約21秒/閉塞)
+     停車時間   … 35秒 (分岐線の駅は既定で60秒)
+   で、一周 84閉塞 × 21秒 + 19駅 × 35秒 ≒ 40分 になる。
+   ゆめ咲線は西九条〜桜島 4.1km・3目盛りで約7分 (閉塞の時間 0.8 倍)。 */
+const LOOP_RUN_FACTOR = 0.43, YUME_RUN_FACTOR = 0.8, LOOP_DWELL_SEC = 35;
+(function () {
+    const prev = Train.prototype.calcTravelTime;
+    Train.prototype.calcTravelTime = function () {
+        const r = prev.call(this);
+        if (isLoopTrack(this.trackId)) return Math.max(8, Math.round(r * LOOP_RUN_FACTOR));
+        if (isYumeTrack(this.trackId)) return Math.max(8, Math.round(r * YUME_RUN_FACTOR));
+        return r;
+    };
+    const prevMove = Train.prototype.move;
+    Train.prototype.move = function () {
+        const before = this.state;
+        const r = prevMove.apply(this, arguments);
+        // 途中駅の停車 (終着でない) を 35秒に
+        if (before !== "stopped" && this.state === "stopped" && !this.isFinalStop && this.timer === 60 &&
+            (isLoopTrack(this.trackId) || isYumeTrack(this.trackId))) this.timer = LOOP_DWELL_SEC;
+        return r;
+    };
+})();
+
 /* 発車標の面 (js/38m-eta.js)。環状線は路線記号 O (赤)、ゆめ咲線は P (青) */
 if (typeof DEP_BOARD_BRANCH !== "undefined") {
     Object.assign(DEP_BOARD_BRANCH, {

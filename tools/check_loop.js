@@ -93,6 +93,7 @@ while (g.currentTime < END) {
         // 天王寺の発車 (この線区の枠の列車)
         if (p && p.st === '天王寺' && st !== '天王寺' && t.loopSvc && t.type === '普通' && p.tid !== t.trackId + 'x') {
             if (p.slot && p.slot.station === '天王寺') {
+                if (t.dest === '天王寺') { t.__loopDep = now; t.__loopRing = p.slot.ring; }
                 S.depTn[h] = (S.depTn[h] || 0) + 1;
                 S.delay.push((now - p.slot.at) / 60);
             }
@@ -101,6 +102,10 @@ while (g.currentTime < END) {
         if (p && p.st === '西九条' && t.trackId === 'Sakurajima_Up' && st !== '西九条') S.yume[h] = (S.yume[h] || 0) + 1;
         if (p && p.st !== '桜島' && st === '桜島') S.arrSak++;
         if (p && p.st !== '天王寺' && st === '天王寺' && t.loopSvc && t.dest === '天王寺' && t.trackId === 'LoopW_Up') S.loops++;
+        if (p && p.st !== '天王寺' && st === '天王寺' && t.__loopDep) {
+            (S.loopMin = S.loopMin || { uchi: [], soto: [] })[t.__loopRing].push((now - t.__loopDep) / 60);
+            t.__loopDep = null;
+        }
         if (t.stuckTime > 900 && !__disrupted()) {
             const key = t.trainNo + '@' + (st || t.trackId + ':' + t.currBlockIndex);
             if (!S.stuck.has(key) && S.stuck.size < 8) {
@@ -146,6 +151,13 @@ ok('取り消した枠 (受け持つ列車も出せる編成も無かった) が
    (missed.length ? ' 例: ' + missed.slice(0, 4).map(s => s.station + ' ' + Math.floor((s.at % 86400) / 3600) + ':' + String(Math.floor((s.at % 3600) / 60)).padStart(2, '0') + ' ' + s.ring).join(', ') : ''));
 ok('天王寺の発車の遅れの中央値が 3分以下', med <= 3, med.toFixed(1) + '分 (' + dl.length + '本)');
 ok('環状運転の列車が一周して天王寺に着く', S.loops >= 50, S.loops + '本');
+{
+    const md = (a) => { const x = (a || []).slice().sort((p, q) => p - q); return x.length ? x[Math.floor(x.length / 2)] : 0; };
+    const lm = S.loopMin || { uchi: [], soto: [] };
+    const mu = md(lm.uchi), ms = md(lm.soto);
+    ok('一周の時間 (天王寺発 → 天王寺着) の中央値が 36〜48分 (実物 約40分)', mu >= 36 && mu <= 48 && ms >= 36 && ms <= 48,
+       '内回り ' + mu.toFixed(1) + '分 (' + lm.uchi.length + '本)・外回り ' + ms.toFixed(1) + '分 (' + lm.soto.length + '本)');
+}
 ok('ゆめ咲線の毎時の本数が目安 ±2 (外れる時間が3つ以下)', yoff <= 3, yoff + '時間');
 ok('桜島へ列車が着く', S.arrSak >= 80, S.arrSak + '本');
 ok('環状線・ゆめ咲線で 15分以上動けない列車が居ない', S.stuck.size === 0, [...S.stuck.keys()].slice(0, 6).join(', '));
