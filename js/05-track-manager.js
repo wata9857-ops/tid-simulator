@@ -261,6 +261,7 @@ class TrackManager {
         });
 
         this.shareStationLanes();
+        this.shareMainStationLanes();
         this.shareSingleTrackLanes();
     }
 
@@ -344,6 +345,26 @@ class TrackManager {
                 const up = new Array(Math.max(1, upN)).fill(null);
                 const dn = new Array(Math.max(1, dnN)).fill(null);
                 hits.forEach(h => { h.b.lanes = (h.trk.dir === 1) ? up : dn; });
+            }
+        }
+    }
+
+    /**
+     * 本線の駅のレーンを使う線区 (js/03-stations.js の MERGED_STATIONS の mainKey。新大阪のおおさか東線・梅田貨物線)。
+     * その線区の線路のその駅のブロックを、本線の mainKey の線路のブロックと同じレーンの配列にする (尼崎と同じ形)。
+     */
+    shareMainStationLanes() {
+        for (const st in MERGED_STATIONS) {
+            const m = MERGED_STATIONS[st];
+            for (const key in m.lines) {
+                const mk = m.lines[key].mainKey, L = BRANCH_LINE_BY_KEY[key];
+                if (!mk || !L) continue;
+                const host = (this.blocks[mk] || [])[m.idx * UNITS_PER_STATION];
+                if (!host || host.x === -1000) continue;
+                ["_Up", "_Down"].forEach(sfx => {
+                    const b = (this.blocks[L.prefix + sfx] || [])[m.idx * UNITS_PER_STATION];
+                    if (b && b.x !== -1000) b.lanes = host.lanes;
+                });
             }
         }
     }
