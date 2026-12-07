@@ -62,13 +62,16 @@ const NARA_PLATFORMS = {
        8番だけ京都貨物方へ伸びて東海道本線につながる (この線路図では本線の京都とはつながない)。
        並びは上 (下り線の側) から 8・9・10 にして (レーンは上り線の側から 10・9・8)、8・9番を島式、10番を片面に描く。
        どの番線も東福寺方の上下線につながる */
-    [NARA_KYOTO_KEY]: { labels: ["10", "9", "8"], ys: (u, d) => [u, (u + d) / 2, d] }
+    /* ★利用者の指摘 (2026-12): 京都の奈良線は 4線3ホーム (配線略図 (949) でも線は4本)。番号の資料が無い4本目は
+         「留置」(ホームの無い留置線。夜の留置・折り返し待ちに使う) として足す */
+    [NARA_KYOTO_KEY]: { labels: ["10", "9", "8", "留置"], ys: (u, d) => [u, u + (d - u) / 3, u + (d - u) * 2 / 3, d],
+                        platform: [true, true, true, false] }
 };
 
 if (NARA_ON) {
     for (const n in NARA_PLATFORMS) {
         const p = NARA_PLATFORMS[n];
-        STATION_PLATFORM_RULES[n] = { labels: p.labels.slice(), lanes: p.labels.map(() => true) };
+        STATION_PLATFORM_RULES[n] = { labels: p.labels.slice(), lanes: p.platform ? p.platform.slice() : p.labels.map(() => true) };
         // 読み込みの途中で引かれていたら捨てる (番線の表は起動のときに作り直す)
         [_branchLaneCache, _stationSlotShape, _stationLaneMapCache, _stationLaneTrackCache].forEach(c => { delete c[n]; });
     }
@@ -86,7 +89,7 @@ if (NARA_ON) {
     STATION_PLATFORM_USE[NARA_KYOTO_KEY] = {
         "快速": { normal: ["10", "9", "8"] },
         "普通": { normal: ["9", "8", "10"] },
-        "回送": { normal: ["8", "9", "10"] },
+        "回送": { normal: ["留置", "8", "9", "10"] },
         "臨時": { normal: ["8", "9", "10"] }
     };
     STATION_PLATFORM_USE["宇治"] = {
