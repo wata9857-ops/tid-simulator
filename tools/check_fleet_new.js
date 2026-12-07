@@ -168,6 +168,27 @@ head('奈良支所 (平城山) と学研都市線の出入区 (木津)');
     }
     const blk = dh && game.trackMgr.blocks[dh.trackId] && game.trackMgr.blocks[dh.trackId][dh.currBlockIndex];
     ok('木津で学研都市線の快速 (Tozai_Down) に変わる', !!became, tracks.join('→') + (dh ? ' ' + dh.state + ' ' + dh.type + ' @' + (blk ? blockStationName(blk) + '/' + blk.index : '?') : ''));
+    // 木津始発の学研都市線の列車は、奈良支所 (平城山) からの送り込み回送で出す (瞬間移動しない)
+    {
+        const before = new Set(game.trains);
+        game.addTrain({ type: '普通', dir: -1, trackId: 'Tozai_Down', startName: '木津', dest: '京橋', name: null });
+        const nt = game.trains.filter(t => !before.has(t));
+        const sendIn = nt.find(t => t.startName === '平城山' && t.serviceChange && t.serviceChange.at === '木津');
+        ok('木津始発の学研都市線の列車は平城山からの送り込み回送になる', !!sendIn,
+           nt.map(t => `${t.trainNo} ${t.type} ${t.startName}→${t.dest} ${t.trackId}`).join(' / ') || '列車なし');
+        let became2 = false, tr2 = [];
+        if (sendIn) {
+            if (sendIn.state === 'in_depot') sendIn.timer = 1;
+            for (let k = 0; k < 7200 / CONFIG.TICK_SEC && !became2; k++) {
+                game.update();
+                if (tr2[tr2.length - 1] !== sendIn.trackId) tr2.push(sendIn.trackId);
+                if (sendIn.type === '普通' && /^Tozai_Down/.test(sendIn.trackId) && sendIn.dest === '京橋') became2 = true;
+                if (game.trains.indexOf(sendIn) < 0) break;
+            }
+            ok('送り込みの回送が木津で学研都市線の普通 京橋行きに変わる', became2,
+               tr2.join('→') + ' ' + sendIn.type + ' ' + sendIn.dest + ' ' + (sendIn.vehicles || []).map(v => v.fullId).join('+'));
+        }
+    }
     // 入区: 木津止まりの学研都市線の列車は平城山へ回送する
     game.currentTime = Math.floor(game.currentTime / 86400) * 86400 + 23.6 * 3600;
     const vs = fleet.assign('祝園', '普通', 'Tozai_Up', '木津', 'x', {});
