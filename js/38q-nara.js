@@ -113,6 +113,7 @@ if (NARA_ON) {
                         from: ["Nara_Down"], labels: ["1", "2"], lanes: 1, mustUse: true, rows: ["Nara_Up", "Nara_Down"],
                         ref: "スクリーンショット (948)" };
     TRACKS.push({ id: "Sid_Joyo", label: "城陽 引上線", dir: 0, type: "siding", siding: "城陽" });
+    STATION_REVERSE_BY_DRAWUP["城陽"] = "木津方の引上線。2番に着いた城陽止まりが引上線で向きを変え、1番から京都方へ出る (配線略図 (948)・Wikipedia 城陽駅)";
 
     /* 大和路線の線路が木津を通るときも、奈良線と同じ「木津 奈良線」の番線を使う (木津は奈良線の担当) */
     const Y = BRANCH_LINE_BY_KEY.yamatoji;
@@ -703,6 +704,15 @@ Spawner.prototype.checkNaraSpawns = function (ct) {
     this.naraNextStep = ct + 10;
     this.naraSlotStep(ct);
 };
+
+/* 編成の運用範囲の見張り (js/27-operations.js の fixIllegalStock): 奈良支所がまだ無く、検査で京都支所の編成を借りているあいだは見ない */
+if (NARA_ON) {
+    const prevIllegal = OperationsManager.prototype.fixIllegalStock;
+    OperationsManager.prototype.fixIllegalStock = function (train) {
+        if (train && train.naraTrain && !naraFleetReady(this.game)) return false;
+        return prevIllegal.call(this, train);
+    };
+}
 
 /* 行先の見張り (js/27-operations.js の canReach): 駅泊・枠を待つ列車はそのまま */
 if (NARA_ON) {
