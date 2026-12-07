@@ -214,7 +214,14 @@ function loopSwitchTrack(t, newTrack) {
 function loopStationBlock(g, trackId, idx) {
     return (g.trackMgr.blocks[trackId] || []).find(b => b.stationIdx === idx && b.x !== -1000) || null;
 }
-const LOOP_IDX = { "大阪": 47, "京橋": 52, "天王寺": 59, "西九条": 53, "桜島": 56 };
+/** 環状線・ゆめ咲線の駅のインデックス (位置を直に書かない。配置が変わっても駅名から引く) */
+function loopIdx(name) {
+    for (const k of ["loop_e", "loop_w", "sakurajima"]) {
+        const i = lineStationIdx(k, name);
+        if (i !== undefined) return i;
+    }
+    return STATION_MAP[name];
+}
 
 /* ------------------------------------------------------------------ 列車番号
    (docs/research/loop-sakurajima.md §3.4: 内回りが奇数。環状運転を続ける列車は 1000番台、途中駅止まりは 2000番台。
@@ -297,7 +304,7 @@ function loopTakeSlot(t, s, lead) {
     t.nextAction = "turnback";
     t.loopSvc = true;
     t.loopSlot = s; s.train = t;
-    t.loopStable = false;
+    t.loopStable = false; t.loopFeeder = false;
     t.serviceChange = null;
     t.state = "waiting_start";
     t.timer = Math.max(lead === undefined ? 30 : lead, s.at - g.currentTime);
@@ -363,7 +370,7 @@ function loopToDepot(t, here) {
         if (this.loopSlot) { this.loopSlot.train = null; this.loopSlot = null; }
 
         if (here === "天王寺") {
-            if (this.type !== "回送") {
+            if (this.type !== "回送" || this.loopFeeder) {
                 const same = this.trackId === "LoopW_Up" ? "uchi" : "soto";
                 const other = same === "uchi" ? "soto" : "uchi";
                 const s = sp.loopNextSlot("天王寺", [same], -10 * 60, 7 * 60) || sp.loopNextSlot("天王寺", [other], -5 * 60, 5 * 60);
@@ -373,7 +380,7 @@ function loopToDepot(t, here) {
             this.timer = 30; return;
         }
         if (here === "大阪") {
-            if (this.type !== "回送") {
+            if (this.type !== "回送" || this.loopFeeder) {
                 const s = sp.loopNextSlot("大阪", ["soto", "uchi"], -5 * 60, 5 * 60);
                 if (s && loopTakeSlot(this, s)) return;
             }
@@ -420,7 +427,7 @@ function loopToDepot(t, here) {
                 return;
             }
             // 直通の戻り (大阪の外回りの枠)
-            const o = (h >= 6 && h < 23) ? sp.loopNextSlot("大阪", ["soto"], (YUME_SAKURAJIMA_TO_OSAKA + 3) * 60, 40 * 60) : null;
+            const o = (h >= 6 && h < 23) ? sp.loopNextSlot("大阪", ["soto"], (YUME_SAKURAJIMA_TO_OSAKA + 3) * 60, (YUME_SAKURAJIMA_TO_OSAKA + 10) * 60) : null;
             if (o) {
                 loopRunOn(this, { dest: o.dest, from: "桜島", no: sp.loopYumeUpNo(true), slot: o,
                                   wait: Math.max(180, o.at - now - YUME_SAKURAJIMA_TO_OSAKA * 60) });
@@ -460,10 +467,10 @@ Spawner.prototype.loopSpawnSlot = function (s, ct) {
     const g = this.game;
     s.nextTry = ct + 60;
     // 大阪の内回りの枠は京橋 (森ノ宮支所の出入口) から出す。ほかはその駅から
-    const fromKyobashi = s.station === "大阪" && s.ring === "uchi";
+    const fromKyobashi = false;
     const start = fromKyobashi ? "京橋" : s.station;
     const track = fromKyobashi ? "LoopE_Down" : s.track;
-    const idx = LOOP_IDX[start];
+    const idx = loopIdx(start);
     const fails = this.loopSpawnFail = this.loopSpawnFail || {};
     const blk = loopStationBlock(g, track, idx);
     if (!blk || !blk.lanes.some(l => l === null)) { fails["番線が満線 " + start] = (fails["番線が満線 " + start] || 0) + 1; return false; }
@@ -521,10 +528,58 @@ Spawner.prototype.loopSlotStep = function (ct) {
             }
             if (ct > s.at + 900) { s.done = true; s.missed = true; continue; }
             if (ct < s.nextTry) continue;
-            const lead = (s.station === "大阪" && s.ring === "uchi") ? (LOOP_KYOBASHI_TO_OSAKA + 2) * 60 : -120;
-            if (ct >= s.at - lead) this.loopSpawnSlot(s, ct);
+            // 森ノ宮支所からの送り込み (着いて受け持つ列車が足りないとき)
+            if (LOOP_FEED_LEAD[s.station] && !s.feeder && ct >= s.at - LOOP_FEED_LEAD[s.station] && ct < s.at - 300) {
+                this.loopMaybeFeed(s, ct);
+                continue;
+            }
+            if (ct >= s.at + 120) this.loopSpawnSlot(s, ct);
         }
     }
+};
+
+/* 森ノ宮支所からの送り込み回送。天王寺へは外回りの線路 (森ノ宮→玉造→…→天王寺)、大阪へは内回りの線路 (森ノ宮→京橋→大阪)。
+   枠の何秒前から考えるか (支所の出区の準備 5〜11分と、走る時間) */
+const LOOP_FEED_LEAD = { "天王寺": 32 * 60, "大阪": 34 * 60 };
+const LOOP_FEED_TRACK = { "天王寺": "LoopE_Up", "大阪": "LoopE_Down" };
+/** その駅へ向かっていて、その駅の枠を受け持てそうな列車の数 (送り込み中の回送を含む) */
+function loopApproaching(g, station) {
+    const U = UNITS_PER_STATION, at = loopIdx(station) * U;
+    const tracks = station === "天王寺" ? ["LoopW_Up", "LoopE_Up"] : ["LoopE_Down", "LoopW_Down"];
+    let n = 0;
+    for (const t of g.trains) {
+        if (t.state === "finished" || !loopOwned(t) || t.dest !== station || t.loopToDepot) continue;
+        if (t.loopFeeder) { n++; continue; }
+        if (t.loopSlot || tracks.indexOf(t.trackId) < 0) continue;
+        const d = (at - t.currBlockIndex) * trackDirOf(t.trackId);
+        if (d >= 0 && d <= 9 * U) n++;
+    }
+    return n;
+}
+Spawner.prototype.loopMaybeFeed = function (s, ct) {
+    const g = this.game, dep = loopDepotName();
+    s.nextTry = ct + 60;
+    if (!dep) return false;
+    // この枠までに受け持ち手の要る枠の数と、着きそうな列車の数を比べる
+    let pending = 0;
+    for (const d of Object.keys(this.loopSlotDays || {})) {
+        for (const x of this.loopSlotDays[d]) {
+            if (x.station !== s.station || x.done || loopSlotHolder(x) || x.at > s.at || x.at < ct - 600) continue;
+            pending++;
+        }
+    }
+    if (loopApproaching(g, s.station) >= pending) return false;
+    const track = LOOP_FEED_TRACK[s.station];
+    const no = this.generateTrainNumber("回送", trackDirOf(track), dep, track, s.station);
+    const ok = g.addTrain({ type: "回送", dir: trackDirOf(track), trackId: track, startName: dep, dest: s.station, name: no, nextAction: "turnback" });
+    const t = ok === false ? null : g.trains.find(o => o.state !== "finished" &&
+        (o.trainNo === no || (o.depotOutConfig && o.depotOutConfig.trainNo === no)));
+    const fails = this.loopSpawnFail = this.loopSpawnFail || {};
+    if (!t) { fails["送り込みできない"] = (fails["送り込みできない"] || 0) + 1; this.activeTrainNos.delete(no); return false; }
+    t.loopSvc = true; t.loopFeeder = true;
+    s.feeder = t;
+    this.loopFed = (this.loopFed || 0) + 1;
+    return true;
 };
 
 /** 起動の朝 (1日目の 4時): 桜島に夜を明かした編成を2本置く */
@@ -532,7 +587,7 @@ Spawner.prototype.loopPlaceInitial = function (ct) {
     const g = this.game;
     const h = (ct / 3600) % 24;
     if (h < 3.5 || h >= 4.5 || globalThis.__NO_STATION_STABLING || globalThis.__NO_DAY1_STABLING) return;
-    const blk = loopStationBlock(g, "Sakurajima_Down", LOOP_IDX["桜島"]);
+    const blk = loopStationBlock(g, "Sakurajima_Down", loopIdx("桜島"));
     if (!blk) return;
     let k = 0;
     for (let lane = 0; lane < blk.lanes.length && k < LOOP_STABLE_SAKURAJIMA_MAX; lane++) {
@@ -629,7 +684,7 @@ Spawner.prototype.checkLoopSpawns = function (ct) {
     lineJunctionTrack = function (trackId, stIdx, dest) {
         const r = prevJ(trackId, stIdx, dest);
         const t = globalThis.__loopMoving;
-        if (r === "Sakurajima_Up" && trackId === "LoopW_Up" && stIdx === LOOP_IDX["西九条"] && t && t.game) {
+        if (r === "Sakurajima_Up" && trackId === "LoopW_Up" && stIdx === loopIdx("西九条") && t && t.game) {
             // 西九条に入るとき (いま西九条の手前) だけ見る。西九条の 4番から出るときはそのまま桜島線へ
             const blks = t.game.trackMgr.blocks[t.trackId];
             const cur = blks && blks[t.currBlockIndex];
@@ -647,6 +702,25 @@ Spawner.prototype.checkLoopSpawns = function (ct) {
         globalThis.__loopMoving = this;
         try { return prevMove.apply(this, arguments); }
         finally { globalThis.__loopMoving = save; }
+    };
+})();
+
+/* ゆめ咲線の線路の上の列車に、ゆめ咲線・環状線で着けない行先 (京都など。本線向けの処理が付けることがある) が
+   付いたら直す。ゆめ咲線の中で迷った列車は、この線区の列車として扱う (桜島・西九条で次の仕事を決める) */
+(function () {
+    const prev = Train.prototype.checkLogicUpdates;
+    Train.prototype.checkLogicUpdates = function () {
+        prev.call(this);
+        if (this.state === "finished" || this.state === "in_depot") return;
+        const yume = isYumeTrack(this.trackId), loop = isLoopTrack(this.trackId);
+        if (!yume && !(loop && loopOwned(this))) return;
+        const okDest = LOOP_PLACES.indexOf(this.dest) >= 0 || SAKURAJIMA_PLACES.indexOf(this.dest) >= 0 ||
+                       this.dest === "西九条" || this.dest === loopDepotName();
+        if (okDest || this.loopStable) return;
+        if (yume && !loopOwned(this) && (this.type === "特急" || this.type === "貨物" || this.type === "臨時")) return;
+        this.dest = yume ? (this.dir === 1 ? "桜島" : "西九条") : "天王寺";
+        this.loopSvc = true;
+        this.nextAction = "turnback";
     };
 })();
 
