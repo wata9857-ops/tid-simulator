@@ -1540,8 +1540,10 @@ const TID_JUNCTIONS = {
          (tools/check_turnouts.js の KNOWN_NO_REVERSE に記録)。 */
     "塚口":     { crossovers: [["Fukuchi_Up", "Fukuchi_Down", "x", "L"],
                                ["Fukuchi_Up", "Fukuchi_Down", "l", "R"]] },
-    "宝塚":     { crossovers: [["Fukuchi_Up", "Fukuchi_Down", "r", "L"],
-                               ["Fukuchi_Up", "Fukuchi_Down", "l", "R"]] },
+    /* ★宝塚の片渡りは向きを取り違えていた (2026-12。js/03-stations.js の STATION_CROSSOVER_THROAT)。
+         尼崎方 (L) は下り本線 → 中線 (2番) へ着く向き、生瀬方 (R) は中線 → 下り本線へ出る向き */
+    "宝塚":     { crossovers: [["Fukuchi_Up", "Fukuchi_Down", "l", "L"],
+                               ["Fukuchi_Up", "Fukuchi_Down", "r", "R"]] },
     "道場":     { crossovers: [["Fukuchi_Up", "Fukuchi_Down", "l"]] },
     "新三田":   { crossovers: [["Fukuchi_Up", "Fukuchi_Down", "x", "L"]],
                   stubs: [{ side: "R", from: "Fukuchi_Up",   up: false, label: "福知山線 広野・篠山口方" },
