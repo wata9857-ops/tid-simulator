@@ -210,8 +210,17 @@ function saganoShiftLane(t, labels) {
             return -1;
         }
         const l = prevFind.call(this, block, toTrack);
+        /* はるかが来るときは 30番を空けておく。ほかの番線が空いていればそちらへ入れる
+           (以前は -1 を返していた。工臨・単機 (種別「臨時」) は既定の選び方で外側の 30番しか候補に挙がらず、
+           31〜33番が空いていても京都の手前で何時間も止まっていた。利用者の指摘 2026-12) */
         if (l >= 0 && st === "京都" && isSaganoTrack(this.trackId) && platformLabelOf("京都", this.trackId, l) === "30" &&
-            saganoHarukaComing(this.game)) return -1;
+            saganoHarukaComing(this.game)) {
+            for (const lb of ["31", "32", "33"]) {
+                const k = saganoKyotoLane(lb);
+                if (k >= 0 && block.lanes[k] === null) return k;
+            }
+            return -1;
+        }
         /* 深夜に 31〜33番が駅泊で埋まっているときは、はるかの終わった 30番に入れる (着いたら園部へ回送) */
         if (l < 0 && st === "京都" && isSaganoTrack(this.trackId) && this.dir === 1) {
             const h = (this.game.currentTime / 3600) % 24;
@@ -252,7 +261,9 @@ STATION_PLATFORM_USE[SAGANO_KYOTO_KEY] = {
     "普通": { normal: ["32", "33", "31"] },
     "快速": { normal: ["32", "33", "31"] },
     "特急": { normal: ["33", "32", "31"] },
-    "回送": { normal: ["31", "32", "33"] }
+    "回送": { normal: ["31", "32", "33"] },
+    // 工臨・単機・検測などの事業用列車 (本線との行き来は 31番から。30番ははるかに空けておく)
+    "臨時": { normal: ["31", "32", "33", "30"] }
 };
 
 /* ------------------------------------------------------------------ 京都の発車の枠 (時刻表)
@@ -369,7 +380,7 @@ function saganoKyotoStabled(g) {
             sp.activeTrainNos.delete(this.trainNo);
             const oldName = this.trainNo;
             if (nx.haruka) {
-                this.type = "特急"; this.dest = "新大阪";
+                this.type = "特急"; this.dest = "関西空港";   // 新大阪から線路図の外へ (BEYOND_LINE_END)
                 this.trainNo = `はるか${sp.tokkyuNext("はるか", "down")}号`;
                 this.nextAction = "depot"; this.toMainline = true;
                 sp.harukaTurnAt = now;
@@ -882,7 +893,36 @@ NIGHT_WORK_SITES.push({ line: "嵯峨野線", from: "嵯峨嵐山", to: "亀岡"
     Spawner.prototype.armWorkTrain = function (t, run) {
         prevArm.call(this, t, run);
         const L = run && run.pt && run.pt.legs[run.idx];
-        if (L && L.saganoVia) t.saganoVia = true;
-        if (L && L.toMainline) t.toMainline = true;
+        t.saganoVia = !!(L && L.saganoVia);
+        t.toMainline = !!(L && L.toMainline);
+        t.saganoLinkUsed = 0;
+    };
+    /* 京都の嵯峨野線ホームに着いた工臨・単機は、着いた番線のまま向きを変えて次の区間に入る。
+       以前は次の区間に線路 (Sagano_Down) が指定されているため「構内で待つ」扱いになり、線路図から外れて
+       京都駅の南側の留置線 (本線側) から出ていた (嵯峨野線ホームから本線の留置線への瞬間移動)。
+       本線へ戻る返空 (toMainline) は、空いていれば渡り線につながる 30・31番へ移ってから向きを変える。 */
+    const prevArrive = Spawner.prototype.workRunArrive;
+    Spawner.prototype.workRunArrive = function (t) {
+        const run = t && t.workRun;
+        const next = run && run.train === t ? run.pt.legs[run.idx + 1] : null;
+        if (!next || next.from !== "京都" || !isSaganoTrack(next.track) || !saganoAtKyoto(t)) return prevArrive.call(this, t);
+        if (next.toMainline) saganoShiftLane(t, saganoLinkLabelsFor(t));
+        const tr = next.track;
+        delete next.track;           // 38b の「同じ番線で折り返す」に乗せる (線路は向きを変えた Sagano_Down のまま)
+        try { return prevArrive.call(this, t); }
+        finally { next.track = tr; }
+    };
+})();
+
+/* 京都の嵯峨野線ホームから出す工臨・単機 (仕業の区間の始まり) は、京都駅の留置線 (本線側) に入れない */
+(function () {
+    const prev = GameSystem.prototype.addTrain;
+    GameSystem.prototype.addTrain = function (config) {
+        if (!(config && config.startName === "京都" && isSaganoTrack(config.trackId) && (config.workTrain || config.type === "臨時")))
+            return prev.call(this, config);
+        const save = DEPOTS["京都"];
+        delete DEPOTS["京都"];
+        try { return prev.call(this, config); }
+        finally { DEPOTS["京都"] = save; }
     };
 })();

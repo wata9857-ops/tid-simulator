@@ -144,7 +144,7 @@ function rinjiNote(sp, run) {
             this.rjNext = ct + 60;
             rinjiWatchDeadheads(this.game, ct);
             this.rjSeen = (this.rjSeen || []).filter(r => {
-                const last = Math.max.apply(null, (r.times || [0]).concat(r.rjArr || []).filter(x => typeof x === "number"));
+                const last = Math.max.apply(null, (r.times || [0]).concat(r.rjArr || [], [r.rjCancelled || 0]).filter(x => typeof x === "number"));
                 return r.state !== "done" || last > ct - RINJI_MEMO_SEC;
             });
         }
@@ -240,7 +240,13 @@ function rinjiBuildRows(g, now) {
             push({ kind: rinjiKindOfLeg(run, L), no: L.no, from: L.from, dep: dep, to: L.dest,
                    arr: arrReal || (dep + rinjiRunSec(L.from, L.dest)), arrEst: !arrReal,
                    veh: (status === "運転中" || status === "予定") && vs && vs.length ? rinjiVehText(vs) : rinjiPlanVeh(run.pt),
-                   purpose: rinjiPurposeOfLeg(run, L, i, now), status: status });
+                   purpose: rinjiPurposeOfLeg(run, L, i, now) + (run.rjShift && i >= run.idx && status === "予定" ? rinjiShiftText(run.rjShift) : ""),
+                   status: status, ctl: rinjiCtlOf(run, i, status) });
+        });
+        // 指令が取りやめた残りの区間 (rinjiCancelRun で仕業から外したもの)
+        (run.rjCutLegs || []).forEach(L => {
+            push({ kind: rinjiKindOfLeg(run, L), no: L.no, from: L.from, dep: L.rjAt, to: L.dest, arr: null, arrEst: true,
+                   veh: rinjiPlanVeh(run.pt), purpose: rinjiPurposeOfLeg(run, L, 0, now) + " (指令により取りやめ)", status: "取消" });
         });
     }
     // 2. まだ仕業になっていない夜の作業 (工臨と保守用車)
@@ -260,8 +266,16 @@ function rinjiBuildRows(g, now) {
             push({ kind: "kourin", no: "(未定)", from: rt.base, dep: rt.depart, to: rt.waitAt,
                    arr: rt.depart + (rt.runSec || rinjiRunSec(rt.base, rt.waitAt)), arrEst: true,
                    veh: rinjiPlanVeh({ loco: rt.loco, cars: rt.cars }),
-                   purpose: `${night}の ${site} ${w.kind.kind}${rail} … 作業後 ${rt.dest}で折り返し返空で${rt.base}へ${pre}`,
-                   status: w.state === "cancel" ? "取消" : "予定" });
+                   purpose: `${night}の ${site} ${w.kind.kind}${rail} … 作業後 ${rt.dest}で折り返し返空で${rt.base}へ${pre}` +
+                            (w.rjShift ? rinjiShiftText(w.rjShift) : ""),
+                   status: w.state === "cancel" ? "取消" : "予定",
+                   ctl: w.state === "cancel" ? null : { kind: "work", id: rinjiWorkId(w), leg: 0 } });
+        }
+        if (w.rjRailCancelled && !rt) {
+            const c = w.rjRailCancelled;
+            push({ kind: "kourin", no: "(未定)", from: c.base, dep: c.depart, to: c.waitAt, arr: null, arrEst: true,
+                   veh: rinjiPlanVeh({ loco: c.loco, cars: c.cars }),
+                   purpose: `${night}の ${site} ${w.kind.kind} (指令により取りやめ。保守基地のレール運搬車で運ぶ)`, status: "取消" });
         }
         const veh = (w.detail && w.detail.vehicles) || [];
         if (veh.length && (w.state === "plan" || w.state === "cancel") && !(w.runs || []).some(r => r.nwRole === "mv")) {
@@ -341,13 +355,13 @@ function rinjiTableHtml(rows, now) {
     if (!rows.length) return head + '<p class="rj-empty">いま予定されている臨時の列車はありません。</p>';
     let html = head + '<table class="rj-table"><thead><tr><th class="rj-c-kind">種別</th><th class="rj-c-no">列車番号</th>' +
         '<th class="rj-c-st">発</th><th class="rj-c-st">着</th><th class="rj-c-veh">機関車・編成</th>' +
-        '<th class="rj-c-why">目的</th><th class="rj-c-state">状態</th></tr></thead><tbody>';
+        '<th class="rj-c-why">目的</th><th class="rj-c-state">状態</th><th class="rj-c-ctl">指令</th></tr></thead><tbody>';
     let grp = null;
     for (const r of rows) {
         if (r.group !== grp) {
             grp = r.group;
             const n = rows.filter(x => x.group === grp).length;
-            html += `<tr class="rj-group"><td colspan="7">${esc(grp)} <small>${n}本</small></td></tr>`;
+            html += `<tr class="rj-group"><td colspan="8">${esc(grp)} <small>${n}本</small></td></tr>`;
         }
         const arr = r.arr === null || r.arr === undefined || !isFinite(r.arr) ? "—" : (r.range ? "〜" : "") + rinjiClock(r.arr) + (r.arrEst ? "ごろ" : "");
         html += `<tr class="rj-row rj-row-${esc(RINJI_STATUS[r.status] || "")}">` +
@@ -357,7 +371,8 @@ function rinjiTableHtml(rows, now) {
             `<td><span class="rj-stn">${esc(r.to || "—")}</span> <span class="rj-time">${esc(arr)}</span></td>` +
             `<td class="rj-veh">${esc(r.veh || "—")}</td>` +
             `<td class="rj-why">${esc(r.purpose || "")}</td>` +
-            `<td><span class="rj-st ${RINJI_STATUS[r.status] || ""}">${esc(r.status)}</span></td></tr>`;
+            `<td><span class="rj-st ${RINJI_STATUS[r.status] || ""}">${esc(r.status)}</span></td>` +
+            `<td class="rj-ctl">${rinjiCtlHtml(r)}</td></tr>`;
     }
     return html + "</tbody></table>";
 }
@@ -377,3 +392,163 @@ function rinjiTableHtml(rows, now) {
         if (snap && snap.rinji) this.rinjiSnap = snap.rinji;
     };
 })();
+
+/* ------------------------------------------------------------------ 指令の操作: 中止・早発・遅発 (利用者の指摘 2026-12)
+
+   臨時の予定の表の「指令」の欄から、工臨・返空・単機・検測・配給・試運転などの仕業を
+     ・中止 … まだ出ていない区間はすべて取りやめ。走っている区間は、着いた駅で以降を取りやめる
+              (編成は着いた駅の在庫へ返す。駅に残った DD51 は krStray が向日町操へ戻す)
+     ・早発 / 遅発 … まだ出ていない区間の時刻を何分か早める / 遅らせる (番線で発車を待っている列車も)
+   できるようにした。保守用車・確認車は線路閉鎖に合わせて出るので操作しない。
+   まだ仕業になっていない夜の工臨 (23時ごろ発) は、中止すると保守基地のレール運搬車で運ぶ形に戻す。
+   従側の画面からも使えるように、指令 (game.dispatch の "rinji") として本体へ送る。 */
+let RINJI_SEQ = 0;
+function rinjiRunId(run) { return run.rjId || (run.rjId = "r" + (++RINJI_SEQ)); }
+function rinjiWorkId(w) { return w.rjId || (w.rjId = "w" + (++RINJI_SEQ)); }
+function rinjiShiftText(min) { return min < 0 ? ` 【指令: ${-min}分早発】` : ` 【指令: ${min}分遅発】`; }
+/** その行で出せる指令 (null なら出せない)。仕業の今の区間の行にだけ出す (操作は以降の区間すべてに効く) */
+function rinjiCtlOf(run, i, status) {
+    if (run.nwRole === "mv" || run.nwRole === "confirm") return null;
+    if (status !== "予定" && status !== "運転中") return null;
+    if (i !== run.idx) return null;
+    return { kind: "run", id: rinjiRunId(run), leg: i, running: status === "運転中" };
+}
+function rinjiFindRun(g, id) {
+    const sp = g.spawner || {};
+    return (sp.workRuns || []).concat(sp.rjSeen || []).find(r => r.rjId === id) || null;
+}
+function rinjiFindWork(g, id) {
+    const ops = g.ops || {};
+    const all = (ops.nightWorks || []).slice();
+    Object.keys(ops.nwFuture || {}).forEach(k => (ops.nwFuture[k] || []).forEach(w => all.push(w)));
+    return all.find(w => w.rjId === id) || null;
+}
+/** 列車を線路図から外し、編成を仕業に戻す (番線・構内で発車を待っている列車を取りやめるとき) */
+function rinjiPullTrain(g, run, t) {
+    const blks = g.trackMgr.blocks[t.trackId];
+    if (blks && blks[t.currBlockIndex] && t.lane >= 0) freeOwnLane(blks[t.currBlockIndex].lanes, t);
+    depotRemove(t);
+    run.vehicles = (run.vehicles || []).concat(t.vehicles || []);
+    t.vehicles = [];
+    t.state = "finished";
+    t.workRun = null;
+    g.spawner.activeTrainNos.delete(t.trainNo);
+    run.train = null;
+}
+/** 仕業を中止する */
+function rinjiCancelRun(g, run) {
+    const sp = g.spawner, now = g.currentTime;
+    const L = run.pt.legs[run.idx];
+    if (!L || run.state === "done") return { ok: false, msg: "その列車はもう運転を終えています。" };
+    const t = run.train && run.train.state !== "finished" ? run.train : null;
+    const notYet = !t || (t.state === "waiting_start" && !t.hasDeparted) || t.state === "in_depot";
+    const cut = (from) => {
+        run.rjCutLegs = (run.rjCutLegs || []).concat(run.pt.legs.slice(from).map((x, k) => Object.assign({ rjAt: run.times[from + k] }, x)));
+        // 決まった筋の仕業 (pt) は日ごとに使い回すので、写しを切る
+        run.pt = Object.assign({}, run.pt, { legs: run.pt.legs.slice(0, from) });
+        run.times = run.times.slice(0, from);
+    };
+    run.rjCancelled = now;
+    if (notYet) {
+        // まだ出ていない … ここから先をすべて取りやめ、編成は今いる駅へ返す
+        if (t) rinjiPullTrain(g, run, t);
+        const at = run.idx > 0 ? run.pt.legs[run.idx - 1].dest : L.from;
+        const name = run.pt.name;
+        cut(run.idx);
+        run.state = "done";
+        if (run.vehicles) { sp.giveBackWorkSet(run.vehicles, at); run.vehicles = null; }
+        g.ui.updateBanner(`【指令】${L.no} (${name}) の運転を取りやめました。` + (run.idx > 0 ? ` 編成は${at}にとどめます。` : ""), "banner-orange");
+        return { ok: true, msg: `${L.no} を運転取りやめにしました。` };
+    }
+    // 走っている … 今の区間の終点で以降を取りやめる (workRunArrive が最後の区間として編成を返す)
+    if (run.idx + 1 >= run.pt.legs.length) return { ok: false, msg: `${L.no} は走行中で、この区間が最後です (着けば運転を終えます)。` };
+    const next = run.pt.legs[run.idx + 1];
+    cut(run.idx + 1);
+    g.ui.updateBanner(`【指令】${L.no} は${L.dest}到着で運転を打ち切り、${next.no} 以降を取りやめます。`, "banner-orange");
+    return { ok: true, msg: `${L.no} は${L.dest}で打ち切り、以降を取りやめにしました。` };
+}
+/** 仕業の時刻を min 分ずらす (負 = 早発) */
+function rinjiShiftRun(g, run, min) {
+    const now = g.currentTime;
+    if (!run.pt.legs[run.idx] || run.state === "done") return { ok: false, msg: "その列車はもう運転を終えています。" };
+    const t = run.train && run.train.state !== "finished" ? run.train : null;
+    const moving = !!t && t.hasDeparted && t.state !== "waiting_start" && t.state !== "in_depot";
+    const from = moving ? run.idx + 1 : run.idx;
+    const L = run.pt.legs[from];
+    if (!L) return { ok: false, msg: `${run.pt.legs[run.idx].no} は走行中で、この先に発車する区間がありません。` };
+    for (let k = from; k < run.times.length; k++) run.times[k] += min * 60;
+    // 早めすぎ (今より前) は今すぐの発車にする。区間の順は崩さない
+    if (run.times[from] < now) {
+        const back = now - run.times[from];
+        for (let k = from; k < run.times.length; k++) run.times[k] += back;
+    }
+    if (!moving && t && t.state === "waiting_start") {
+        t.timer = Math.max(15, run.times[from] - now);
+        if (t.workStops) t.workStops = workStopsAbs(L, run.times[from]);
+    }
+    run.rjShift = (run.rjShift || 0) + min;
+    g.ui.updateBanner(`【指令】${L.no} (${run.pt.name}) を ${Math.abs(min)}分${min < 0 ? "早発" : "遅発"}とし、` +
+        `${L.from} ${rinjiClock(run.times[from])} 発に変更しました。`, "banner-orange");
+    return { ok: true, msg: `${L.no} を ${rinjiClock(run.times[from])} 発に変更しました。` };
+}
+/** まだ仕業になっていない夜の工臨 */
+function rinjiCtlWork(g, w, op, min) {
+    const rt = w.railTrain;
+    if (!rt || w.railSpawned) return { ok: false, msg: "その工臨はもう手配済みです (表を開き直してください)。" };
+    if (op === "cancel") {
+        w.rjRailCancelled = Object.assign({}, rt);
+        nwDropRailTrain(w);
+        g.ui.updateBanner(`【指令】${w.site.line} ${w.site.from}〜${w.site.to}の${w.kind.kind}の工臨 (${rt.base} ${rinjiClock(rt.depart)}発) を取りやめ、` +
+            `保守基地のレール運搬車で運びます。`, "banner-orange");
+        return { ok: true, msg: "夜の工臨を取りやめにしました。" };
+    }
+    rt.depart = Math.max(g.currentTime + 60, rt.depart + min * 60);
+    w.rjShift = (w.rjShift || 0) + min;
+    if (w.detail) w.detail.railTrainText = nwRailTrainText(rt);
+    g.ui.updateBanner(`【指令】${w.site.line} ${w.site.from}〜${w.site.to}の工臨を ${rt.base} ${rinjiClock(rt.depart)}発に変更しました。`, "banner-orange");
+    return { ok: true, msg: `工臨を ${rinjiClock(rt.depart)}発に変更しました。` };
+}
+/** 指令 { name: "rinji", op: "cancel" | "shift", kind: "run" | "work", id, min } */
+DISPATCH.rinji = function (g, cmd) {
+    const min = Math.round(Number(cmd.min) || 0);
+    if (cmd.op === "shift" && (!min || Math.abs(min) > 720)) return { ok: false, msg: "ずらす分数は 1〜720 分で指定してください。" };
+    let r;
+    if (cmd.kind === "work") {
+        const w = rinjiFindWork(g, cmd.id);
+        r = w ? rinjiCtlWork(g, w, cmd.op, min) : { ok: false, msg: "その工臨は見つかりません。" };
+    } else {
+        const run = rinjiFindRun(g, cmd.id);
+        if (!run) r = { ok: false, msg: "その列車は見つかりません。" };
+        else r = cmd.op === "cancel" ? rinjiCancelRun(g, run) : rinjiShiftRun(g, run, min);
+    }
+    g._rjCache = null;
+    return r;
+};
+
+/** 「指令」の欄のボタン */
+function rinjiCtlHtml(r) {
+    const c = r.ctl;
+    if (!c || (r.status !== "予定" && r.status !== "運転中")) return "";
+    const no = String(r.no || "").replace(/[^\w　-鿿＀-￯]/g, "");
+    const a = `'${c.kind}','${c.id}','${no}'`;
+    return `<button class="rj-btn rj-btn-cancel" onclick="rinjiUiCmd('cancel',${a})" title="${c.running ? "着いた駅で以降を取りやめ" : "運転を取りやめ"}">中止</button>` +
+           `<button class="rj-btn" onclick="rinjiUiCmd('early',${a})" title="発車を早める">早発</button>` +
+           `<button class="rj-btn" onclick="rinjiUiCmd('late',${a})" title="発車を遅らせる">遅発</button>`;
+}
+/** ボタンから (確認・分数の入力のあと指令を出す) */
+function rinjiUiCmd(op, kind, id, no) {
+    if (typeof game === "undefined" || !game) return;
+    let cmd;
+    if (op === "cancel") {
+        if (!confirm(`${no} の運転を取りやめますか?`)) return;
+        cmd = { name: "rinji", op: "cancel", kind: kind, id: id };
+    } else {
+        const s = prompt(`${no} を何分${op === "early" ? "早発" : "遅発"}させますか? (分)`, "10");
+        if (s === null) return;
+        const m = Math.abs(Math.round(Number(s)));
+        if (!m) { alert("分数を数字で入れてください。"); return; }
+        cmd = { name: "rinji", op: "shift", kind: kind, id: id, min: op === "early" ? -m : m };
+    }
+    const r = game.dispatch(cmd);
+    if (r && !r.ok && r.msg) alert(r.msg);
+}

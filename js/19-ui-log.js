@@ -331,12 +331,16 @@ UIManager.prototype.renderRecordList = function (ul) {
     }
     const bar = document.getElementById("log-filter-bar");
     if (bar) bar.innerHTML = "";
-    ul.innerHTML = "";
     if (view === "rinji") {
         if (typeof rinjiScheduleRows !== "function") { ul.innerHTML = '<li class="log-empty">臨時の予定の仕組みがありません。</li>'; return; }
-        ul.innerHTML = `<li class="rj-wrap rj-classic">${rinjiTableHtml(rinjiScheduleRows(this.game), this.game.currentTime)}</li>`;
+        /* 中身が変わったときだけ描き直す (ログの追記のたびに描き直すと、指令のボタン (中止・早発・遅発) を
+           押している間に差し替わって押せないことがある) */
+        const html = `<li class="rj-wrap rj-classic">${rinjiTableHtml(rinjiScheduleRows(this.game), this.game.currentTime)}</li>`;
+        if (ul._rjHtml !== html || !ul.firstChild) { ul.innerHTML = html; ul._rjHtml = html; }
         return;
     }
+    ul._rjHtml = null;
+    ul.innerHTML = "";
     if (!R) { ul.innerHTML = '<li class="log-empty">記録の仕組みがありません。</li>'; return; }
     const esc = escapeLogHtml;
     if (view === "comm") {

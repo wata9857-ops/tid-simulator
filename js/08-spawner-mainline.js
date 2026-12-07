@@ -334,7 +334,7 @@ Spawner.prototype.spawnTokkyu = function (dirName, forcedType = null) {
                        少し前に上りのはるかが30番で折り返していれば、それが下りになるので出さない */
                     if (this.game.currentTime - (this.harukaTurnAt || -1e9) >= 4500) {
                         num = this.tokkyuNext("はるか", "down");
-                        t = {type:"特急", dir:-1, trackId:"Sagano_Down", dest:"新大阪", startName:"京都", name:`はるか${num}号`, nextAction: "depot",
+                        t = {type:"特急", dir:-1, trackId:"Sagano_Down", dest:"関西空港", startName:"京都", name:`はるか${num}号`, nextAction: "depot",
                              toMainline: true};
                     }
                 }

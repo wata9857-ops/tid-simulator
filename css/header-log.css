@@ -425,3 +425,9 @@
 
 /* 長い交信の各行の時刻 */
 .rd-lt { color: #888; font-size: 0.85em; margin-right: 0.4em; }
+/* 臨時の予定: 指令の欄 (中止・早発・遅発。js/38i-rinji.js) */
+.rj-c-ctl { width: 1%; white-space: nowrap; }
+.rj-ctl { white-space: nowrap; }
+.rj-btn { font-size: 11px; padding: 1px 5px; margin: 0 2px 0 0; border: 1px solid #9aa5b5; border-radius: 3px; background: #f4f6fa; color: #222; cursor: pointer; }
+.rj-btn:hover { background: #e3e9f3; }
+.rj-btn-cancel { border-color: #d08a8a; color: #b71c1c; }
