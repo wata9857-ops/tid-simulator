@@ -278,8 +278,10 @@ function kusatsuDeadheadToKusatsu(t, stName) {
         const turn = () => this.dir === newDir || g.ops.moveToOppositeTrack(this, stName, newDir);
         this.kusSlot = null; this.kusKi = null;
         if (this.nextAction !== "depot" || stName !== "草津") {
-            // 次の枠 (3分後〜100分後)。草津線の中の列車の終点は、向きを変えて反対方向へ出る
-            const s = sp.kusatsuNextSlot(stName, newDir, aboshi, 180, 6000);
+            /* 次の枠 (3分後〜100分後。草津は 40分後まで)。草津線の中の列車の終点は、向きを変えて反対方向へ出る。
+               ★草津線のホームは草津・柘植・貴生川とも2線しかないので、草津で長く待たせると後から着く列車が入れなくなる。
+                 草津で 40分より先の枠しか無い編成は草津の在庫へ入れ、その枠は在庫から出す */
+            const s = sp.kusatsuNextSlot(stName, newDir, aboshi, 180, stName === "草津" ? 2400 : 6000);
             if (s && this.nextAction !== "depot") {
                 if (!turn()) { this.timer = 30; return; }
                 kusatsuTakeSlot(this, s);
@@ -410,6 +412,10 @@ Spawner.prototype.kusatsuSpawnSlot = function (s, ct) {
     s.nextTry = ct + 60;
     const type = kusatsuTypeOf(s);
     const tid = kusatsuTrackOf(s);
+    /* 始発駅のホームが空いていなければ出さない (空くまで待つ)。以前は満線のまま生成して、置けなかった列車が消え、
+       同じ枠を毎分出し直していた (土休日の草津17:40) */
+    const ob = stationBlockOn(g, tid, s.from);
+    if (!ob || !ob.lanes.some(l => l === null)) return false;
     let vs = g.fleet.assign(s.from, type, tid, s.dest, s.no, { noBorrow: true });
     let borrowed = false;
     if (!vs || !vs.length) { vs = g.fleet.assign(s.from, type, tid, s.dest, s.no, null); borrowed = true; }
@@ -417,7 +423,13 @@ Spawner.prototype.kusatsuSpawnSlot = function (s, ct) {
     const ok = g.addTrain({ type: type, dir: s.dir, trackId: tid, dest: s.dest, startName: s.from, name: s.no,
                             nextAction: "turnback", vehicles: vs });
     const t = ok === false ? null : g.trains.find(o => o.state !== "finished" && o.trainNo === s.no && o.vehicles === vs);
-    if (!t) { if (ok === false) g.fleet.release(s.from, vs); return false; }
+    if (!t || t.trackId !== tid || t.currBlockIndex !== ob.index) {
+        // 始発駅のホームに置けなかった (出区待ちになった・別の所に置かれた) … 片づけて次の機会に
+        if (t) { const b = (g.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex]; if (b) freeOwnLane(b.lanes, t); depotRemove(t); t.state = "finished"; g.spawner.activeTrainNos.delete(t.trainNo); }
+        g.fleet.release(s.from, vs);
+        s.nextTry = ct + 120;
+        return false;
+    }
     kusatsuTakeSlot(t, s);
     const st = g.kusatsuStats = g.kusatsuStats || {};
     st.spawned = (st.spawned || 0) + 1;
