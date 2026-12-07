@@ -1570,7 +1570,10 @@ OperationsManager.prototype.canReach = function (train) {
         const endName = lineEndForBeyond(train.dest, train.trackId) || train.dest;
         const destBlk = blks.find(b => b.x !== -1000 && (b.isStation || b.hoppoStationName) &&
                                        blockStationName(b) === endName);
-        if (destBlk) return (destBlk.index - train.currBlockIndex) * train.dir >= 0;
+        /* 新しい線区は輪 (環状線) や乗り移りがあるので、行先が後ろにあっても線路をたどれば着けることがある (下の lineReachable) */
+        const blNew = branchLineOfTrack(train.trackId);
+        if (destBlk && (!(blNew && blNew.isNew) || (destBlk.index - train.currBlockIndex) * train.dir >= 0))
+            return (destBlk.index - train.currBlockIndex) * train.dir >= 0;
     }
 
     /* ★新しい線区 (2026-12) の線路にいる列車は、線路と直通・乗り移り (LINE_JUNCTIONS・LINE_TURNS) をたどって見る
@@ -1579,6 +1582,9 @@ OperationsManager.prototype.canReach = function (train) {
     {
         const bl = branchLineOfTrack(tid);
         if (bl && bl.isNew) return lineReachable(this.game.trackMgr.blocks, tid, hereIdx, train.dest);
+        /* 本線・北方貨物線から新しい線区の駅へ向かう列車 (京都発のはるか → 新大阪から梅田貨物線) も、つながっていれば行ける */
+        const dl = BRANCH_LINE_BY_KEY[stationBranchLine(train.dest)];
+        if (dl && dl.isNew && !isBranchTrack(tid) && lineReachable(this.game.trackMgr.blocks, tid, hereIdx, train.dest)) return true;
     }
 
     // 分岐線へ入る行先
