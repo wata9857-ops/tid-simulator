@@ -75,7 +75,7 @@ loopParseTT(LOOP_TENNOJI_UCHI_TT).concat(loopParseTT(LOOP_TENNOJI_SOTO_TT)).filt
 const last = new Map();
 let stable1 = null;
 const t0 = g.currentTime;
-const END = Math.floor(t0 / 86400) * 86400 + 25 * 3600;
+const END = Math.floor(t0 / 86400) * 86400 + 25.5 * 3600;
 let k = 0;
 while (g.currentTime < END) {
     g.update();
@@ -115,7 +115,7 @@ hours.forEach(h => {
     console.log('  ' + String(h).padStart(2) + '時   ' + String(a).padStart(3) + ' → ' + String(b).padStart(3) + '          ' + String(y).padStart(3) + ' → ' + String(yb).padStart(3));
 });
 const sp = g.spawner;
-const all = Object.values(sp.loopSlotDays || {}).reduce((a, l) => a.concat(l), []);
+const all = Object.values(sp.loopSlotDays || {}).reduce((a, l) => a.concat(l), []).filter(s => s.at >= t0 && s.at < END - 1800);
 const missed = all.filter(s => s.missed);
 const dl = S.delay.slice().sort((a, b) => a - b);
 const med = dl.length ? dl[Math.floor(dl.length / 2)] : 0;
@@ -130,6 +130,6 @@ ok('大阪の「梅貨」に環状線の普通が入らない', S.umekita === 0,
 ok('環状線・ゆめ咲線で 15分以上動けない列車が居ない', S.stuck.size === 0, [...S.stuck.keys()].slice(0, 6).join(', '));
 ok('線路の上で2ブロック以上飛ばない', S.warps.length === 0, S.warps.slice(0, 5).join(', '));
 ok('夜中1時に桜島で編成が夜を明かしている', stable1 >= 1, stable1 + '本');
-console.log('  生成 (枠に受け持つ列車が居なかった): ' + (sp.loopSpawned || 0) + '本');
+console.log('  生成 (枠に受け持つ列車が居なかった): ' + (sp.loopSpawned || 0) + '本  出せなかった理由: ' + JSON.stringify(sp.loopSpawnFail || {}));
 
 console.log('\n' + (fail ? '>>> ' + fail + ' 件 不合格' : '>>> すべて合格'));

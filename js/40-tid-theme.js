@@ -1407,6 +1407,9 @@ const TID_JUNCTIONS = {
          そのまま下り電車線へ出る (京都止まりの普通の折り返し。進路は STATION_ROUTES の "京都")。 */
     /* ★2026-12: 嵯峨野線の頭端式ホーム (30〜33番) の梅小路京都西方 (画面右) すぐに両渡り (シーサス)。
          上下どちらの線路からも 30〜33番のどこにでも入れる (利用者の指摘。番線は STATION_SHARED_LANES の "京都 嵯峨野線")。 */
+    /* 大阪環状線 西九条 (配線略図 942) … 野田方 (画面右) に内回り→外回りの渡り線。
+       ゆめ咲線への分岐は LINE_JUNCTIONS から下で足す。天王寺・大阪・京橋は番線を共有する駅 (引上線は STATION_ROUTES の drawUp) */
+    "西九条": { crossovers: [["LoopW_Down", "LoopW_Up", "x", "R"]] },
     "京都":   { crossovers: [["Up_Out", "Up_In", "x"], ["Down_In", "Down_Out", "x"], ["Down_In", "Up_In", "x", "R"],
                              ["Sagano_Down", "Sagano_Up", "x", "R"]],
                 /* 奈良線は山科 (画面左) 側の上、山陰本線は西大路 (画面右) 側の上へ出る

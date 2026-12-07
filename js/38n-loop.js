@@ -271,7 +271,10 @@ Spawner.prototype.loopNextSlot = function (station, rings, minLead, maxLead) {
     const day = Math.floor(now / 86400);
     let best = null;
     for (const d of [day - 1, day, day + 1]) {
-        for (const s of this.loopSlotsOf(d)) {
+        // 前の日の枠は、もう作ってあるときだけ見る (起動の前の日の枠を作らない)
+        const list = (d < day) ? (this.loopSlotDays && this.loopSlotDays[d]) : this.loopSlotsOf(d);
+        if (!list) continue;
+        for (const s of list) {
             if (s.station !== station || s.done || loopSlotHolder(s) || rings.indexOf(s.ring) < 0) continue;
             const lead = s.at - now;
             if (lead < minLead || lead > maxLead) continue;
@@ -363,7 +366,7 @@ function loopToDepot(t, here) {
             if (this.type !== "回送") {
                 const same = this.trackId === "LoopW_Up" ? "uchi" : "soto";
                 const other = same === "uchi" ? "soto" : "uchi";
-                const s = sp.loopNextSlot("天王寺", [same], 90, 25 * 60) || sp.loopNextSlot("天王寺", [other], 150, 15 * 60);
+                const s = sp.loopNextSlot("天王寺", [same], 90, 7 * 60) || sp.loopNextSlot("天王寺", [other], 150, 5 * 60);
                 if (s && loopTakeSlot(this, s)) return;
             }
             if (loopToDepot(this, here)) return;
@@ -371,7 +374,7 @@ function loopToDepot(t, here) {
         }
         if (here === "大阪") {
             if (this.type !== "回送") {
-                const s = sp.loopNextSlot("大阪", ["soto", "uchi"], 150, 25 * 60);
+                const s = sp.loopNextSlot("大阪", ["soto", "uchi"], 60, 5 * 60);
                 if (s && loopTakeSlot(this, s)) return;
             }
             if (loopToDepot(this, here)) return;
@@ -387,7 +390,7 @@ function loopToDepot(t, here) {
         }
         if (here === "西九条" && isYumeTrack(this.trackId)) {
             if (this.type !== "回送") {
-                const s = sp.loopNextSlot("西九条", ["yume"], 60, 20 * 60);
+                const s = sp.loopNextSlot("西九条", ["yume"], 60, 12 * 60);
                 if (s && loopTakeSlot(this, s)) return;
                 // 外回りで大阪へ (中線から野田方へ。Sakurajima_Down のまま西九条で環状線へ移る)
                 const o = sp.loopNextSlot("大阪", ["soto"], 4 * 60, 25 * 60);
@@ -454,16 +457,29 @@ Spawner.prototype.loopSpawnSlot = function (s, ct) {
     const start = fromKyobashi ? "京橋" : s.station;
     const track = fromKyobashi ? "LoopE_Down" : s.track;
     const idx = LOOP_IDX[start];
+    const fails = this.loopSpawnFail = this.loopSpawnFail || {};
     const blk = loopStationBlock(g, track, idx);
-    if (!blk || !blk.lanes.some(l => l === null)) return false;
+    if (!blk || !blk.lanes.some(l => l === null)) { fails["番線が満線 " + start] = (fails["番線が満線 " + start] || 0) + 1; return false; }
     const tmpNo = this.loopTrainNo(s);
     const tmpDest = (s.dest === start) ? (s.ring === "uchi" ? "大阪" : "京橋") : s.dest;
     const vs = g.fleet.assign(start, "普通", track, tmpDest, tmpNo, null);
-    if (!vs || !vs.length) { this.activeTrainNos.delete(tmpNo); return false; }
-    const ok = g.addTrain({ type: "普通", dir: trackDirOf(track), trackId: track, dest: tmpDest, startName: start,
-                            name: tmpNo, nextAction: "turnback", vehicles: vs });
+    if (!vs || !vs.length) { this.activeTrainNos.delete(tmpNo); fails["編成が無い"] = (fails["編成が無い"] || 0) + 1; return false; }
+    /* 京橋・大阪の留置場 (東西線・本線) の出区の扱いに入らないよう、駅の番線から直接出す */
+    const saveDep = DEPOTS[start];
+    delete DEPOTS[start];
+    let ok;
+    try {
+        ok = g.addTrain({ type: "普通", dir: trackDirOf(track), trackId: track, dest: tmpDest, startName: start,
+                          name: tmpNo, nextAction: "turnback", vehicles: vs });
+    } finally { if (saveDep) DEPOTS[start] = saveDep; }
     const t = ok === false ? null : g.trains.find(o => o.state !== "finished" && o.trainNo === tmpNo && o.trackId === track);
-    if (!t) { if (ok === false) g.fleet.release(start, vs); this.activeTrainNos.delete(tmpNo); return false; }
+    if (!t) {
+        const stray = g.trains.find(o => o.state !== "finished" && o.trainNo === tmpNo);
+        const key = "置けない " + start + (stray ? " (" + stray.trackId + " " + stray.state + ")" : "");
+        fails[key] = (fails[key] || 0) + 1;
+        if (stray) stray.remove(); else if (ok === false) g.fleet.release(start, vs);
+        this.activeTrainNos.delete(tmpNo); return false;
+    }
     t.loopSvc = true;
     if (fromKyobashi) {
         // 京橋から大阪まで走ってその枠の列車になる (列車番号・行先はここで付ける)
