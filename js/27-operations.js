@@ -1799,7 +1799,9 @@ const STATION_STABLING = {
     "長浜":     { max: 2, dir: -1, leave: [5.05, 5.4], as: "普通", dest: ["京都", "西明石", "姫路"], line: "main" },
     "堅田":     { max: 2, dir: -1, leave: [5.0, 5.35], as: "普通", dest: ["京都"],                   line: "Kosei" },
     "近江舞子": { max: 1, dir: -1, leave: [5.2],       as: "普通", dest: ["京都"],                   line: "Kosei" },
-    "宝塚":     { max: 2, dir: 1,  leave: [4.95, 5.3], as: "普通", dest: ["大阪", "尼崎", "京橋"],   line: "Fukuchi" },
+    /* 宝塚 … 尼崎方から来た下りは、渡り線で 2番 (中線) にだけ着ける (js/03-stations.js の STATION_CROSSOVER_THROAT)。
+         上り向きの番線に入れるのは 2番の1本なので1本 (以前の 2本目は下り 1番 (本線) で夜を明かし、下りをふさいでいた) */
+    "宝塚":     { max: 1, dir: 1,  leave: [4.95],      as: "普通", dest: ["大阪", "尼崎", "京橋"],   line: "Fukuchi" },
     /* ★大きな駅にも駅泊を広げた (利用者の指摘 6. 2026-10)。大阪は留置線が無く、実物も終電のあと
          何本かがホームで夜を明かし、朝の JR神戸線の始発になる。草津は複々線の東の端で、朝の始発を駅泊の編成で出す。
          (京橋は上下1線ずつなので、駅泊すると放出からの朝の列車が通れなくなる。入れない)
@@ -1910,6 +1912,19 @@ OperationsManager.prototype.tryStableOvernight = function (t, stName, initial) {
     if (!cfg.dest.some(d => g.fleet.canServe(t.vehicles, stName, cfg.as, morningTrack, d, null))) return false;
     // その日の最後の列車がまだ来るなら、邪魔にならない番線が残るときだけ留置する
     if (!initial && !this.stablingSafe(t, stName, cfg, morningTrack)) return false;
+    /* ★着いた線路のホームのまま向きだけ変えて夜を明かす (渡り線は朝の発車のときに渡る) ときは、
+         着いた線路の番線をふさぐ。その線路をまだ列車が通るなら、ほかに通れる番線が残るときだけ留置する
+         (利用者の指摘 2026-12。渡り線のルールを厳しくしてから、宝塚の下り 1番 (下りの1線だけ) で駅泊した編成が
+          下りの後続を朝まで止めていた)。引上線へ入れるとき・上下で番線を共有する駅は、着いた線路をふさがない */
+    if (!initial && t.dir !== cfg.dir && !this.stablingSafe(t, stName, { dir: t.dir }, t.trackId)) {
+        const sd = SIDINGS[stName];
+        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(stName)] || [])[sd.pos] : null;
+        const toSiding = !!(sb && sb.lanes.indexOf(null) >= 0 && sd.from.indexOf(t.trackId) >= 0 &&
+            (!sd.labels || sd.labels.indexOf(platformLabelOf(stName, t.trackId, t.lane)) >= 0));
+        const cb = stationBlockOn(g, t.trackId, stName), ob = stationBlockOn(g, morningTrack, stName);
+        const shared = !!(cb && ob && cb.lanes === ob.lanes);
+        if (!toSiding && !shared) return false;
+    }
     // 翌朝の始発の向きの番線へ先に移す (夜のうちに方向を変えておく)
     if (t.dir !== cfg.dir && !this.moveToOppositeTrack(t, stName, cfg.dir)) return false;
 
