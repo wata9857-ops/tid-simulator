@@ -155,6 +155,22 @@ Object.assign(STATION_PLATFORM_RULES, {
     "京都 嵯峨野線": { labels:["33","32","31","30"], lanes:[true,true,true,true] }
 });
 
+/* 草津線 (柘植〜草津。docs/data/kusatsu-haisen.md・docs/research/kusatsu-line.md)。全線単線。
+     交換駅 … 手原・石部・三雲・甲南・甲賀 (相対式2面2線。1番 = 上り (柘植方面)・2番 = 下り (草津方面))
+     棒線   … 甲西・寺庄・油日 (1線。上下で番線を共有する)
+     貴生川 … JR は相対式2面2線の 1番・3番 (2番の中線は 2019年に撤去)。どちらの線も両方向に発着できる (上下で共有)
+     柘植   … 草津線は 3番 (運転上の1番線) と 2番 (関西本線上りと共用)。両渡りでどちらにも入れる (上下で共有)
+     草津   … 草津線のホームは 1番 (京都方が行き止まり)・2番。本線の「草津」とは別の札 (「草津 草津線」。BRANCH_LINES の platKeys)
+   番線は上り (_Up = 柘植方面) の側を先に書く。 */
+Object.assign(STATION_PLATFORM_RULES, {
+    "手原": { labels:["1","2"], lanes:[true,true] }, "石部": { labels:["1","2"], lanes:[true,true] },
+    "甲西": { labels:["1"], lanes:[true] },          "三雲": { labels:["1","2"], lanes:[true,true] },
+    "貴生川": { labels:["1","3"], lanes:[true,true] }, "甲南": { labels:["1","2"], lanes:[true,true] },
+    "寺庄": { labels:["1"], lanes:[true] },          "甲賀": { labels:["1","2"], lanes:[true,true] },
+    "油日": { labels:["1"], lanes:[true] },          "柘植": { labels:["3","2"], lanes:[true,true] },
+    "草津 草津線": { labels:["1","2"], lanes:[true,true] }
+});
+
 /* JR東西線ブロックの東端。京橋の先、片町線の鴫野・放出まで作る。
    ここを伸ばすと線路・駅・留置場もそこまで描かれる。 */
 const TOZAI_EAST_IDX = W(67);
@@ -573,8 +589,9 @@ const BRANCH_LINES = [
       pass: "羽衣線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線" },
     /* 草津線は柘植が起点なので、柘植[81] へ向かう _Up (右) が上り。段は嵯峨野線と共有 (嵯峨野線は 49〜64) */
     { key: "kusatsu", prefix: "Kusatsu", name: "草津線",   lo: 71, hi: 81, stations: KUSATSU_STATIONS_MAP,
-      ends: { 71: { name: "草津", lanes: 1 } }, pass: "草津線通過",
-      upName: "上り", downName: "下り", row: "sagano", isNew: true, tidGroup: "嵯峨野線" }
+      ends: { 71: { name: "草津", lanes: 2 } }, pass: "草津線通過",
+      upName: "上り", downName: "下り", row: "sagano", isNew: true, tidGroup: "嵯峨野線",
+      platKeys: { "草津": "草津 草津線" } }   // 草津線のホーム (1・2番)。本線の草津とは別の札 (js/38s-kusatsu.js)
 ].filter(L => NEW_LINES_ON || !L.isNew);
 const BRANCH_LINE_BY_KEY = {}, BRANCH_LINE_BY_PREFIX = {};
 BRANCH_LINES.forEach(L => { BRANCH_LINE_BY_KEY[L.key] = L; BRANCH_LINE_BY_PREFIX[L.prefix] = L; });
@@ -601,6 +618,8 @@ function lineTrackId(lineOrTrack, dir) {
 /** 新しい線区 (isNew) の線路が、その線区の駅ではない駅 (本線・別の線区の駅) を通るか */
 function newLineForeignStation(stName, trackId) {
     const L = branchLineOfTrack(trackId);
+    /* その線区のホームの札 (platKeys) に番線の表があれば、その表を使う (草津線の「草津 草津線」など) */
+    if (L && L.isNew && L.platKeys && L.platKeys[stName] && STATION_PLATFORM_RULES[L.platKeys[stName]]) return false;
     return !!(L && L.isNew && stationBranchLine(stName) !== L.key);
 }
 /** 分岐線の線路の向き (_Up は 1、_Down は -1) */
@@ -621,6 +640,11 @@ BRANCH_LINES.forEach(L => {
 // 羽衣線 (鳳〜東羽衣) は単線
 if (BRANCH_LINE_BY_KEY.hagoromo) {
     SINGLE_TRACK_UNITS.push({ id: "羽衣線 鳳〜東羽衣", up: "Hagoromo_Up", down: "Hagoromo_Down", lo: "鳳", hi: "東羽衣", hiInside: true });
+}
+// 草津線 (草津〜柘植) は全線単線。交換駅のあいだを1区間にする (甲西・寺庄・油日は区間の中の1線の駅)
+if (BRANCH_LINE_BY_KEY.kusatsu) {
+    [["草津", "手原"], ["手原", "石部"], ["石部", "三雲"], ["三雲", "貴生川"], ["貴生川", "甲南"], ["甲南", "甲賀"], ["甲賀", "柘植"]]
+        .forEach(([a, b]) => SINGLE_TRACK_UNITS.push({ id: "草津線 " + a + "〜" + b, up: "Kusatsu_Up", down: "Kusatsu_Down", lo: a, hi: b }));
 }
 // 新しい線区の線路 (TRACKS)。_Up が右 (dir 1)
 BRANCH_LINES.forEach(L => {
@@ -677,7 +701,7 @@ const LINE_JUNCTIONS = [
     { at: 71, from: "Up_In", to: "Kusatsu_Up", dests: KUSATSU_PLACES },
     // 草津線から京都方へ (草津止まりは草津線の線路のまま着く。野洲・米原は向きが逆なので入れない)
     { at: 71, from: "Kusatsu_Down", to: "Down_In",
-      dests: _minus(MAINLINE_EAST_OF_AMAGASAKI, "草津", "野洲", "米原").concat(["尼崎", "神戸", "西明石", "姫路"]) }
+      dests: _minus(MAINLINE_EAST_OF_AMAGASAKI, "草津", "野洲", "米原").concat(["尼崎", "神戸", "西明石", "姫路", "網干"]) }   // 網干 … 平日朝の柘植発網干行き
 ];
 /** at の駅で from の線路にいる (入る) 列車が、行先 dest のとき移る線路。無ければ null */
 function lineJunctionTrack(trackId, stIdx, dest) {
@@ -993,6 +1017,10 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
     else if (stationBranchLine(stationName) === "sagano") {
         yPositions = [upOutY, downOutY];
     }
+    /* ---- 草津線 (配線略図.net 草津線)。棒線の駅 (甲西・寺庄・油日) は1線、ほかは上り線・下り線の位置に1線ずつ */
+    else if (stationBranchLine(stationName) === "kusatsu" || stationName === "草津 草津線") {
+        yPositions = rule.labels.length === 1 ? [upOutY] : [upOutY, downOutY];
+    }
     /* ---- 2026-12 に足した線区の駅 (仮。配線図を取り込むまで上下1線ずつ。STATION_PLATFORM_RULES の provisional) */
     else if (STATION_PLATFORM_RULES[stationName].provisional) {
         yPositions = [upOutY, downOutY];
@@ -1294,6 +1322,9 @@ const BRANCH_LINE_OF = {};
         }
     });
 })();
+
+/* 草津線のホームの札 (草津 1・2番)。草津線の線路の駅として扱う (番線の共有 STATION_SHARED_LANES を草津線の線路に効かせる) */
+if (BRANCH_LINE_BY_KEY.kusatsu) BRANCH_LINE_OF["草津 草津線"] = "kusatsu";
 
 /* 2026-12 に足した線区の駅の番線 (仮)。その線区だけの駅に、上り線 (_Up)・下り線 (_Down) の2線を置く。
    ★provisional … 配線図を取り込んだら、ほかの駅と同じ書き方の表に置きかえる (README の「新線の配置と残り作業」) */
@@ -2250,7 +2281,10 @@ const STATION_REVERSE_BY_CROSSOVER = {
     // ---- 嵯峨野線 (配線略図.net 山陰本線 図03・図04)
     "嵯峨嵐山": [["Sagano_Up", "Sagano_Down"]],                                 // 京都方に片渡り (上り本線→下り本線)
     "亀岡":     [["Sagano_Up", "Sagano_Down"]],                                 // 京都方に片渡り
-    "園部":     [["Sagano_Up", "Sagano_Down"], ["Sagano_Up", "Sagano_Down"]]    // 京都方・船岡方の両方に両渡り
+    "園部":     [["Sagano_Up", "Sagano_Down"], ["Sagano_Up", "Sagano_Down"]],   // 京都方・船岡方の両方に両渡り
+    // ---- 草津線 (定期列車が折り返すのは 草津・貴生川・柘植だけ。ほかの交換駅で折り返せるかは未確定なので入れない)
+    "貴生川":   [["Kusatsu_Up", "Kusatsu_Down"], ["Kusatsu_Up", "Kusatsu_Down"]],   // 1・3番とも両方向に発着できる
+    "柘植":     [["Kusatsu_Up", "Kusatsu_Down"]]                                      // 草津方に 3番↔2番 の両渡り
 };
 
 /* 単線上の1線しかない駅で、そのまま向きを変えて折り返す駅。
@@ -2580,7 +2614,9 @@ const STATION_SHARED_LANES = {
     "上郡": "all", "播州赤穂": "all", "坂越": "all", "西相生": "all",
     "京田辺": "all", "同志社前": "all", "下狛": "all", "西木津": "all", "木津": "all",
     /* 嵯峨野線 … 京都の 30〜33番は頭端式 (上下どちらの列車も使う)。園部は線区の端で、上下本線のあいだに両渡りがある */
-    "京都 嵯峨野線": "all", "園部": "all"
+    "京都 嵯峨野線": "all", "園部": "all",
+    /* 草津線 … 棒線の駅 (甲西・寺庄・油日) と、両方向に発着できる貴生川 (1・3番)・柘植 (3・2番)・草津 (1・2番) */
+    "甲西": "all", "寺庄": "all", "油日": "all", "貴生川": "all", "柘植": "all", "草津 草津線": "all"
 };
 
 /** 番線の対応表から、その線路の列車が使うレーンの並びを返す (共有の駅は共有のぶん) */
