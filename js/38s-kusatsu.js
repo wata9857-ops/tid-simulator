@@ -12,7 +12,7 @@
      添付の草津駅 草津線 平日 (docs/data/kusatsu-tt.md、2026年10月3日改正) の草津発 34本と一致する)
        ・始発駅の発車時刻を枠 (slot) にする。柘植発・貴生川発の下り、草津発の上り、京都発の柘植行き (直通)。
        ・終点 (草津・貴生川・柘植) に着いた列車は、その駅の次の空いた枠を受け持って折り返す。
-         夜 (次の枠が翌朝) は駅のホームで朝まで留置する (柘植2本・貴生川2本・草津2本まで)。
+         夜 (次の枠が翌朝) は駅のホームで朝まで留置する (柘植2本・貴生川2本・草津1本まで)。
          受け持つ枠が無ければ、草津では草津の留置場の在庫へ入れ (入区)、貴生川・柘植では草津へ回送する。
        ・枠の時刻に受け持つ列車が居なければ、その駅で新しく出す (草津は草津の在庫、京都は京都の在庫から)。
        ・柘植発の京都行き・網干行きは、草津で本線の下り内側線へ入る (LINE_JUNCTIONS)。京都・網干で入区する。
@@ -68,7 +68,7 @@ const KUSATSU_KYOTO_AT_KUSATSU = { "16:23": "16:53", "16:50": "17:20", "17:33": 
 /* 網干の 8両が受け持つ列車 (始発駅 発時刻) */
 const KUSATSU_ABOSHI_RUNS = ["草津 23:09", "柘植 6:37", "柘植 6:49"];
 /* 夜に駅のホームで泊まれる本数 (柘植は北側の留置線3本を持っていないのでホーム2線まで) */
-const KUSATSU_STABLE_MAX = { "柘植": 2, "貴生川": 2, "草津": 2 };
+const KUSATSU_STABLE_MAX = { "柘植": 2, "貴生川": 2, "草津": 1 };
 const KUSATSU_TERMINALS = ["草津", "貴生川", "柘植"];
 
 const _kusMin = (s) => { if (!s || s === "-") return null; const [h, m] = s.split(":").map(Number); return h * 60 + m; };
@@ -361,6 +361,20 @@ function kusatsuDeadheadToKusatsu(t, stName) {
     };
 })();
 
+/** 駅にいる列車の前方が単線区間で、その先の交換駅 (区間の端の駅) に、自分の線路から入れる空いた番線が無いか */
+function kusatsuBlockedAhead(t) {
+    const blks = t.game.trackMgr.blocks[t.trackId];
+    const cb = blks && blks[t.currBlockIndex];
+    if (!cb || !isRealStationBlock(cb)) return false;
+    const u = singleUnitAt(t.trackId, t.currBlockIndex + t.dir);
+    if (!u) return false;
+    const r = singleUnitBlockRange(u);
+    const endIdx = t.dir === 1 ? r[1] + 1 : r[0] - 1;
+    const eb = blks[endIdx];
+    if (!eb || eb.x === -1000 || !isRealStationBlock(eb)) return false;
+    return !eb.lanes.some(l => l === null);
+}
+
 /* ------------------------------------------------------------------ 貴生川の時刻調整
    貴生川を通る列車は、時刻表の貴生川発の時刻より早く着いたら待つ (行き違いの相手を待つ時刻表どおりの停車) */
 (function () {
@@ -368,6 +382,13 @@ function kusatsuDeadheadToKusatsu(t, stName) {
     Train.prototype.checkHold = function (isStarting) {
         if (this.kusKi && !this.forceStart && this.game.currentTime < this.kusKi && kusatsuAt(this, "貴生川") &&
             this.startName !== "貴生川") {
+            this._routineHold = true;
+            return true;
+        }
+        /* ★単線区間の先の交換駅に空いた番線が無ければ、区間に入らずに今の駅で待つ (行き違いの詰まりを作らない)。
+             以前は、貴生川の2線が 留置の編成 と 時刻調整で待つ上り でふさがっているところへ下りが甲南から入り、
+             上りは区間に入れず下りは駅に入れず、朝のあいだ動けなくなった */
+        if (!this.forceStart && isKusatsuTrack(this.trackId) && kusatsuBlockedAhead(this)) {
             this._routineHold = true;
             return true;
         }
