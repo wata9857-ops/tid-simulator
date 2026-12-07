@@ -205,6 +205,9 @@ Object.assign(STATION_PLATFORM_USE, {
 });
 /* 奈良止まり・王寺止まり・柏原止まり (そこで折り返す列車) は、折り返して出られる番線に入れる
    (奈良は 3・4番、王寺は 3番、柏原は 3番)。奈良線・学研都市線から奈良へ来る列車も同じ */
+/* 着いた駅で次の枠を待つ上限 (秒)。これより先の枠しか無ければ、王寺は電留線へ、奈良は奈良支所へ入り、
+   JR難波・柏原は王寺へ回送する (着発線を長くふさがない) */
+const YJ_TURN_WAIT = { "JR難波": 25 * 60, "王寺": 14 * 60, "奈良": 22 * 60, "柏原": 22 * 60 };
 const YJ_TURN_LANES = { "奈良": ["4", "3"], "王寺": ["3", "2"], "柏原": ["3"] };
 (function () {
     const prev = Train.prototype.findFreeLane;
@@ -341,8 +344,11 @@ function yjHide(t, poolName, readyAt) {
     const blks = g.trackMgr.blocks[t.trackId];
     if (blks && blks[t.currBlockIndex]) freeOwnLane(blks[t.currBlockIndex].lanes, t);
     depotRemove(t);
-    sp.yjPools = sp.yjPools || { "天王寺": [], "加茂": [] };
-    sp.yjPools[poolName].push({ vehicles: t.vehicles, readyAt: readyAt, from: t.trainNo, kind: t.yjKind });
+    sp.yjPools = sp.yjPools || { "天王寺": [], "加茂": [], "王寺": [] };
+    /* 編成は奈良支所の在庫へ戻す (線路図の外で待つあいだも編成の数が合うように。出すときは奈良支所の在庫から取る)。
+       列には「いつから使えるか」だけを残す */
+    try { g.fleet.release("奈良", t.vehicles); } catch (e) {}
+    sp.yjPools[poolName].push({ readyAt: readyAt, from: t.trainNo, kind: t.yjKind });
     t.vehicles = [];
     t.state = "finished";
     sp.activeTrainNos.delete(t.trainNo);
@@ -379,10 +385,10 @@ function yjHide(t, poolName, readyAt) {
             let s = null, departAt = null;
             if (st === "柏原") {
                 // 王寺始発の普通の枠を柏原から受け持つ (柏原を通る時刻に出る)
-                s = sp.yjNextSlot("王寺", -1, -YJ_RUN.ojiToKashiwara + 240, 50 * 60, x => x.kind === "local");
+                s = sp.yjNextSlot("王寺", -1, -YJ_RUN.ojiToKashiwara + 240, YJ_TURN_WAIT["柏原"], x => x.kind === "local");
                 if (s) departAt = s.at + YJ_RUN.ojiToKashiwara;
             } else {
-                const max = (st === "JR難波") ? 40 * 60 : 50 * 60;
+                const max = YJ_TURN_WAIT[st];
                 const local = this.yjKind === "local";
                 s = sp.yjNextSlot(st, dir, 240, max, x => (x.kind === "local") === local) || sp.yjNextSlot(st, dir, 240, max);
             }
@@ -396,6 +402,14 @@ function yjHide(t, poolName, readyAt) {
             if (st === "JR難波") {
                 if (!g.ops.moveToOppositeTrack(this, st, 1)) { this.timer = 30; return; }
                 this.yjToKaiso("王寺", st);
+                return;
+            }
+            // 柏原止まりで受け持つ枠が無い … 王寺の電留線へ回送
+            if (st === "柏原") { this.yjToKaiso("王寺", st); return; }
+            // 王寺 … 電留線へ (線路図では隠す。次の王寺始発の枠で出る)
+            if (st === "王寺") {
+                g.ui.updateBanner(`【大和路線】${this.trainNo} は王寺で運用を終え、王寺の電留線に入ります。`, "banner-blue");
+                yjHide(this, "王寺", g.currentTime + 4 * 60);
                 return;
             }
             // 車両所 (王寺電留・奈良支所) があれば入る。無ければ運用を終える
@@ -429,6 +443,7 @@ function yjHide(t, poolName, readyAt) {
             const st = yjBlockName(this.game, this);
             if (st === this.dest) {
                 this.yjKaiso = false;
+                if (st === "王寺") { yjHide(this, "王寺", this.game.currentTime + 4 * 60); return; }
                 if (DEPOTS[st]) { this.nextAction = "depot"; this.enterDepot(st); return; }
                 this.remove(); return;
             }
@@ -503,22 +518,22 @@ Spawner.prototype.yjSpawnSlot = function (s, ct) {
     const type = s.kind === "local" ? "普通" : "快速";
     const name = this.yjTrainNo(s.kind, s.dir);
     let vs = null, fromPool = null;
-    if (s.origin === "天王寺") {
-        const pool = (this.yjPools && this.yjPools["天王寺"]) || [];
+    if (s.origin === "天王寺" || s.origin === "王寺") {
+        const pool = (this.yjPools && this.yjPools[s.origin]) || [];
         const i = pool.findIndex(p => p.readyAt <= ct);
-        if (i >= 0) { fromPool = pool[i]; vs = fromPool.vehicles; }
+        if (i >= 0) fromPool = pool[i];
     }
-    if (!vs) vs = this.yjVehicles(s.origin, type, s.track, s.dest, name);
+    vs = this.yjVehicles(s.origin, type, s.track, s.dest, name);
     if (!vs) { this.activeTrainNos.delete(name); this.yjStats = this.yjStats || {}; this.yjStats.noStock = (this.yjStats.noStock || 0) + 1; return false; }
     const ok = g.addTrain({ type: type, dir: trackDirOf(s.track) || s.dir, trackId: s.track, dest: s.dest, startName: s.origin, name: name,
                             nextAction: "turnback", vehicles: vs });
     const t = ok !== false ? g.trains.find(o => o.state !== "finished" && o.trainNo === name) : null;
     if (!t) {
         this.activeTrainNos.delete(name);
-        if (!fromPool) { try { g.fleet.release(s.origin, vs); } catch (e) {} }
+        try { g.fleet.release(DEPOTS[s.origin] ? s.origin : "奈良", vs); } catch (e) {}
         return false;
     }
-    if (fromPool) this.yjPools["天王寺"].splice(this.yjPools["天王寺"].indexOf(fromPool), 1);
+    if (fromPool) this.yjPools[s.origin].splice(this.yjPools[s.origin].indexOf(fromPool), 1);
     if (t.state === "in_depot") {
         // 留置場 (奈良支所) から出区して枠の列車になる
         yjMark(t, s);
@@ -541,7 +556,7 @@ Spawner.prototype.yjKamoReturn = function (ct) {
                       this.yjNextSlot("奈良", -1, YJ_RUN.kizuToNara + 60, 60 * 60);
             if (!s) {
                 // 夜などで受け持つ枠が無い … 編成を在庫へ戻す (加茂の留置線で夜を明かした扱い)
-                if (ct - p.readyAt > 3600) { try { this.game.fleet.release("奈良", p.vehicles); } catch (e) {} pool.splice(i--, 1); }
+                if (ct - p.readyAt > 3600) pool.splice(i--, 1);
                 continue;
             }
             p.slot = s; s.claimed = true;
@@ -551,10 +566,12 @@ Spawner.prototype.yjKamoReturn = function (ct) {
         const g = this.game;
         const type = s.kind === "local" ? "普通" : "快速";
         const name = this.yjTrainNo(s.kind, -1);
+        const vs = this.yjVehicles("木津", type, "Yamatoji_Down", s.dest, name);
+        if (!vs) { this.activeTrainNos.delete(name); continue; }
         const ok = g.addTrain({ type: type, dir: -1, trackId: "Yamatoji_Down", dest: s.dest, startName: "木津", name: name,
-                                nextAction: "turnback", vehicles: p.vehicles });
+                                nextAction: "turnback", vehicles: vs });
         const t = ok !== false ? g.trains.find(o => o.state !== "finished" && o.trainNo === name) : null;
-        if (!t) { this.activeTrainNos.delete(name); continue; }
+        if (!t) { this.activeTrainNos.delete(name); try { g.fleet.release("奈良", vs); } catch (e) {} continue; }
         yjTakeSlot(t, s, "木津", s.at - YJ_RUN.kizuToNara, true);
         t.yjFromKamo = true;
         pool.splice(i--, 1);
@@ -563,7 +580,7 @@ Spawner.prototype.yjKamoReturn = function (ct) {
 
 Spawner.prototype.yjStep = function (ct) {
     const day = Math.floor(ct / 86400);
-    this.yjPools = this.yjPools || { "天王寺": [], "加茂": [] };
+    this.yjPools = this.yjPools || { "天王寺": [], "加茂": [], "王寺": [] };
     this.yjKamoReturn(ct);
     for (const d of [day - 1, day]) {
         if (d < 0) continue;
@@ -590,7 +607,7 @@ Spawner.prototype.yjStep = function (ct) {
     // 引上線に長く居る編成 (夜) は在庫へ戻す
     const tp = this.yjPools["天王寺"];
     for (let i = tp.length - 1; i >= 0; i--) {
-        if (ct - tp[i].readyAt > 3 * 3600) { try { this.game.fleet.release("天王寺", tp[i].vehicles); } catch (e) {} tp.splice(i, 1); }
+        if (ct - tp[i].readyAt > 3 * 3600) tp.splice(i, 1);
     }
 };
 (function () {
