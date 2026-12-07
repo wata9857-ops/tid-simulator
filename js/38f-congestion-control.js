@@ -253,7 +253,7 @@ class CongestionControl {
         if (STATION_ROUTES[st] || STATION_SHARED_LANES[st]) return false;
         if (t.dest === st || t.isFinalStop || t.turnbackTrack || t.serviceChange || t.state === "turning_back") return false;
         // 詰まりより手前が行先 (または手前で線区を離れる) 列車は留めない
-        const db = stationBlockOn(this.game, t.trackId, lineEndForBeyond(t.dest) || t.dest);
+        const db = stationBlockOn(this.game, t.trackId, lineEndForBeyond(t.dest, t.trackId) || t.dest);
         if (db && (z.tail - db.index) * z.dir > 0) return false;
         return true;
     }

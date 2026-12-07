@@ -1722,3 +1722,20 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
     }
     return { x: x, y: y, w: w, h: h };
 }
+
+/* ------------------------------------------------------------------ 新しい線区の分岐 (2026-12)
+
+   js/03-stations.js の LINE_JUNCTIONS (直通) を、その駅の TID_JUNCTIONS の junctions に足す。
+   Super-TID は左右が逆 (内部の +x が画面の左) なので、_Up (dir 1) の線から分かれる線は画面の左 ("L")、
+   _Down から分かれる線は画面の右 ("R") ののどに描く。
+   向きの変わる乗り移り (LINE_TURNS。環状線の両端など) は js/41-tid-render.js の drawTurnLinks が描く。
+   ★配線図を取り込んだら、各駅の TID_JUNCTIONS の書き起こしに置きかえる。 */
+(function () {
+    LINE_JUNCTIONS.forEach(j => {
+        const L = branchLineOfTrack(j.to) || branchLineOfTrack(j.from);
+        const name = (L && (L.stations[j.at] || (L.ends[j.at] && L.ends[j.at].name))) || (STATIONS[j.at] && STATIONS[j.at].name);
+        if (!name) return;
+        const def = TID_JUNCTIONS[name] || (TID_JUNCTIONS[name] = {});
+        def.junctions = (def.junctions || []).concat([[j.from, j.to, "out", (trackDirOf(j.from) === 1) ? "L" : "R"]]);
+    });
+})();

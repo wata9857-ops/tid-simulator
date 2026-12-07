@@ -36,7 +36,7 @@ function recoveryHoldBlocks(t, cmd) {
 function dispatchDirectionFor(game, t, fromName, dest) {
     const blks = (t && game.trackMgr) ? game.trackMgr.blocks[t.trackId] : null;
     if (blks && fromName && dest && fromName !== dest) {
-        const endName = lineEndForBeyond(dest) || dest;
+        const endName = lineEndForBeyond(dest, t && t.trackId) || dest;
         const find = (n) => blks.find(b => isRealStationBlock(b) && blockStationName(b) === n);
         const a = find(fromName), b = find(endName);
         if (a && b && a.index !== b.index) return b.index > a.index ? 1 : -1;

@@ -1567,10 +1567,18 @@ OperationsManager.prototype.canReach = function (train) {
        見逃していた (そのまま四条畷方の行き止まりへ進んで動けなくなった)。
        線路図の外の行先は、線区の端の駅に読み替えて見る。 */
     if (!onHoppo) {
-        const endName = lineEndForBeyond(train.dest) || train.dest;
+        const endName = lineEndForBeyond(train.dest, train.trackId) || train.dest;
         const destBlk = blks.find(b => b.x !== -1000 && (b.isStation || b.hoppoStationName) &&
                                        blockStationName(b) === endName);
         if (destBlk) return (destBlk.index - train.currBlockIndex) * train.dir >= 0;
+    }
+
+    /* ★新しい線区 (2026-12) の線路にいる列車は、線路と直通・乗り移り (LINE_JUNCTIONS・LINE_TURNS) をたどって見る
+         (lineReachable)。本線・既存の線区から新しい線区の駅へ向かう列車 (京都発のはるか など) は、
+         まだ線路図の外として扱う (BEYOND_LINE_END) ので下の判定のまま。下の線区ごとの判定は既存の線区のためのもの */
+    {
+        const bl = branchLineOfTrack(tid);
+        if (bl && bl.isNew) return lineReachable(this.game.trackMgr.blocks, tid, hereIdx, train.dest);
     }
 
     // 分岐線へ入る行先

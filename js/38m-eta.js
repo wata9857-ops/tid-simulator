@@ -96,7 +96,7 @@ function etaStObj(n) {
 }
 /** その駅 (その線路) で停まるか。行先・線区の端の打ち切りの駅は停まる */
 function etaStopsAt(t, name, tid) {
-    if (name === t.dest || (typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest) === name)) return true;
+    if (name === t.dest || (typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest, t.trackId) === name)) return true;
     return !!etaCall(t, "shouldStop", [etaStObj(name)], { trackId: tid });
 }
 
@@ -571,7 +571,7 @@ function departureBoardData(game, stName, maxRows) {
         if (ft ? ["貨物", "臨時"].indexOf(t.type) < 0 : PASSENGER_TYPES.indexOf(t.type) < 0) return;
         if (t.dest === stName) return;
         // 線路図の外が行先の列車は、線区の端の駅 (木津 など) で打ち切り (そこからは発車しない)
-        if (typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest) === stName) return;
+        if (typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest, t.trackId) === stName) return;
         const key = ft ? "main|" + (trackDirOf(e.trackId) || t.dir) : depBoardRouteOf(x.plan, x.plan.stops.indexOf(e), stName);
         if (!groups[key]) { groups[key] = []; keys.push(key); }     // 表に無い面 (乗り入れ) は足す
         groups[key].push(x);

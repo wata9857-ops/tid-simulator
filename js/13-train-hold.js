@@ -1286,7 +1286,7 @@ function trackChangeCheck(game, t, stName, trackId, lane) {
     if (d < 0) return { ok: false, msg: `${t.trainNo} はすでに${stName}駅を通り過ぎています。` };
     const blks = game.trackMgr.blocks[t.trackId];
     if (blks) {
-        const endName = lineEndForBeyond(t.dest) || t.dest;
+        const endName = lineEndForBeyond(t.dest, t.trackId) || t.dest;
         const destB = blks.find(b => b.x !== -1000 && (b.isStation || b.hoppoStationName) &&
                                      blockStationName(b) === endName);
         if (destB && (destB.index - t.currBlockIndex) * t.dir >= 0 &&
@@ -1324,7 +1324,7 @@ function trackChangeCheck(game, t, stName, trackId, lane) {
 /** その列車がその駅で運転を終える (折り返す) か */
 function trainEndsAt(t, stName) {
     if (!t || !stName) return false;
-    if (t.dest === stName || lineEndForBeyond(t.dest) === stName) return true;
+    if (t.dest === stName || lineEndForBeyond(t.dest, t.trackId) === stName) return true;
     return !!(t.serviceChange && t.serviceChange.at === stName);
 }
 
@@ -1656,7 +1656,7 @@ Train.prototype.passengerStopsAt = function (stName) {
     if (PASSENGER_TYPES.indexOf(this.type) < 0 || !stName) return false;
     if (this.serviceChange && this.serviceChange.at === stName) return true;
     if (this.dest === stName) return true;
-    if (lineEndForBeyond(this.dest) === stName) return true;
+    if (lineEndForBeyond(this.dest, this.trackId) === stName) return true;
     const st = (STATION_MAP[stName] !== undefined && STATIONS[STATION_MAP[stName]] &&
                 STATIONS[STATION_MAP[stName]].name === stName) ? STATIONS[STATION_MAP[stName]] : { name: stName, stopTime: 60 };
     try { return !!this.shouldStop(st); } catch (e) { return false; }
@@ -1793,7 +1793,7 @@ const LOCAL_USE_LANES = {
 Train.prototype.usesStationLocally = function (stName) {
     if (this.dest === stName || this.startName === stName) return true;
     if (this.serviceChange && this.serviceChange.at === stName) return true;
-    if (typeof lineEndForBeyond === "function" && lineEndForBeyond(this.dest) === stName) return true;
+    if (typeof lineEndForBeyond === "function" && lineEndForBeyond(this.dest, this.trackId) === stName) return true;
     return false;
 };
 
@@ -1868,7 +1868,7 @@ function trainRouteAhead(game, t, maxN) {
             if (n && (!out.length || out[out.length - 1].name !== n)) out.push({ name: n, blocks: steps, trackId: tid, idx: i });
             if (n === t.dest) break;
             // 線路図の外が行先 (奈良・加茂 など) の列車は、線区の端の打ち切りの駅 (木津 など) まで
-            if (n && typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest) === n) break;
+            if (n && typeof lineEndForBeyond === "function" && lineEndForBeyond(t.dest, t.trackId) === n) break;
             // 分岐・合流
             if (n === "尼崎" && typeof amaOutTrack === "function") {
                 const o = amaOutTrack({ dir: dir, trackId: tid, dest: t.dest, type: t.type });

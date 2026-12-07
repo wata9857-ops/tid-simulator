@@ -305,6 +305,9 @@ class Renderer {
             ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.stroke();
         });
 
+        // --- 新しい線区のつなぎ (大阪環状線の長円の両端・線区どうしの直通)
+        this.drawLineLinks(ctx, xMin, xMax);
+
         // --- 貨物ターミナルの構内 (旅客駅とは別の場所。js/03-stations.js の FREIGHT_TERMINALS)
         this.drawFreightTerminals(ctx, xMin, xMax);
 
@@ -368,6 +371,43 @@ class Renderer {
                 this.drawStationBox(ctx, n === SAGANO_KYOTO_KEY ? "京都 (嵯峨野線)" : (L.isNew && L.platKeys && L.platKeys[n] ? n + " (" + L.name + ")" : n), x, (yU + yD) / 2);
                 this.drawStationTracksStatic(ctx, x, yU, yU, yD, yD, L.platKeys && L.platKeys[n] ? L.platKeys[n] : n);
             });
+        });
+    }
+
+    /**
+     * 線区と線区のつなぎ (js/03-stations.js の LINE_TURNS・LINE_JUNCTIONS)。
+     *   向きの変わる乗り移り (環状線の両端など) … 駅の外側へふくらむ半円。
+     *     環状線は外回りの2本 (いちばん上と下) と内回りの2本 (内側) をそれぞれつなぎ、長円にする
+     *   直通 (天王寺の環状線→大和路線など) … 駅から進む向きへ斜めに引く線
+     */
+    drawLineLinks(ctx, xMin, xMax) {
+        const tY = this.game.trackMgr.trackY;
+        const sx = (i) => 100 + (i * UNITS_PER_STATION) * BLOCK_WIDTH;
+        ctx.strokeStyle = CONFIG.lineMain; ctx.lineWidth = 3;
+        const drawn = {};
+        LINE_TURNS.forEach(u => {
+            const ya = tY[u.from], yb = tY[u.to];
+            if (ya === undefined || yb === undefined) return;
+            const key = u.at + "|" + [u.from, u.to].sort().join("|");
+            if (drawn[key]) return;
+            drawn[key] = true;
+            const x = sx(u.at);
+            if (x < xMin - 300 || x > xMax + 300) return;
+            // 線路の続いている側の反対 (線区の端の外) へふくらませる
+            const blk = this.game.trackMgr.blocks[u.from];
+            const out = (blk && blk[u.at * UNITS_PER_STATION + 1] && blk[u.at * UNITS_PER_STATION + 1].x !== -1000) ? -1 : 1;
+            const r = Math.abs(yb - ya) / 2, cy = (ya + yb) / 2;
+            ctx.beginPath();
+            ctx.ellipse(x + out * 20, cy, Math.max(30, r * 0.6), r, 0, -Math.PI / 2, Math.PI / 2, out < 0);
+            ctx.stroke();
+        });
+        LINE_JUNCTIONS.forEach(j => {
+            const ya = tY[j.from], yb = tY[j.to];
+            if (ya === undefined || yb === undefined || ya === yb) return;
+            const x = sx(j.at);
+            if (x < xMin - 300 || x > xMax + 300) return;
+            const d = trackDirOf(j.to) || 1;
+            ctx.beginPath(); ctx.moveTo(x + d * 40, ya); ctx.lineTo(x + d * (BLOCK_WIDTH + 20), yb); ctx.stroke();
         });
     }
 

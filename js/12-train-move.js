@@ -56,7 +56,12 @@ const BEYOND_LINE_END = {
     // 関空特急はるか … 新大阪から梅田貨物線 (うめきた)・阪和線へ入る (線路図の外)
     "関西空港": "新大阪"
 };
-function lineEndForBeyond(dest) {
+function lineEndForBeyond(dest, trackId) {
+    /* ★新しい線区 (2026-12) の線路を走る列車は、行先が新しい線区の駅 (奈良・関西空港など) なら線路図の中で着ける。
+         表の打ち切りは、学研都市線・本線から線路図の外として向かう列車のためのもの */
+    const L = trackId && branchLineOfTrack(trackId);
+    const dl = BRANCH_LINE_BY_KEY[stationBranchLine(dest)];
+    if (L && L.isNew && dl && dl.isNew) return null;
     return BEYOND_LINE_END[dest] || null;
 }
 
@@ -260,6 +265,18 @@ Train.prototype.move = function () {
             }
         }
 
+        /* ★新しい線区どうしの直通 (天王寺の環状線⇔大和路線・阪和線、久宝寺、木津、草津など)。
+             駅へ入るとき・駅を発車するときに、行先で線路を選ぶ (js/03-stations.js の LINE_JUNCTIONS)。
+             尼崎と同じ形だが、表で持つので駅ごとに書き足さない。 */
+        if (nextBlock.stationIdx !== undefined) {
+            const jt = lineJunctionTrack(this.trackId, nextBlock.stationIdx, this.dest);
+            if (jt && trackDirOf(jt) === this.dir) targetTrackId = jt;
+        }
+        if (currentBlock && currentBlock.stationIdx !== undefined && targetTrackId === this.trackId) {
+            const jt = lineJunctionTrack(this.trackId, currentBlock.stationIdx, this.dest);
+            if (jt && trackDirOf(jt) === this.dir) targetTrackId = jt;
+        }
+
         /* ------------------------------------------------ 複々線の端での内外の振り分け
 
            西明石・草津は複々線 (内側線＋外側線) と複線の境目なので、
@@ -323,6 +340,24 @@ Train.prototype.move = function () {
             if (fTid) targetTrackId = fTid;
         }
 
+        /* ★向きの変わる乗り移り (大阪環状線の両端の大阪・天王寺、大阪の地下ホームなど。
+             js/03-stations.js の LINE_TURNS)。その駅に着くときに、同じ駅の反対向きの線路
+             (環状線のもう半分) に入れ、向きを変える。着いたあとは新しい線路の前方を見るので、
+             線区の端として止まらない。その駅止まりの列車は乗り移らない (ふつうに着いて折り返す)。
+             入れなかったとき (満線・見合わせなど) は向きを戻して手前で待つ (undoTurn)。 */
+        let turned = false;
+        const undoTurn = () => { if (turned) { this.dir = -this.dir; turned = false; } };
+        if (nextBlock.stationIdx !== undefined && !this.turnbackTrack && targetTrackId === this.trackId &&
+            blockStationName(nextBlock) !== this.dest) {   // 直通 (LINE_JUNCTIONS) で別の線区へ入る列車は乗り移らない
+            const turn = lineTurnAt(this.trackId, nextBlock.stationIdx, this.dest);
+            const tb = turn && this.game.trackMgr.blocks[turn.to];
+            if (tb && tb[nextIdx] && tb[nextIdx].x !== -1000) {
+                targetTrackId = turn.to;
+                this.dir = -this.dir;
+                turned = true;
+            }
+        }
+
         /* ★最後の関門: 進む線路の向きが列車の向きと食い違っていたら、
            同じ側の正しい向きの線路へ直す (逆走させない)。 */
         if (trackDirOf(targetTrackId) && trackDirOf(targetTrackId) !== this.dir) {
@@ -330,12 +365,13 @@ Train.prototype.move = function () {
             const fixed = sameSideTrackFor(targetTrackId, this.dir, nextBlock.stationIdx);
             const fb = this.game.trackMgr.blocks[fixed];
             if (fb && fb[nextIdx] && fb[nextIdx].x !== -1000) targetTrackId = fixed;
-            else { this.state = "holding"; this.timer = 15; return; }
+            else { undoTurn(); this.state = "holding"; this.timer = 15; return; }
         }
 
         /* ★運転見合わせ・段階開通の区間へは、強制発車でも入らない
            (確認列車の許可を持つ列車だけ通す)。 */
         if (this.game.trackMgr.isSuspended(targetTrackId, nextIdx, this)) {
+            undoTurn();
             this.state = "holding";
             this.timer = 15;
             return;
@@ -345,6 +381,7 @@ Train.prototype.move = function () {
            強制発車 (指令扱い) でもここは破らない。破ると単線の上で
            向かい合った2本がどちらも動けなくなる。 */
         if (this.singleTrackBlocked(nextIdx, targetTrackId)) {
+            undoTurn();
             this.state = "holding";
             this.timer = 15;
             return;
@@ -358,11 +395,13 @@ Train.prototype.move = function () {
            ふだんの番線の選び方に戻る。 */
         const resv = this.reservedEntry(nextIdx);
         if (resv && !resv.free) {
+            undoTurn();
             this.state = "holding";
             this.timer = 15;
             return;
         }
         if (resv) {
+            undoTurn();   // 指令の着発番線変更が先
             targetTrackId = resv.trackId;
             targetLane = resv.lane;
             actualNextBlock = resv.block;
@@ -449,6 +488,7 @@ Train.prototype.move = function () {
             if (resv) this.completeReservation("進入しました");
         } else {
             // 満線の場合や転線先が見つからない場合は移動せずに手前で待機
+            undoTurn();
             this.state = "holding";
             this.timer = 15;
             return;
@@ -512,7 +552,7 @@ Train.prototype.move = function () {
                になった。そこから先へ行く列車は端の駅で運転を打ち切る。 */
             // 嵯峨野線の園部より先 (福知山・天橋立・東舞鶴など) は園部で線路図の外へ出る
             const beyondEnd = (isSaganoTrack(this.trackId) && SAGANO_BEYOND.indexOf(this.dest) >= 0)
-                ? "園部" : lineEndForBeyond(this.dest);
+                ? "園部" : lineEndForBeyond(this.dest, this.trackId);
             if (beyondEnd && st.name === beyondEnd && this.dest !== st.name) {
                 this.state = "stopped";
                 this.hasStoppedAtCurrent = true;

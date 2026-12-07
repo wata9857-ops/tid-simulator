@@ -122,7 +122,7 @@ function stationPlatformPlan(game, stName, opts) {
         if (d < 0 || d > horizon) return;
 
         // 行先がその駅より手前なら、その駅には来ない
-        const endName = lineEndForBeyond(t.dest) || t.dest;
+        const endName = lineEndForBeyond(t.dest, t.trackId) || t.dest;
         const destB = blks.find(b => b.x !== -1000 && (b.isStation || b.hoppoStationName) &&
                                      blockStationName(b) === endName);
         if (destB && (destB.index - t.currBlockIndex) * t.dir >= 0 &&

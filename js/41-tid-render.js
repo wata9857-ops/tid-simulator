@@ -511,6 +511,34 @@ class TidRenderer {
             }
 
         });
+        this.drawTurnLinks(ctx, xMin, xMax);
+    }
+
+    /**
+     * 向きの変わる乗り移り (js/03-stations.js の LINE_TURNS。大阪環状線の両端の大阪・天王寺など)。
+     * 線区の端の外側へふくらむ半円で、2本の線路をつなぐ (環状線は長円になる)。
+     * 画面は左右が逆なので、内部で +x の端は画面の左にふくらむ。
+     */
+    drawTurnLinks(ctx, xMin, xMax) {
+        const tY = this.trackY, drawn = {};
+        LINE_TURNS.forEach(u => {
+            const ya = tY[u.from], yb = tY[u.to];
+            if (ya === undefined || yb === undefined) return;
+            const key = u.at + "|" + [u.from, u.to].sort().join("|");
+            if (drawn[key]) return;
+            drawn[key] = true;
+            const x = tidStationX(u.at);
+            if (x < xMin - 300 || x > xMax + 300) return;
+            const blk = this.game.trackMgr.blocks[u.from];
+            const nb = blk && blk[u.at * UNITS_PER_STATION + 1];
+            const outInner = (nb && nb.x !== -1000) ? -1 : 1;   // 内部の向き (線路の続かない側)
+            const out = -outInner;                               // 画面の向き
+            const r = Math.abs(yb - ya) / 2, cy = (ya + yb) / 2;
+            ctx.strokeStyle = TID_COLORS.rail; ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.ellipse(x + out * tidW(30), cy, Math.max(tidW(40), r * 0.6), r, 0, -Math.PI / 2, Math.PI / 2, out < 0);
+            ctx.stroke();
+        });
     }
 
     /* ------------------------------------------------------------ 駅名札の位置
