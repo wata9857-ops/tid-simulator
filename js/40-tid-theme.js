@@ -563,17 +563,26 @@ function tidStationLayout(stName, refUpOutY, branch) {
        (天王寺: 環状線 11〜14 → 大和路線 15〜18 → 阪和線 1〜8。線区の中は _Down の側 → _Up の側) */
     if (branch && typeof MERGED_TABLES !== "undefined" && MERGED_TABLES[stName]) {
         const t = MERGED_TABLES[stName], m = MERGED_STATIONS[t.station];
-        const order = [];
-        t.lines.forEach(k => {
+        const order = [], grp = {};
+        t.lines.forEach((k, gi) => {
             const sp = m.lines[k];
-            (sp.down || []).forEach(lb => { if (order.indexOf(lb) < 0) order.push(lb); });
-            (sp.up || []).slice().reverse().forEach(lb => { if (order.indexOf(lb) < 0) order.push(lb); });
+            (sp.down || []).forEach(lb => { if (order.indexOf(lb) < 0) { order.push(lb); grp[lb] = gi; } });
+            (sp.up || []).slice().reverse().forEach(lb => { if (order.indexOf(lb) < 0) { order.push(lb); grp[lb] = gi; } });
         });
+        /* 番線が多い駅 (天王寺の12本) は帯の中に入りきらないので、番線どうしを laneMinGap ずつ離し、線区の変わり目は
+           さらに半分あけて、帯の真ん中を中心に上下へ広げる (利用者の指摘「天王寺が重なって見える」。新大阪・大阪と同じくらいのゆとり) */
         const yTop = tidVirtualToY(K, refUpOutY, branch), yBot = refUpOutY, n = order.length;
-        if (n > 1) slots.forEach((s, i) => {
-            const k = order.indexOf(s.label);
-            if (k >= 0) ys[i] = yTop + (yBot - yTop) * k / (n - 1);
-        });
+        if (n > 1) {
+            const g = Math.max((yBot - yTop) / (n - 1), TID_GEO.laneMinGap * TID_SCALE_Y);
+            const pos = [];
+            let acc = 0;
+            order.forEach((lb, k) => { if (k > 0) acc += g * (grp[lb] !== grp[order[k - 1]] ? 1.5 : 1); pos.push(acc); });
+            const off = (yTop + yBot) / 2 - acc / 2;
+            slots.forEach((s, i) => {
+                const k = order.indexOf(s.label);
+                if (k >= 0) ys[i] = off + pos[k];
+            });
+        }
     }
 
     // その番線がつながっている本線の縦位置 (取付線の付け根)

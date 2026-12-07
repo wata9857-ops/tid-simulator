@@ -116,7 +116,7 @@ UIManager.prototype.updateStaffLog = function (game) {
     if (stuckTrains.length > 0) {
         let t = stuckTrains[Math.floor(Math.random() * stuckTrains.length)];
         let currentBlock = game.trackMgr.blocks[t.trackId] ? game.trackMgr.blocks[t.trackId][t.currBlockIndex] : null;
-        let currentStName = currentBlock ? (currentBlock.hoppoStationName || (currentBlock.stationIdx >= 0 ? STATIONS[currentBlock.stationIdx].name : "")) : "駅間";
+        let currentStName = currentBlock ? blockStationName(currentBlock) : "駅間";
         let locPrefix = currentStName ? `${currentStName}付近 ` : "";
 
         logs.push({ cat: "jomuin", name: "管轄車掌区", msg: `【列車情報】${locPrefix}${t.trainNo}は機外停車が継続中。車内案内を実施しているが一部旅客から苦情あり。` });
