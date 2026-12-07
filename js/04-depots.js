@@ -90,7 +90,16 @@ const DEPOTS = {
          園部駅の福知山 (船岡) 方に、京都方が行き止まりの電留線が5本並び、駅の下り側 (3・4番) から出入りする。
          嵯峨野線の普通・快速 (221系・223系) が夜を明かし、朝の京都方面の始発になる。
          drawOffset.x は線路の端の内側 (京都方) に向ける (園部は嵯峨野線のいちばん端の駅)。 */
-    "園部": { capacity: 5, trains: [], drawOffset: { x: -0.5, y: 0 }, display: "園部 電留線", line: "Sagano" }
+    "園部": { capacity: 5, trains: [], drawOffset: { x: -0.5, y: 0 }, display: "園部 電留線", line: "Sagano" },
+    /* ---- 2026-12 に足した線区の車両所 (編成は js/02-fleet-data.js の新線の編成、在庫は js/06-fleet.js の FLEET_BASES)。
+       line は出区・入区に使う線区の線路の頭 (depotTrackId)。日根野から関西空港線へ、奈良から奈良線へ出る列車は
+       線路IDを呼び出し側で渡す (Kanku_Up / Nara_Up など)。構内の配線は模式図 (DEPOT_GEOM の下の depotSchematicGeom)。 */
+    "森ノ宮": { capacity: 6, trains: [], drawOffset: { x: 0, y: 0 }, display: "森ノ宮支所 (吹田総合車両所)",
+                plateName: "森ノ宮支所", line: "LoopE" },
+    "日根野": { capacity: 6, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "日根野支所 (吹田総合車両所)",
+                plateName: "日根野支所", line: "Hanwa" },
+    "奈良": { capacity: 6, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "奈良支所 (吹田総合車両所)",
+              plateName: "奈良支所", line: "Yamatoji" }
 };
 
 /* 留置場の在線リスト (DEPOTS[x].trains) の管理。
@@ -442,7 +451,21 @@ const DEPOT_LAYOUTS = {
     "米原": { title: "網干総合車両所 宮原支所 米原派出所", owner: "網干総合車両所宮原支所米原派出所",
         leftLabel: "坂田・北陸本線 / 醒ケ井方", rightLabel: "彦根方",
         note: "米原駅の北西、東海道線と北陸線のあいだに、坂田方が行き止まりの電留線が櫛形に並ぶ (米原派出所)。" +
-              "駅の彦根方にも電留線群がある。敦賀方面の折り返しを受け持つ。" }
+              "駅の彦根方にも電留線群がある。敦賀方面の折り返しを受け持つ。" },
+    /* 2026-12 に足した線区の車両所 (配線は模式図。線区の担当が配線略図から書き直す) */
+    "森ノ宮": { title: "吹田総合車両所 森ノ宮支所", owner: "吹田総合車両所森ノ宮支所",
+        leftLabel: "森ノ宮駅・大阪環状線方", rightLabel: "行き止まり",
+        note: "大阪環状線の森ノ宮駅の東側にある車両基地。環状線・桜島線 (JRゆめ咲線) の323系 (8両) の本拠。" +
+              "配線略図を取り込むまでの模式図。" },
+    "日根野": { title: "吹田総合車両所 日根野支所", owner: "吹田総合車両所日根野支所",
+        leftLabel: "日根野駅・阪和線 / 関西空港線方", rightLabel: "行き止まり",
+        note: "阪和線の日根野駅の和歌山方にある車両基地。阪和線・関西空港線・羽衣線の225系・223系と、" +
+              "特急「はるか」(271系・281系)・「くろしお」(283系・287系・289系) の本拠。配線略図を取り込むまでの模式図。" },
+    "奈良": { title: "吹田総合車両所 奈良支所", owner: "吹田総合車両所奈良支所",
+        leftLabel: "奈良駅・大和路線方", rightLabel: "行き止まり",
+        note: "奈良駅の北 (佐保) にある車両基地。大和路線・奈良線・おおさか東線の221系・205系の本拠。" +
+              "学研都市線の奈良行き (木津で打ち切り) が入る「木津」の留置場 (奈良支所 (佐保)) とは別に、" +
+              "大和路線の線路から出入りする。配線略図を取り込むまでの模式図。" }
 };
 
 const DEPOT_KIND_NAME = { stab: "stabling", shed: "shed", wash: "wash", arr: "arrival", siding: "siding", loco: "loco" };
@@ -1144,6 +1167,38 @@ DEPOT_GEOM["園部"] = {
         { id: "着4", g: 1, k: "arr", o: "LR", c: 8, y: 50, x1: 20, x2: 140 }
     ]
 };
+
+/* 2026-12 に足した線区の車両所の模式図 (配線略図を取り込むまでの仮)。
+   木津の模式図と同じ形: 図の左で入出区線 (下の横線) から斜めに分かれ、右が行き止まりの留置線を櫛形に並べる。
+   specs … [{ group: 線群の名前, n: 線の数, cars: 1本の線に置ける両数, use: "express" など }] */
+function depotSchematicGeom(src, specs) {
+    const PT = 3.3;                       // 1両の長さ (pt)。配線略図の縮尺 39.3pt = 12両
+    const total = specs.reduce((s, g) => s + g.n, 0);
+    const yMain = 8 + total * 4 + 8;
+    const tracks = [], rail = [];
+    let i = 0, wMax = 0;
+    specs.forEach((g, gi) => {
+        for (let k = 0; k < g.n; k++, i++) {
+            const y = 8 + i * 4, x1 = 30 + (total - i) * 1.5, x2 = x1 + g.cars * PT;
+            const foot = 12 + i * 0.5;
+            rail.push(`${x1},${y},${foot},${yMain}`, `${x2},${y - 1.5},${x2},${y + 1.5}`);
+            const t = { id: (g.prefix || "電") + (k + 1), g: gi, k: "stab", o: "L", c: g.cars, y: y, x1: x1, x2: x2 };
+            if (g.use) t.u = g.use;
+            tracks.push(t);
+            wMax = Math.max(wMax, x2);
+        }
+    });
+    const w = Math.round(wMax + 10);
+    return { src: src, w: w, h: yMain + 6, groups: specs.map(g => g.group),
+             main: `0,${yMain},${w},${yMain}`, rail: rail.join(" "), thin: "", rects: "", plats: "", circles: "",
+             tracks: tracks };
+}
+DEPOT_GEOM["森ノ宮"] = depotSchematicGeom("模式図 (森ノ宮支所。323系 8両×22本が入る本数・長さの代表値)",
+    [{ group: "電留線", n: 12, cars: 16 }]);
+DEPOT_GEOM["日根野"] = depotSchematicGeom("模式図 (日根野支所。225系・223系と特急形が入る本数・長さの代表値)",
+    [{ group: "電留線", n: 24, cars: 16 }, { group: "特急", n: 10, cars: 18, use: "express", prefix: "特" }]);
+DEPOT_GEOM["奈良"] = depotSchematicGeom("模式図 (奈良支所。221系・205系が入る本数・長さの代表値)",
+    [{ group: "電留線", n: 28, cars: 16 }]);
 
 depotBuildLayouts();
 
