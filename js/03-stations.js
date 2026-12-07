@@ -1351,6 +1351,11 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
         else if (n === 4) yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15];
         else yPositions = [upOutY, downOutY];
     }
+    /* ---- 線区のファイルで縦位置を書いた駅 (rule.ys(上り線の位置, 下り線の位置) が labels と同じ並びの縦位置を返す。
+       2026-12 の新しい線区。js/38o-hanwa.js など) */
+    else if (typeof STATION_PLATFORM_RULES[stationName].ys === "function") {
+        yPositions = STATION_PLATFORM_RULES[stationName].ys(upOutY, downOutY);
+    }
     /* ---- 2026-12 に足した線区の駅 (仮。配線図を取り込むまで上下1線ずつ。STATION_PLATFORM_RULES の provisional) */
     else if (STATION_PLATFORM_RULES[stationName].provisional) {
         yPositions = [upOutY, downOutY];

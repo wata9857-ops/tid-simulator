@@ -1440,6 +1440,17 @@ const TID_JUNCTIONS = {
     "園部":     { crossovers: [["Sagano_Down", "Sagano_Up", "x", "L"], ["Sagano_Down", "Sagano_Up", "x", "R"]],
                   stubs: [{ side: "R", from: "Sagano_Up", up: false, label: "山陰本線 船岡・福知山方 (単線)" },
                           { side: "R", from: "Sagano_Down", up: true, label: "園部 電留線" }] },
+    /* ---------------- 阪和線 (配線略図.net 阪和線 944〜946。js/38o-hanwa.js)。画面の左が和歌山方、右が天王寺方、
+       上が上り線 (Hanwa_Down)。略図 (左が天王寺方・上が下り線) を 180度回した向きになる。
+       天王寺・鳳・日根野は「1つの駅」の作り直しで描く */
+    "和泉府中": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
+    "東岸和田": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
+    "東貝塚":   { crossovers: [["Hanwa_Down", "Hanwa_Up", "l", "R"]] },
+    "熊取":     { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"], ["Hanwa_Down", "Hanwa_Up", "r", "L"]] },
+    "和泉砂川": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"], ["Hanwa_Down", "Hanwa_Up", "r", "L"]] },
+    "紀伊":     { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
+    "和歌山":   { stubs: [{ side: "L", from: "Hanwa_Down", up: true, label: "紀勢本線 (きのくに線) 宮前・海南方" },
+                          { side: "L", from: "Hanwa_Up", up: false, label: "和歌山線・紀勢本線 和歌山市方" }] },
     /* ---------------- 大和路線 (docs/data/yamatoji-haisen.md・docs/research/yamatoji.md)。画面の左が木津方、右が JR難波方。
        Yamatoji_Up (上り 王寺・奈良方面) が上の線。今宮・新今宮・天王寺 (環状線の担当)・木津 (奈良線の担当) はここに書かない。
        久宝寺のおおさか東線との直通は LINE_JUNCTIONS から足される (tidAddLineJunctions) */
