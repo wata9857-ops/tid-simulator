@@ -127,7 +127,8 @@ TT_SERVICE_END.kusatsu = 24.0;
               ? { groups: ["ABOSHI"], pred: (v) => VEH.isAboshi(v) && !VEH.is6000(v) && (VEH.is223(v) || VEH.is225(v)),
                   minCars: 8, label: "草津線 (網干の8両)" }
               : { groups: ["KYOTO"], pred: (v) => VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v)),
-                  minCars: 4, label: "草津線" } },
+                  /* 京都直通 (東海道本線を走る) は本線の普通と同じく 6両以上 (4両＋4両など)。草津線の中だけは 4両から */
+                  minCars: (c.dest === "京都" || c.startName === "京都") ? 6 : 4, label: "草津線" } },
         { id: "kusatsu-deadhead", label: "草津線の回送・臨時 (京都支所・網干)",
           when: (c) => isKus(c) && (c.type === "回送" || c.type === "臨時"),
           profile: () => ({ groups: ["KYOTO", "ABOSHI", "WORK"],
@@ -203,6 +204,26 @@ function kusatsuTakeSlot(t, s) {
         const v = g.fleet.tryReassign(s.from, t.type, kusatsuTrackOf(s), t.dest, t.dutyName, t.vehicles);
         if (v && v.length) t.vehicles = v;
     }
+    kusatsuAdjustCars(t, s);
+}
+/** 両数を寄せる。京都直通は 4両で着いた編成に 4両を足して 8両にする (足す編成は草津の在庫から。無ければ近い留置場から)。
+    草津線の中だけの列車は、昼 (9〜16時) に 8両で受け持つときは 4両を切り離して草津の在庫へ返す */
+function kusatsuAdjustCars(t, s) {
+    if (!t.vehicles || !t.vehicles.length || s.aboshi) return;
+    const g = t.game, fl = g.fleet;
+    const cars = t.vehicles.reduce((a, v) => a + v.cars, 0);
+    const st = g.kusatsuStats = g.kusatsuStats || {};
+    try {
+        const through = s.dest === "京都" || s.kyoto;
+        if (through && cars < 6) {
+            const prof = fl.profileFor(s.from, t.type, kusatsuTrackOf(s), t.dest, t.trainNo);
+            const add = fl.findOne("草津", prof, 4, t.vehicles, true, false);
+            if (add) { t.vehicles.push(add[0]); st.coupled = (st.coupled || 0) + 1; }
+        } else if (!through && cars === 8 && t.vehicles.length === 2) {
+            const h = (s.at / 3600) % 24;
+            if (h >= 9.0 && h < 16.0) { fl.release("草津", [t.vehicles.pop()]); st.uncoupled = (st.uncoupled || 0) + 1; }
+        }
+    } catch (e) { /* 増解結できなければそのまま */ }
 }
 /** 夜、駅のホームで朝まで留置する (枠 s の 15分前に列車番号を付ける) */
 function kusatsuStable(t, s, stName, initial) {

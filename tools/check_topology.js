@@ -197,7 +197,7 @@ head('列車の番線表示');
                 if (lbl === null) continue;
                 atStation++;
                 const st = blockStationName(b);
-                const rule = STATION_PLATFORM_RULES[st];
+                const rule = STATION_PLATFORM_RULES[platKey(st, t.trackId)];   // 線区の別の札 (京都 嵯峨野線・草津 草津線) はその表
                 const known = !rule || rule.labels.indexOf(lbl) >= 0 ||
                               /^[上下]待\d*$/.test(lbl);
                 if (!known) ghost++;
