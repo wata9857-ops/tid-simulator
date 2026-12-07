@@ -936,7 +936,8 @@ function hanwaSplitStep(t) {
 (function () {
     const prev = Train.prototype.checkHold;
     Train.prototype.checkHold = function (isStarting) {
-        if (isStarting && this.hanwaSlot && this.state === "waiting_start") return prev.call(this, false);
+        // 枠の列車・併結の部分列車 (日根野で待ち合わせる) は、始発駅の発車の間隔の調整で遅らせない
+        if (isStarting && (this.hanwaSlot || this.hanwaJoin) && this.state === "waiting_start") return prev.call(this, false);
         return prev.call(this, isStarting);
     };
 })();
