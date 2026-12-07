@@ -27,11 +27,11 @@ ok('京都 (奈良線) は 8・9・10番を上下で共有', kb.lanes === kd.lan
 ok('京都 (奈良線) は本線の京都とレーンを共有しない', kb.lanes !== tm.blocks['Up_Out'][64 * U].lanes &&
    !LINE_JUNCTIONS.some(j => j.at === 94));
 ok('京都 (奈良線) より先に線路は無い', !up[94 * U + 1] || up[94 * U + 1].x === -1000);
-const kz = ['Nara_Up', 'Nara_Down', 'Yamatoji_Up', 'Yamatoji_Down'].map(id => tm.blocks[id][76 * U]);
-ok('木津の奈良線・大和路線は 2・3・4番を共有', kz.every(b => b.lanes === kz[0].lanes) && kz[0].lanes.length === 3 &&
-   [0, 1, 2].map(l => platformLabelOf('木津', 'Yamatoji_Down', l)).join(',') === '2,3,4');
-const gk = tm.blocks['Tozai_Up'].find(b => b.x !== -1000 && blockStationName(b) === '木津');
-ok('学研都市線の木津は別のホームのまま (1線)', !!gk && gk.lanes !== kz[0].lanes && gk.lanes.length === 1);
+const kz = ['Nara_Up', 'Nara_Down', 'Yamatoji_Up', 'Yamatoji_Down', 'Tozai_Up', 'Tozai_Down'].map(id => (tm.blocks[id] || []).find(b => b.x !== -1000 && blockStationName(b) === '木津')).filter(Boolean);
+ok('木津は学研都市線・大和路線・奈良線の1つの駅 (同じレーンを共有)', kz.length >= 5 && kz.every(b => b.lanes === kz[0].lanes),
+   kz.length + '線路 / ' + kz[0].lanes.map((x, l) => platformLabelOf('木津', 'Nara_Up', l)).join(','));
+ok('木津: 奈良線の京都行きは 2番、奈良行きは 3・4番に入る', JSON.stringify(STATION_ROUTES['木津'].arrive['Nara_Up']) === '["2"]' &&
+   STATION_ROUTES['木津'].arrive['Nara_Down'].indexOf('3') >= 0);
 ok('宇治は2面4線 (上り 1・2番 / 下り 3・4番)', up[86 * U].lanes.length === 2 && dn[86 * U].lanes.length === 2 &&
    [0, 1].map(l => platformLabelOf('宇治', 'Nara_Up', l)).sort().join(',') === '1,2' &&
    [0, 1].map(l => platformLabelOf('宇治', 'Nara_Down', l)).sort().join(',') === '3,4');

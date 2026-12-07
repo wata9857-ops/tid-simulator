@@ -7,7 +7,8 @@
    ■ 線路と駅 (js/03-stations.js の NARA_STATIONS_MAP。段は おおさか東線と同じ "higashi")
      Nara_Up (画面の右へ・dir 1) が上り (京都方面)、Nara_Down が下り (木津・奈良方面)。
      京都 [94] は奈良線だけの頭端式ホーム 8・9・10番 (番線の札は「京都 奈良線」。本線の京都[64] とはつながない)。
-     木津 [76] は大和路線の木津とレーンを共有する 2・3・4番 (札は「木津 奈良線」)。1番は学研都市線 (既存の定義のまま)。
+     木津 [76] は学研都市線・大和路線・奈良線の1つの駅 (js/03-stations.js の MERGED_STATIONS["木津"]。1 学研・2 京都/加茂方面・3 奈良線から奈良方面・4 加茂から奈良方面)。
+       奈良線は大和路線の段にあり、木津で大和路線と一本の線路になる。
      単線 … 城陽〜山城多賀 (行き違いは 長池・山城青谷) と 玉水〜木津 (行き違いは 棚倉・上狛)。
      宇治 … 島式2面4線。京都方に片渡り。1・3番が待避線、2・4番が本線。京都から来た宇治止まりは 1番で折り返す。
      城陽 … 相対式2面2線と木津方の引上線。折り返しは 2番に着く → 引上線 → 1番から出る。
@@ -21,7 +22,6 @@
      (検査 tools/check_nara.js だけは __NARA_BORROW_STOCK で京都支所の 221系を借りて走らせる)。 */
 
 const NARA_KYOTO_KEY = "京都 奈良線";
-const NARA_KIZU_KEY = "木津 奈良線";
 const NARA_ON = !!(typeof BRANCH_LINE_BY_KEY !== "undefined" && BRANCH_LINE_BY_KEY.nara);
 const NARA_KYOTO_IDX = NARA_ON ? lineStationIdx("nara", "京都") : -1;     // 94
 const NARA_KIZU_IDX = NARA_ON ? lineStationIdx("nara", "木津") : -1;      // 76
@@ -54,10 +54,7 @@ const NARA_PLATFORMS = {
     "棚倉":     { labels: ["1", "2"] },                     // 行き違い駅 (実物は2番が上下の一線スルー)
     "上狛":     { labels: ["1", "2"] },                     // 行き違い駅 (実物は1番が上下の一線スルー)
     /* 京都 … 奈良線用の頭端式 2面3線 8・9・10番 (10番は新幹線の高架の下)。どの番線も東福寺方の上下線につながる */
-    [NARA_KYOTO_KEY]: { labels: ["8", "9", "10"], ys: (u, d) => [u, (u + d) / 2, d] },
-    /* 木津 … 島式2面4線のうち 2・3・4番 (1番は学研都市線の木津のまま)。上り線 (平城山・奈良方 → 京都・加茂方) が 2番、
-       奈良線から来た奈良行きが 3番、加茂から来た奈良行きが 4番。3番は両方向へ出られる */
-    [NARA_KIZU_KEY]:  { labels: ["2", "3", "4"], ys: (u, d) => [u, (u + d) / 2, d] }
+    [NARA_KYOTO_KEY]: { labels: ["8", "9", "10"], ys: (u, d) => [u, (u + d) / 2, d] }
 };
 
 if (NARA_ON) {
@@ -73,16 +70,9 @@ if (NARA_ON) {
         if (!p) return prevBaseYs(stationName, upOutY, upInY, downInY, downOutY);
         return p.ys ? p.ys(upOutY, downOutY) : [upOutY, downOutY];
     };
-    /* 京都・木津は上下で番線を共有する (頭端式・3番が両方向へ出られる) */
+    /* 京都は頭端式で上下で番線を共有する */
     STATION_SHARED_LANES[NARA_KYOTO_KEY] = "all";
-    STATION_SHARED_LANES[NARA_KIZU_KEY] = "all";
     STATION_REVERSE_SINGLE_LINE[NARA_KYOTO_KEY] = "奈良線の頭端式ホーム (2面3線の 8〜10番)。着いた番線のまま向きを変えて東福寺方へ出る (配線略図 (949)・Wikipedia 京都駅)";
-    /* 木津の進路。大和路線の線路 (平城山方) と奈良線の線路 (上狛方) から入れる番線・出られる番線
-       (配線略図 (948): 加茂・奈良線方の X と平城山方の両渡りで 2番の線・3番の線はどちらへも出られる。4番の線は 3番の線から分かれる) */
-    STATION_ROUTES[NARA_KIZU_KEY] = {
-        arrive: { Nara_Up: ["2", "3"], Yamatoji_Up: ["2", "3"], Yamatoji_Down: ["3", "4"], Nara_Down: ["3", "2"] },
-        depart: { Nara_Up: ["2", "3"], Yamatoji_Up: ["2", "3"], Yamatoji_Down: ["3", "4", "2"], Nara_Down: ["3", "2"] }
-    };
     /* 番線の使い分け。京都 … 決まった使い分けは無い (調査: 未確定)。快速を 10番から、普通を 9・8番から入れる (割り切り)。
        宇治 … 快速は本線 (2・4番)、普通は待避線 (1・3番) に入って快速と接続する */
     STATION_PLATFORM_USE[NARA_KYOTO_KEY] = {
@@ -115,26 +105,17 @@ if (NARA_ON) {
     TRACKS.push({ id: "Sid_Joyo", label: "城陽 引上線", dir: 0, type: "siding", siding: "城陽" });
     STATION_REVERSE_BY_DRAWUP["城陽"] = "木津方の引上線。2番に着いた城陽止まりが引上線で向きを変え、1番から京都方へ出る (配線略図 (948)・Wikipedia 城陽駅)";
 
-    /* 大和路線の線路が木津を通るときも、奈良線と同じ「木津 奈良線」の番線を使う (木津は奈良線の担当) */
-    const Y = BRANCH_LINE_BY_KEY.yamatoji;
-    if (Y) Y.platKeys = Object.assign({}, Y.platKeys || {}, { "木津": NARA_KIZU_KEY });
-    const prevForeign = newLineForeignStation;
-    newLineForeignStation = function (stName, trackId) {
-        const k = platKey(stName, trackId);
-        if (k === NARA_KYOTO_KEY || k === NARA_KIZU_KEY) return false;
-        return prevForeign(stName, trackId);
-    };
-
     TT_SERVICE_END.nara = 24.0;   // 京都 23:46 の奈良行きが最終
 }
 
-/* 線路の作り直し: 京都・木津のホームを共有のレーンにする。城陽の引上線の高さ */
+/* 線路の作り直し: 城陽の引上線の高さ・京都 (奈良線) のホームの共有 */
 if (NARA_ON) {
     const prevLayout = TrackManager.prototype.initLayout;
     TrackManager.prototype.initLayout = function () {
         prevLayout.call(this);
         if (this.trackY["Nara_Up"] !== undefined) this.trackY["Sid_Joyo"] = this.trackY["Nara_Up"];
     };
+    /* 京都 (奈良線) のホームを上下で共有のレーンにする (本線と同じ名前の別の駅なので、骨組みの共有に入らない) */
     const prevShare = TrackManager.prototype.shareStationLanes;
     TrackManager.prototype.shareStationLanes = function () {
         prevShare.call(this);
@@ -147,7 +128,6 @@ if (NARA_ON) {
             });
         };
         share(NARA_KYOTO_IDX, ["Nara_Up", "Nara_Down"], NARA_KYOTO_KEY);
-        share(NARA_KIZU_IDX, ["Nara_Up", "Nara_Down", "Yamatoji_Up", "Yamatoji_Down"], NARA_KIZU_KEY);
     };
 }
 
