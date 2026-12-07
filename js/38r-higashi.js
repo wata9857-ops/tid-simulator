@@ -163,8 +163,13 @@ function higashiServiceCtx(c) {
         id: "higashi",
         label: "おおさか東線の普通・直通快速 (奈良支所の221系。普通6両・直通快速8両)",
         when: (c) => higashiServiceCtx(c) && c.type !== "特急" && c.type !== "貨物",
-        profile: (c) => ({ groups: ["NARA"], pred: (v) => v.group === "NARA" && VEH.is221(v),
-                           minCars: (c.type === "快速") ? 8 : (c.type === "普通" ? 6 : 1), label: "おおさか東線" })
+        /* 利用者の指摘 (2026-12): 普通は必ず 6両、直通快速は必ず 8両 (4両+4両などで組まない)。
+                           回送は普通と同じ 6両の編成 (直通快速の送り込み・返しは 8両) */
+        profile: (c) => {
+            const want = (c.type === "快速" || (c.trainNo && /^21[01]\dM$/.test(c.trainNo))) ? 8 : 6;
+            return { groups: ["NARA"], pred: (v) => v.group === "NARA" && VEH.is221(v) && v.cars === want,
+                     minCars: want, label: "おおさか東線" };
+        }
     });
 })();
 /** 奈良支所の編成があるか (無ければ、おおさか東線の列車は出さない。検査だけは仮の編成 HIGASHI_STUB_STOCK を使う) */
