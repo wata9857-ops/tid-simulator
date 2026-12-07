@@ -670,6 +670,18 @@ function hanwaTurnBack(t) {
     /* 羽衣線 */
     if (/^Hagoromo_/.test(tid)) return hagoromoTurn(t, st);
 
+    /* 折り返せない駅 (渡り線の無い2面2線の駅) が終点になってしまった列車 (運転整理などで行先が縮められた) …
+       その先の折り返せる駅まで走らせる */
+    if (/^Hanwa_/.test(tid) && !canReverseAt(st) && !STATION_REVERSE_SINGLE_LINE[platKey(st, tid)] && !DEPOTS[st]) {
+        const nd = hanwaFallbackDest(t.dir, st, tid);
+        if (nd && nd !== st) {
+            t.dest = nd; t.isFinalStop = false;
+            hanwaReady(t, st, 30);
+            g.hanwaExtend = (g.hanwaExtend || 0) + 1;
+            return true;
+        }
+    }
+
     /* はるか・くろしお */
     if (t.type === "特急" || (t.type === "回送" && t.hanwaNext)) {
         if (st === "関西空港" && (hanwaIsExpress(t, "はるか") || (t.hanwaNext && t.hanwaNext.slot))) {
@@ -988,7 +1000,10 @@ function hanwaAheadOk(startName, dest, dir, trackId) {
          編成の運用範囲による行先の短縮 (途中駅止まり。折り返せない駅で立ち往生していた) を阪和線の上ではしない */
     const prevIll = OperationsManager.prototype.fixIllegalStock;
     OperationsManager.prototype.fixIllegalStock = function (train) {
-        if (train && hanwaOnLine(train.trackId) && !DEPOTS["日根野"]) return false;
+        /* 阪和線の上の列車の両数は時刻表の枠と分割・併結で決める (区間快速・関空快速/紀州路快速の部分列車は4両)。
+           NEW_LINE_FLEET の「快速は8両以上」で行先を途中駅に縮めると、折り返せない駅 (堺市など) で向きを変えようとして
+           下り線が全部止まった (2026-12 の試験)。阪和線の上では縮めない */
+        if (train && hanwaOnLine(train.trackId)) return false;
         return prevIll.call(this, train);
     };
 })();
