@@ -1444,7 +1444,9 @@ const TID_JUNCTIONS = {
          上下どちらの線路からも 30〜33番のどこにでも入れる (利用者の指摘。番線は STATION_SHARED_LANES の "京都 嵯峨野線")。 */
     /* 大阪環状線 西九条 (配線略図 942) … 野田方 (画面右) に内回り→外回りの渡り線。
        ゆめ咲線への分岐は LINE_JUNCTIONS から下で足す。天王寺・大阪・京橋は番線を共有する駅 (引上線は STATION_ROUTES の drawUp) */
-    "西九条": { crossovers: [["LoopW_Down", "LoopW_Up", "x", "R"]] },
+    /* ★2026-12 総点検: ゆめ咲線の2本は、弁天町方 (画面の左) で中線 (2・3番) と X 形でつながる (942)。
+         線路の定義 (STATION_REVERSE_BY_CROSSOVER) の ["Sakurajima_Up", "Sakurajima_Down"] と数をそろえる */
+    "西九条": { crossovers: [["LoopW_Down", "LoopW_Up", "x", "R"], ["Sakurajima_Up", "Sakurajima_Down", "x", "L"]] },
     "京都":   { crossovers: [["Up_Out", "Up_In", "x"], ["Down_In", "Down_Out", "x"], ["Down_In", "Up_In", "x", "R"],
                              ["Sagano_Down", "Sagano_Up", "x", "R"]],
                 /* 奈良線は山科 (画面左) 側の上、山陰本線は西大路 (画面右) 側の上へ出る
@@ -1480,8 +1482,10 @@ const TID_JUNCTIONS = {
     "JR難波":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"]],
                   stubs: [{ side: "R", from: "Yamatoji_Up", up: true, label: "JR難波 引上線 (1番の奥)" },
                           { side: "R", from: "Yamatoji_Down", up: false, label: "JR難波 引上線 (4番の奥)" }] },
-    "平野":     { stubs: [{ side: "R", from: "Yamatoji_Down", up: false, label: "関西本線貨物支線 百済貨物ターミナル方" },
-                          { side: "L", from: "Yamatoji_Down", up: false, label: "城東貨物線 正覚寺(信)方" }] },
+    /* 平野 … 上り線と下り線をつなぐ渡り線は無い (954)。貨物線は上り側 (3番 上り副本線の外) につながる
+       (★以前は下り側から出していた) */
+    "平野":     { stubs: [{ side: "R", from: "Yamatoji_Up", up: true, label: "関西本線貨物支線 百済貨物ターミナル方" },
+                          { side: "L", from: "Yamatoji_Up", up: true, label: "城東貨物線 正覚寺(信)方" }] },
     "久宝寺":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "r", "L"]],
                   stubs: [{ side: "L", from: "Yamatoji_Down", up: false, label: "久宝寺 八尾方引上線" }] },
     "柏原":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "l", "R"]],
@@ -1489,9 +1493,11 @@ const TID_JUNCTIONS = {
     "王寺":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"], ["Yamatoji_Up", "Yamatoji_Down", "x", "R"]],
                   stubs: [{ side: "L", from: "Yamatoji_Down", up: false, label: "和歌山線 畠田方 (4・5番)" },
                           { side: "R", from: "Yamatoji_Up", up: true, label: "王寺 電留線 (奈良支所王寺派出所)" }] },
+    /* 奈良 … 郡山方の上下本線のあいだに引上線 (行き止まり) が1本 (952) */
     "奈良":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"], ["Yamatoji_Up", "Yamatoji_Down", "x", "R"]],
                   stubs: [{ side: "R", from: "Yamatoji_Down", up: false, label: "桜井線 京終方 (1番)" },
-                          { side: "L", from: "Yamatoji_Up", up: true, label: "佐保(信) 奈良支所方" }] },
+                          { side: "L", from: "Yamatoji_Up", up: true, label: "佐保(信) 奈良支所方" },
+                          { side: "R", from: "Yamatoji_Up", up: false, label: "奈良 郡山方引上線" }] },
     // 山科 — 湖西線との分岐
     /* ★山科 — 湖西線は駅の草津 (画面左) 側で分かれ、上り線は東海道本線を
        乗り越して外側線につながる (スクリーンショット(692).png / (703).png)。
@@ -1619,7 +1625,9 @@ const TID_JUNCTIONS = {
        京橋の引上線は大阪城北詰 (画面右) 側。
        ★鴫野のおおさか東線 (JR野江方) と、放出のおおさか東線・片町線は
          どれも放出・徳庵の側 = 画面の**左**に出る (以前は右だった)。 */
-    "京橋":   { crossovers: [["Tozai_Up", "Tozai_Down", "x"]],
+    /* ★2026-12 総点検: 環状線の京橋は駅の中に渡り線が無く、大阪城公園方 (画面の左) に上下本線のあいだの中の線
+         (引上線・森ノ宮支所への入出区線) があって上下どちらの本線ともつながる (941)。両渡りの形で描く */
+    "京橋":   { crossovers: [["Tozai_Up", "Tozai_Down", "x"], ["LoopE_Up", "LoopE_Down", "x", "L"]],
                 stubs: [{ side: "L", from: "Tozai_Down", up: true,  label: "大阪環状線 京橋駅" },
                         { side: "R", from: "Tozai_Up",   up: false, label: "京橋 引上線" }] },
     "鴫野":   { stubs: [{ side: "L", from: "Tozai_Up", up: false, label: "おおさか東線 JR野江方" }] },
