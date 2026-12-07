@@ -82,6 +82,8 @@ const TID_FLEET_COLORS = {
      dir    … 進行方向
      group  … 線区のまとまり (見出しを出すのに使う)
 */
+/* 別の線区と同じ段を使う線路 (線路ID → 同じ高さの線路ID)。草津線は嵯峨野線の段 */
+const TID_SHARED_ROWS = {};
 const TID_ROWS = [
     { id: "Down_Hoppo", label: "北方貨物下", dir: -1, group: "北方貨物線", gap: 72 },
     { id: "Up_Hoppo",   label: "北方貨物上", dir: 1,  group: "北方貨物線", gap: 72 },
@@ -102,6 +104,30 @@ const TID_ROWS = [
     { id: "Ako_Down",   label: "赤穂下り",   dir: -1, group: "赤穂線", gap: 72 },
     { id: "Ako_Up",     label: "赤穂上り",   dir: 1,  group: "赤穂線", gap: 72 }
 ];
+/* 2026-12 に足した線区の段 (js/03-stations.js の BRANCH_LINES の tidGroup)。
+   ほかの分岐線と同じく _Down を上・_Up を下にする (分岐線の番線の並べ方 tidVirtualToY がこの並びを前提にしている)。
+   環状線は 内回り・外回り (京橋方) / 外回り・内回り (西九条方) の順になり、両端の丸いつなぎは内側の2本どうし・外側の2本どうし。
+   草津線は嵯峨野線の段を使う (TID_SHARED_ROWS)。 */
+(function () {
+    BRANCH_LINES.filter(L => L.isNew).forEach(L => {
+        if (L.row === "sagano") {
+            TID_SHARED_ROWS[L.prefix + "_Up"] = "Sagano_Up";
+            TID_SHARED_ROWS[L.prefix + "_Down"] = "Sagano_Down";
+            return;
+        }
+        const up = { id: L.prefix + "_Up",   label: L.name + " " + L.upName,   dir: 1,  group: L.tidGroup, gap: 72 };
+        const dn = { id: L.prefix + "_Down", label: L.name + " " + L.downName, dir: -1, group: L.tidGroup, gap: 72 };
+        const pair = [dn, up];
+        // 同じ段を共有する線区 (阪和線と桜島線など) は、先の線区の行の高さを使う
+        const first = BRANCH_LINES.find(M => M.isNew && M.row === L.row);
+        if (first !== L) {
+            TID_SHARED_ROWS[up.id] = first.prefix + "_Up";
+            TID_SHARED_ROWS[dn.id] = first.prefix + "_Down";
+            return;
+        }
+        pair.forEach(r => TID_ROWS.push(r));
+    });
+})();
 
 /* 縦の寸法。実物の ref-diagram-3468x632.png を画素で測って合わせた値。
 
@@ -178,6 +204,15 @@ const TID_AREAS = [
     { id: "all",     label: "全線",
       groups: ["北方貨物線", "本線", "嵯峨野線", "湖西線", "JR宝塚線", "JR東西線", "赤穂線"] }
 ];
+/* 2026-12 に足した線区の画面。大阪近郊の線区はまとめて1つの画面にする。
+   「全線」にも足す (縦に長くなるが、全体を見渡す画面なので) */
+if (BRANCH_LINES.some(L => L.isNew && L.row !== "sagano")) {
+    const g = [];
+    BRANCH_LINES.forEach(L => { if (L.isNew && L.row !== "sagano" && g.indexOf(L.tidGroup) < 0) g.push(L.tidGroup); });
+    TID_AREAS.splice(TID_AREAS.length - 1, 0,
+        { id: "osaka",  label: "大阪環状線・阪和線・大和路線・おおさか東線・奈良線", groups: ["JR東西線"].concat(g) });
+    TID_AREAS[TID_AREAS.length - 1].groups = TID_AREAS[TID_AREAS.length - 1].groups.concat(g);
+}
 /* 画面を開いたときの線区。全線を見渡せるように「全線」から始める (利用者の指摘 2026-12)。
    線区の選択は覚えていない (前に開いたときの選択には戻さない)。 */
 const TID_DEFAULT_AREA = "all";
@@ -214,22 +249,22 @@ function tidGroupStationMap(group) {
         STATIONS.forEach((s, i) => { if (!s.branchOnly) m[i] = s.name; });   // 向日町操 (車両所の出入口) も札の高さを取っておく
         return m;
     }
-    if (group === "赤穂線") return AKO_STATIONS_MAP;
-    if (group === "嵯峨野線") { const m = Object.assign({}, SAGANO_STATIONS_MAP); m[SAGANO_JUNCTION_IDX] = SAGANO_KYOTO_KEY; return m; }
-    if (group === "湖西線") return KOSEI_STATIONS_MAP;
-    if (group === "JR宝塚線") return FUKUCHI_STATIONS_MAP;
-    if (group === "JR東西線") return TOZAI_STATIONS_MAP;
-    return {};
+    /* 分岐線 (js/03-stations.js の BRANCH_LINES の tidGroup)。1つの段に2つ以上の線区が入ることがある
+       (嵯峨野線と草津線・阪和線と桜島線など。横位置は重ならない) */
+    const lines = BRANCH_LINES.filter(L => L.tidGroup === group);
+    if (lines.length === 1 && group !== "嵯峨野線") return lines[0].stations;
+    const m = {};
+    lines.forEach(L => Object.assign(m, L.stations));
+    if (group === "嵯峨野線") m[SAGANO_JUNCTION_IDX] = SAGANO_KYOTO_KEY;
+    return m;
 }
 
 /** その線区の線路が通っているインデックスの範囲 */
 function tidGroupRange(group) {
-    if (group === "湖西線") return tidTrackRange("Kosei_Up");
-    if (group === "JR宝塚線") return tidTrackRange("Fukuchi_Up");
-    if (group === "JR東西線") return tidTrackRange("Tozai_Up");
-    if (group === "赤穂線") return tidTrackRange("Ako_Up");
-    if (group === "嵯峨野線") return tidTrackRange("Sagano_Up");
     if (group === "北方貨物線") return tidTrackRange("Up_Hoppo");
+    // 分岐線は、その段に入る線区の範囲をあわせたもの
+    const lines = BRANCH_LINES.filter(L => L.tidGroup === group);
+    if (lines.length) return [Math.min(...lines.map(L => L.lo)), Math.max(...lines.map(L => L.hi))];
     return [0, STATIONS.length - 1];
 }
 
@@ -448,6 +483,16 @@ function buildTidTrackY(groups) {
                    tidGroupEdgeReserve(lastGroup, "bot"))
         : TID_GEO.bottomPad * TID_SCALE_Y;
     y.__height = (lastRow ? y[lastRow.id] : cur) + tail;
+    // 別の線区と同じ段を使う線路 (草津線・桜島線など) は、その線区の行の高さ
+    /* 行の一覧 (__rows) にも入れて、線路・信号・予告を描かせる。行の札 (drawRowLabels) は出さない (shared) */
+    for (const k in TID_SHARED_ROWS) {
+        const base = y.__rows.find(r => r.id === TID_SHARED_ROWS[k]);
+        if (!base) continue;
+        const L = branchLineOfTrack(k);
+        y[k] = y[base.id];
+        y.__rows.push({ id: k, label: L.name + " " + (/_Up$/.test(k) ? L.upName : L.downName),
+                        dir: /_Up$/.test(k) ? 1 : -1, group: base.group, gap: base.gap, shared: true });
+    }
     return y;
 }
 
@@ -739,11 +784,8 @@ function tidVirtualToY(v, refUpOutY, branch) {
 /** その線路が実体を持つ駅インデックスの範囲 */
 function tidTrackRange(trackId) {
     if (trackId.indexOf("Hoppo") >= 0)   return [W(36), W(44)];
-    if (trackId.indexOf("Kosei") === 0)  return [W(56), W(83)];
-    if (trackId.indexOf("Fukuchi") === 0) return [W(23), W(36)];
-    if (trackId.indexOf("Tozai") === 0)  return [W(36), TOZAI_EAST_IDX];
-    if (trackId.indexOf("Ako") === 0)    return [AKO_WEST_IDX, AKO_JUNCTION_IDX];
-    if (trackId.indexOf("Sagano") === 0) return [SAGANO_WEST_IDX, SAGANO_JUNCTION_IDX];
+    const BL = branchLineOfTrack(trackId);
+    if (BL) return [BL.lo, BL.hi];
     if (trackId.indexOf("In") >= 0)      return [STATION_MAP["西明石"], STATION_MAP["草津"]];
     // 本線の西の端は上郡 (播州赤穂の位置は赤穂線だけ)
     return [STATION_MAP["上郡"], STATIONS.length - 1];

@@ -915,7 +915,7 @@ function westDoubleTrack(t, stName) {
 
 /** 複々線ではない (追い抜きの線を持たない) 分岐線の線路か */
 function doubleTrackOnly(trackId) {
-    return /^(Kosei|Fukuchi|Tozai|Ako|Sagano)_/.test(trackId || "");
+    return isBranchTrack(trackId);
 }
 
 /**

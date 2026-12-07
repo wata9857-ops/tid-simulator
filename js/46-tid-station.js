@@ -48,6 +48,9 @@ function tidDirectionLabel(trackId) {
     if (trackId.indexOf("Tozai") === 0) return up ? "放出・四条畷・木津方面" : "京橋・北新地・尼崎方面";
     if (trackId.indexOf("Ako") === 0) return up ? "相生・姫路方面" : "播州赤穂方面";
     if (trackId.indexOf("Sagano") === 0) return up ? "二条・京都方面" : "嵯峨嵐山・亀岡・園部方面";
+    // 新しい線区は、その線路の先の端の駅 (各線区の担当が実際の呼び方に直す)
+    const bl = branchLineOfTrack(trackId);
+    if (bl && bl.isNew) return (up ? bl.stations[bl.hi] : bl.stations[bl.lo]) + "方面";
     return up ? "京都・米原方面" : "大阪・神戸・姫路・上郡方面";
 }
 

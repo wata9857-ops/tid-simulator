@@ -312,6 +312,9 @@ function routeLineOf(name) {
     if (SAGANO_PLACES.indexOf(name) >= 0) return "sagano";
     if (FUKUCHI_PLACES.indexOf(name) >= 0 || ["豊岡", "城崎温泉"].indexOf(name) >= 0) return "fukuchi";
     if (KOSEI_PLACES.indexOf(name) >= 0) return "kosei";
+    // 2026-12 に足した線区 (js/03-stations.js の BRANCH_LINES)。2つ以上の線区にある駅は表の先の線区
+    const bl = stationBranchLine(name);
+    if (bl && BRANCH_LINE_BY_KEY[bl] && BRANCH_LINE_BY_KEY[bl].isNew) return bl;
     return "main";
 }
 

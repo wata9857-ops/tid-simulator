@@ -285,8 +285,8 @@ class OperationsManager {
         if (a === null || b === null || Math.abs(a - b) < 4) return false;
         if (cfg.vehicles.some(v => v.expressKey || v.freightKey || v.workKey)) return false;
         const trackId = DEPOTS[from] ? depotTrackId(from, cfg.dir, "普通") : specialEventTrackId(from, cfg.dir, "普通");
-        const lineOfTrack = /^Tozai/.test(trackId) ? "tozai" : /^Fukuchi/.test(trackId) ? "fukuchi" : /^Kosei/.test(trackId) ? "kosei" : /^Sagano/.test(trackId) ? "sagano" : "main";
-        if (ttOverBudget(g, lineOfTrack, "普通", 1.25)) return false;
+        const trkLine = (lineOfTrack(trackId) && lineOfTrack(trackId) !== "ako") ? lineOfTrack(trackId) : "main";
+        if (ttOverBudget(g, trkLine, "普通", 1.25)) return false;
         /* 前方 (これから走る区間) に普通が続いているときは回送のまま (回送は列車線を速く走り、
            普通の間に割り込まない)。普通の間隔が空いている所だけを、送り込みを兼ねた普通で埋める。
            ★すべて普通にすると、西明石〜姫路で普通が団子になった (実測)。 */
@@ -1241,11 +1241,7 @@ OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDi
     if (!blk) return false;
 
     let newTrackId;
-    if (train.trackId.indexOf("Kosei") === 0)        newTrackId = newDir === 1 ? "Kosei_Up" : "Kosei_Down";
-    else if (train.trackId.indexOf("Fukuchi") === 0) newTrackId = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
-    else if (train.trackId.indexOf("Tozai") === 0)   newTrackId = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
-    else if (train.trackId.indexOf("Ako") === 0)     newTrackId = newDir === 1 ? "Ako_Up" : "Ako_Down";   // ★赤穂線 (以前は本線の外側線になっていた)
-    else if (train.trackId.indexOf("Sagano") === 0)  newTrackId = newDir === 1 ? "Sagano_Up" : "Sagano_Down";   // 嵯峨野線
+    if (isBranchTrack(train.trackId))                newTrackId = lineTrackId(train.trackId, newDir);   // ★赤穂線も (以前は本線の外側線になっていた)
     else if (train.trackId.indexOf("Hoppo") >= 0)    newTrackId = newDir === 1 ? "Up_Hoppo" : "Down_Hoppo";
     else newTrackId = (newDir === 1 ? "Up_" : "Down_") + (train.trackId.indexOf("In") >= 0 ? "In" : "Out");
 
@@ -1368,11 +1364,7 @@ OperationsManager.prototype.preferTurnback = function (train, stName) {
     const newDir = train.dir * -1;
     // 折り返し先の線路を決める
     let newTrackId;
-    if (train.trackId.indexOf("Kosei") === 0)        newTrackId = newDir === 1 ? "Kosei_Up" : "Kosei_Down";
-    else if (train.trackId.indexOf("Fukuchi") === 0) newTrackId = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
-    else if (train.trackId.indexOf("Tozai") === 0)   newTrackId = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
-    else if (train.trackId.indexOf("Ako") === 0)     newTrackId = newDir === 1 ? "Ako_Up" : "Ako_Down";   // ★赤穂線 (以前は本線の外側線になっていた)
-    else if (train.trackId.indexOf("Sagano") === 0)  newTrackId = newDir === 1 ? "Sagano_Up" : "Sagano_Down";   // 嵯峨野線
+    if (isBranchTrack(train.trackId))                newTrackId = lineTrackId(train.trackId, newDir);   // ★赤穂線も (以前は本線の外側線になっていた)
     else if (train.trackId.indexOf("Hoppo") >= 0)    newTrackId = newDir === 1 ? "Up_Out" : "Down_Out";
     else newTrackId = (newDir === 1 ? "Up_" : "Down_") + (train.trackId.indexOf("In") >= 0 ? "In" : "Out");
 
@@ -1821,7 +1813,9 @@ function stablingLineTrack(line, trackId) {
 }
 /** 駅泊の線区の終電 (js/10-timetable.js の TT_SERVICE_END) */
 function stablingLineEnd(line) {
-    const k = { main: "main", Tozai: "tozai", Kosei: "kosei", Fukuchi: "fukuchi", Sagano: "sagano" }[line] || "main";
+    // 赤穂線は本線の終電で見る (以前から)
+    const L = BRANCH_LINE_BY_PREFIX[line];
+    const k = (L && L.key !== "ako") ? L.key : "main";
     return TT_SERVICE_END[k] !== undefined ? TT_SERVICE_END[k] : 24.0;
 }
 /** 上り線・下り線をひとまとめにした線路の組 (Up_In と Down_In、Tozai_Up と Tozai_Down) */
@@ -1832,11 +1826,7 @@ function stablingTrackPair(trackId) {
 /** 列車をその駅で反対向きにしたときに入る線路の名前 (moveToOppositeTrack と同じ決め方) */
 function oppositeTrackAt(trackId, newDir, stName) {
     let id;
-    if (trackId.indexOf("Kosei") === 0)        id = newDir === 1 ? "Kosei_Up" : "Kosei_Down";
-    else if (trackId.indexOf("Fukuchi") === 0) id = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
-    else if (trackId.indexOf("Tozai") === 0)   id = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
-    else if (trackId.indexOf("Ako") === 0)     id = newDir === 1 ? "Ako_Up" : "Ako_Down";
-    else if (trackId.indexOf("Sagano") === 0)  id = newDir === 1 ? "Sagano_Up" : "Sagano_Down";
+    if (isBranchTrack(trackId))                id = lineTrackId(trackId, newDir);
     else if (trackId.indexOf("Hoppo") >= 0)    id = newDir === 1 ? "Up_Hoppo" : "Down_Hoppo";
     else id = (newDir === 1 ? "Up_" : "Down_") + (trackId.indexOf("In") >= 0 ? "In" : "Out");
     const hereIdx = STATION_MAP[stName];

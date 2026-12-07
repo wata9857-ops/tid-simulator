@@ -166,11 +166,8 @@ function ttInService(line, h, train) {
 /** 留置場の面している線区 (営業の時間を決めるため) */
 function ttDepotLine(depotName) {
     const dep = (typeof DEPOTS !== "undefined") ? DEPOTS[depotName] : null;
-    if (dep && dep.line === "Tozai") return "tozai";
-    if (dep && dep.line === "Fukuchi") return "fukuchi";
-    if (dep && dep.line === "Kosei") return "kosei";
-    if (dep && dep.line === "Sagano") return "sagano";
-    return "main";
+    const L = dep && dep.line ? BRANCH_LINE_BY_PREFIX[dep.line] : null;
+    return (L && L.key !== "ako") ? L.key : "main";
 }
 
 /** その線・向き・種別の、いまの時間帯の1時間あたり本数 */
@@ -306,11 +303,9 @@ function ttIsBranch(t) {
  * 尼崎・山科より手前を走っているあいだは本線として数える。
  */
 function ttLineOf(t) {
-    if (t.trackId.indexOf("Kosei") === 0)   return "kosei";
-    if (t.trackId.indexOf("Fukuchi") === 0) return "fukuchi";
-    if (t.trackId.indexOf("Tozai") === 0)   return "tozai";
-    if (t.trackId.indexOf("Sagano") === 0)  return "sagano";
-    return "main";
+    // 赤穂線は本線の営業時間で数える (以前から)
+    const k = lineOfTrack(t.trackId);
+    return (k && k !== "ako") ? k : "main";
 }
 
 /** いま走っている本数 (線区・種別ごと)。line に "branch" を渡すと3線区の合計。 */
@@ -388,10 +383,8 @@ function ttStillNeeded(game, train, stName) {
     // 折り返した先の線路
     let tid;
     const t0 = train.trackId;
-    if (t0.indexOf("Kosei") === 0)        tid = newDir === 1 ? "Kosei_Up" : "Kosei_Down";
-    else if (t0.indexOf("Fukuchi") === 0) tid = newDir === 1 ? "Fukuchi_Up" : "Fukuchi_Down";
-    else if (t0.indexOf("Tozai") === 0)   tid = newDir === 1 ? "Tozai_Up" : "Tozai_Down";
-    else if (t0.indexOf("Sagano") === 0)  tid = newDir === 1 ? "Sagano_Up" : "Sagano_Down";
+    // ★赤穂線はここでは以前から本線の線路で見ている (登録表に書き換えたときに動きを変えないため、そのままにした)
+    if (isBranchTrack(t0) && lineOfTrack(t0) !== "ako") tid = lineTrackId(t0, newDir);
     else tid = (newDir === 1 ? "Up_" : "Down_") + (t0.indexOf("In") >= 0 ? "In" : "Out");
     const blks = game.trackMgr.blocks[tid];
     const idx = STATION_MAP[stName];

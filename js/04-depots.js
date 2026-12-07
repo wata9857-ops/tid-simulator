@@ -172,10 +172,8 @@ function miyaharaMainStartBlock(blks, dir, type) {
 function depotTrackId(depotName, dir, type, dest) {
     const dep = DEPOTS[depotName];
     const line = dep && dep.line;
-    if (line === "Tozai")   return (dir === 1) ? "Tozai_Up" : "Tozai_Down";
-    if (line === "Fukuchi") return (dir === 1) ? "Fukuchi_Up" : "Fukuchi_Down";
-    if (line === "Kosei")   return (dir === 1) ? "Kosei_Up" : "Kosei_Down";
-    if (line === "Sagano")  return (dir === 1) ? "Sagano_Up" : "Sagano_Down";
+    // 分岐線の留置場は、その線区の線路から出る (line は線路IDの頭。赤穂線の留置場は無い)
+    if (line && line !== "Ako" && lineTrackId(line, dir)) return lineTrackId(line, dir);
     /* 宮原操は北方貨物線の途中にあり、新大阪の西で本線ともつながっている。
        ・大阪・京都方 (新大阪より東・大阪止まり) への出区 … 新大阪の位置で本線へ出る
        ・神戸・宝塚・東西線方 (尼崎より先) への回送   … 北方貨物線を下って尼崎へ (大阪を通らない)

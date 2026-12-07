@@ -175,7 +175,8 @@ const DISPATCH_SUSPEND_TRACKS = [
     ["Tozai_Down", "JR東西線・学研都市線 下り"], ["Tozai_Up", "JR東西線・学研都市線 上り"],
     ["Ako_Down", "赤穂線 下り"], ["Ako_Up", "赤穂線 上り"],
     ["Sagano_Down", "嵯峨野線 下り"], ["Sagano_Up", "嵯峨野線 上り"]
-];
+].concat(...BRANCH_LINES.filter(L => L.isNew).map(L =>
+    [[L.prefix + "_Down", L.name + " " + L.downName], [L.prefix + "_Up", L.name + " " + L.upName]]));
 
 /**
  * その列車をその駅止まりにできるか (指令の行先変更の前に確かめる)。

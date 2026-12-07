@@ -907,7 +907,7 @@ class Train {
            という食い違いが出ていた。
            規則の詳細と根拠は js/24-service-rules.js の
            「走行線路の規則」を参照。 */
-        if (!/Kosei|Fukuchi|Tozai|Ako|Sagano|Hoppo/.test(this.trackId) &&
+        if (!isBranchTrack(this.trackId) && this.trackId.indexOf("Hoppo") < 0 &&
             innerTrackExists(blk.stationIdx)) {
             const want = serviceTrackIdAt(this, blk.stationIdx, timeH);
             /* ★移った先の線路が進行方向に続いているか確かめる。
@@ -1120,11 +1120,7 @@ class Train {
     oppositeTrackId(stName) {
         const nd = -this.dir;
         let tid;
-        if (this.trackId.indexOf("Kosei") === 0)        tid = (nd === 1) ? "Kosei_Up" : "Kosei_Down";
-        else if (this.trackId.indexOf("Fukuchi") === 0) tid = (nd === 1) ? "Fukuchi_Up" : "Fukuchi_Down";
-        else if (this.trackId.indexOf("Tozai") === 0)   tid = (nd === 1) ? "Tozai_Up" : "Tozai_Down";
-        else if (this.trackId.indexOf("Ako") === 0)     tid = (nd === 1) ? "Ako_Up" : "Ako_Down";
-        else if (this.trackId.indexOf("Sagano") === 0)  tid = (nd === 1) ? "Sagano_Up" : "Sagano_Down";
+        if (isBranchTrack(this.trackId))                tid = lineTrackId(this.trackId, nd);
         else if (this.trackId.indexOf("Hoppo") >= 0)    tid = (nd === 1) ? "Up_Out" : "Down_Out";
         else tid = (nd === 1 ? "Up_" : "Down_") + (this.trackId.indexOf("In") >= 0 ? "In" : "Out");
         const idx = STATION_MAP[stName];

@@ -100,7 +100,12 @@ function kourinTrackOf(from, dir, to) {
         case "fukuchi": return up ? "Fukuchi_Up" : "Fukuchi_Down";
         case "tozai":   return up ? "Tozai_Up" : "Tozai_Down";
         case "ako":     return up ? "Ako_Up" : "Ako_Down";
-        default:        return up ? "Up_Out" : "Down_Out";
+        default: {
+            // 新しい線区は、その線区の線路
+            const L = BRANCH_LINE_BY_KEY[routeLineOf(from)];
+            if (L && L.isNew) return lineTrackId(L.key, up ? 1 : -1);
+            return up ? "Up_Out" : "Down_Out";
+        }
     }
 }
 /** from から to への区間 (向きを変えずに行けなければ尼崎で機回し)。行けなければ null */

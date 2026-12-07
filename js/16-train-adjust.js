@@ -310,7 +310,7 @@ Train.prototype.checkRapidDowngrade = function (stationName) {
  * 考えているので、分岐線へ向かう列車や分岐線の中の列車には使えない。
  */
 function isMainlineTrip(t) {
-    if (/Kosei|Fukuchi|Tozai|Ako|Sagano|Hoppo/.test(t.trackId || "")) return false;
+    if (isBranchTrack(t.trackId) || (t.trackId || "").indexOf("Hoppo") >= 0) return false;
     return routeLineOf(t.dest) === "main" && STATION_MAP[t.dest] !== undefined;
 }
 

@@ -1048,7 +1048,7 @@ Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
         /* ★本線の中の行程だけ。分岐線の駅も本線と同じインデックスの並びを
            使っているので、本線の終着駅の表で選ぶと別の線区の駅になる。 */
         const mainTrip = routeLineOf(startName) === "main" && routeLineOf(dest) === "main" &&
-                         !/Kosei|Fukuchi|Tozai|Ako|Sagano|Hoppo/.test(trackId || "");
+                         !isBranchTrack(trackId) && (trackId || "").indexOf("Hoppo") < 0;
         if ((h >= 22.0 || h < 4.0) && mainTrip) {
             let startIdx = STATION_MAP[startName];
             if (startIdx !== undefined) {

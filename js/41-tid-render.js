@@ -253,6 +253,7 @@ class TidRenderer {
         ctx.font = "bold 10px 'Meiryo UI', sans-serif";
         ctx.textAlign = "left"; ctx.textBaseline = "middle";
         this.rows().forEach(row => {
+            if (row.shared) return;   // 別の線区と同じ段の線路 (草津線など) は、その段の札にまかせる
             const y = this.trackY[row.id] * z - top;
             if (y < 8 || y > this.viewH - 8) return;
             const w = ctx.measureText(row.label).width + 10;
@@ -316,32 +317,19 @@ class TidRenderer {
         if (STATION_SHARED_LANES[stName]) {
             /* 分岐線の中の共有の駅 (学研都市線の単線の駅・播州赤穂) は分岐線の帯に描く */
             const bl = stationBranchLine(stName);
-            const row = (bl === "tozai") ? "Tozai_Up" : (bl === "ako") ? "Ako_Up"
-                      : (bl === "sagano" || stName === SAGANO_KYOTO_KEY) ? "Sagano_Up"
-                      : (bl === "kosei") ? "Kosei_Up" : (bl === "fukuchi") ? "Fukuchi_Up" : null;
+            const row = (stName === SAGANO_KYOTO_KEY) ? "Sagano_Up"
+                      : BRANCH_LINE_BY_KEY[bl] ? BRANCH_LINE_BY_KEY[bl].prefix + "_Up" : null;
             if (row) return (tY[row] === undefined) ? null : tidStationLayout(stName, tY[row], true);
             return (tY["Up_Out"] === undefined) ? null
                  : tidStationLayout(stName, tY["Up_Out"], false);
         }
-        if (trackId.indexOf("Kosei") === 0) {
-            return (tY["Kosei_Up"] === undefined) ? null
-                 : tidStationLayout(stName, tY["Kosei_Up"], true);
-        }
-        if (trackId.indexOf("Fukuchi") === 0) {
-            return (tY["Fukuchi_Up"] === undefined) ? null
-                 : tidStationLayout(stName, tY["Fukuchi_Up"], true);
-        }
-        if (trackId.indexOf("Tozai") === 0) {
-            return (tY["Tozai_Up"] === undefined) ? null
-                 : tidStationLayout(stName, tY["Tozai_Up"], true);
-        }
-        if (trackId.indexOf("Ako") === 0) {
-            return (tY["Ako_Up"] === undefined) ? null
-                 : tidStationLayout(stName, tY["Ako_Up"], true);
-        }
-        if (trackId.indexOf("Sagano") === 0) {
-            return (tY["Sagano_Up"] === undefined) ? null
-                 : tidStationLayout(stName, tY["Sagano_Up"], true);
+        const BL = branchLineOfTrack(trackId);
+        if (BL) {
+            /* 新しい線区で、本線・別の線区の番線の定義を持つ駅 (大阪・京橋・天王寺 …) は、
+               配線図を取り込むまでまっすぐ通す (本線の11本の番線などを環状線の帯に描かない) */
+            if (BL.isNew && stationBranchLine(stName) !== BL.key) return null;
+            return (tY[BL.prefix + "_Up"] === undefined) ? null
+                 : tidStationLayout(stName, tY[BL.prefix + "_Up"], true);
         }
         if (tY["Up_Out"] === undefined) return null;
         return tidStationLayout(stName, tY["Up_Out"], false);
@@ -576,11 +564,9 @@ class TidRenderer {
             // 向日町操は旅客駅ではない (車両所の出入口)。駅名札は出さず、構内の札を別に描く
             return (STATIONS[i] && !STATIONS[i].branchOnly && !STATIONS[i].isSeparateLine) ? STATIONS[i].name : null;
         }
-        if (group === "赤穂線") return AKO_STATIONS_MAP[i] || null;
-        if (group === "嵯峨野線") return SAGANO_STATIONS_MAP[i] || (i === SAGANO_JUNCTION_IDX ? "京都 (嵯峨野線)" : null);
-        if (group === "湖西線") return KOSEI_STATIONS_MAP[i] || null;
-        if (group === "JR宝塚線") return FUKUCHI_STATIONS_MAP[i] || null;
-        if (group === "JR東西線") return TOZAI_STATIONS_MAP[i] || null;
+        if (group === "嵯峨野線" && i === SAGANO_JUNCTION_IDX) return "京都 (嵯峨野線)";
+        // 分岐線の駅 (js/03-stations.js の BRANCH_LINES の tidGroup)。嵯峨野線の段は草津線と共有
+        for (const L of BRANCH_LINES) if (L.tidGroup === group && L.stations[i]) return L.stations[i];
         return null;
     }
 
@@ -639,17 +625,18 @@ class TidRenderer {
             }
 
             // 分岐線の駅の番線
-            [[KOSEI_STATIONS_MAP, "Kosei_Up", "湖西線"],
-             [FUKUCHI_STATIONS_MAP, "Fukuchi_Up", "JR宝塚線"],
-             [TOZAI_STATIONS_MAP, "Tozai_Up", "JR東西線"],
-             [AKO_STATIONS_MAP, "Ako_Up", "赤穂線"],
-             [tidGroupStationMap("嵯峨野線"), "Sagano_Up", "嵯峨野線"]].forEach(def => {
-                const n = def[0][i];
-                if (!n || tY[def[1]] === undefined) return;
+            BRANCH_LINES.forEach(L => {
+                let n = L.stations[i];
+                if (L.key === "sagano" && i === SAGANO_JUNCTION_IDX) n = SAGANO_KYOTO_KEY;
+                const rowId = L.prefix + "_Up";
+                if (!n || tY[rowId] === undefined) return;
+                /* 新しい線区で、本線・別の線区の駅 (大阪・京橋・天王寺 …) は、その駅の配線・予告を
+                   この帯にもう一度描かない (配線図を取り込むまで。layoutFor と同じ) */
+                if (L.isNew && stationBranchLine(n) !== L.key) return;
                 this.drawJunctions(ctx, n, x);
-                this.drawStationLanes(ctx, n, x, tY[def[1]], true);
+                this.drawStationLanes(ctx, n, x, tY[rowId], true);
                 // 京都の嵯峨野線ホームの予告は「京都」の名前で引く
-                this.drawPredictions(ctx, n === SAGANO_KYOTO_KEY ? "京都" : n, x, def[2]);
+                this.drawPredictions(ctx, n === SAGANO_KYOTO_KEY ? "京都" : n, x, L.tidGroup);
             });
 
             /* 駅名札は最後に描く (線路・ホーム・列車表示の上に出す)。
@@ -1028,6 +1015,11 @@ class TidRenderer {
                 if (this.trackY["Kosei_Up"] === undefined) continue;
                 y = this.trackY["Kosei_Up"] + 30;
             }
+            else if (BRANCH_LINE_BY_PREFIX[dep.line] && BRANCH_LINE_BY_PREFIX[dep.line].isNew) {
+                // 新しい線区の留置場。その線区を表示していなければ出さない
+                if (this.trackY[dep.line + "_Up"] === undefined) continue;
+                y = this.trackY[dep.line + "_Up"] + 30;
+            }
             else if (name === "宮原操") {
                 // 宮原操の構内 (drawHoppoFeatures) の上に出す。北方貨物線を表示していなければ出さない
                 if (this.trackY["Down_Hoppo"] === undefined) continue;
@@ -1254,7 +1246,7 @@ class TidRenderer {
             /* ★分岐線の駅 (京橋など) の番線表は Up_Out/Down_Out で持っているが、線路図の行は Tozai_Up などなので読み替える。
                  読み替えずに本線の行の高さを使っていたため、京橋の引上線が東海道本線の上に描かれていた (2026-10) */
             const bl = stationBranchLine(stName);
-            const pre = { tozai: "Tozai", fukuchi: "Fukuchi", kosei: "Kosei", ako: "Ako", sagano: "Sagano" }[bl];
+            const pre = BRANCH_LINE_BY_KEY[bl] ? BRANCH_LINE_BY_KEY[bl].prefix : undefined;
             const rowOf = (t) => pre ? (pre + (/^Up_/.test(t) ? "_Up" : "_Down")) : t;
             const ys = tids.map(t => this.trackY[rowOf(t)]).filter(y => y !== undefined);
             if (!ys.length) return;

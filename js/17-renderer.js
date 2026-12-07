@@ -161,12 +161,11 @@ class Renderer {
             }
             if (i === W(39)) { addSt("宮原操", x, tY["Up_Hoppo"] - 20); addSt("宮原操", x, tY["Down_Hoppo"] + 30); }
 
-            if (KOSEI_STATIONS_MAP[i])   addSt(KOSEI_STATIONS_MAP[i],   x, (tY["Kosei_Up"] + tY["Kosei_Down"]) / 2);
-            if (FUKUCHI_STATIONS_MAP[i]) addSt(FUKUCHI_STATIONS_MAP[i], x, (tY["Fukuchi_Up"] + tY["Fukuchi_Down"]) / 2);
-            if (TOZAI_STATIONS_MAP[i])   addSt(TOZAI_STATIONS_MAP[i],   x, (tY["Tozai_Up"] + tY["Tozai_Down"]) / 2);
-            if (AKO_STATIONS_MAP[i])     addSt(AKO_STATIONS_MAP[i],     x, (tY["Ako_Up"] + tY["Ako_Down"]) / 2);
-            if (SAGANO_STATIONS_MAP[i])  addSt(SAGANO_STATIONS_MAP[i],  x, (tY["Sagano_Up"] + tY["Sagano_Down"]) / 2);
-            if (i === SAGANO_JUNCTION_IDX) addSt("京都", x, (tY["Sagano_Up"] + tY["Sagano_Down"]) / 2);
+            // 分岐線の駅 (js/03-stations.js の BRANCH_LINES)。嵯峨野線の京都も京都の札にする
+            BRANCH_LINES.forEach(L => {
+                const n = L.stations[i] || (L.key === "sagano" && i === SAGANO_JUNCTION_IDX ? "京都" : null);
+                if (n) addSt(n, x, (tY[L.prefix + "_Up"] + tY[L.prefix + "_Down"]) / 2);
+            });
         });
 
         // 貨物ターミナルの名札 (押すと発車標)
@@ -250,6 +249,9 @@ class Renderer {
             cy = tY["Kosei_Down"] + totalHeight / 2 + 30;
         } else if (dep.line === "Sagano") {
             cy = tY["Sagano_Down"] - totalHeight / 2 - 20;
+        } else if (BRANCH_LINE_BY_PREFIX[dep.line] && tY[dep.line + "_Down"] !== undefined) {
+            // 新しい線区の留置場は、その線区の段の下
+            cy = tY[dep.line + "_Down"] + totalHeight / 2 + 30;
         }
         return { cx: cx, cy: cy, totalHeight: totalHeight, startY: cy - totalHeight / 2 + boxH / 2 };
     }
@@ -287,21 +289,10 @@ class Renderer {
             if (trk.id.includes("Hoppo")) {
                 sX = 100 + (W(36) * UNITS_PER_STATION) * BLOCK_WIDTH;
                 eX = 100 + (W(44) * UNITS_PER_STATION) * BLOCK_WIDTH;
-            } else if (trk.id.includes("Kosei")) {
-                sX = 100 + (W(56) * UNITS_PER_STATION) * BLOCK_WIDTH;
-                eX = 100 + (W(83) * UNITS_PER_STATION) * BLOCK_WIDTH;
-            } else if (trk.id.includes("Fukuchi")) {
-                sX = 100 + (W(23) * UNITS_PER_STATION) * BLOCK_WIDTH;
-                eX = 100 + (W(36) * UNITS_PER_STATION) * BLOCK_WIDTH;
-            } else if (trk.id.includes("Tozai")) {
-                sX = 100 + (W(36) * UNITS_PER_STATION) * BLOCK_WIDTH;
-                eX = 100 + (TOZAI_EAST_IDX * UNITS_PER_STATION) * BLOCK_WIDTH;
-            } else if (trk.id.includes("Ako")) {
-                sX = 100 + (AKO_WEST_IDX * UNITS_PER_STATION) * BLOCK_WIDTH;
-                eX = 100 + (AKO_JUNCTION_IDX * UNITS_PER_STATION) * BLOCK_WIDTH;
-            } else if (trk.id.includes("Sagano")) {
-                sX = 100 + (SAGANO_WEST_IDX * UNITS_PER_STATION) * BLOCK_WIDTH;
-                eX = 100 + (SAGANO_JUNCTION_IDX * UNITS_PER_STATION) * BLOCK_WIDTH;
+            } else if (branchLineOfTrack(trk.id)) {
+                const L = branchLineOfTrack(trk.id);
+                sX = 100 + (L.lo * UNITS_PER_STATION) * BLOCK_WIDTH;
+                eX = 100 + (L.hi * UNITS_PER_STATION) * BLOCK_WIDTH;
             } else if (trk.id.includes("In")) {
                 sX = 100 + (STATION_MAP["西明石"] * UNITS_PER_STATION) * BLOCK_WIDTH;
                 eX = 100 + (STATION_MAP["草津"] * UNITS_PER_STATION) * BLOCK_WIDTH;
@@ -367,32 +358,16 @@ class Renderer {
 
             this.drawStationTracksStatic(ctx, x, tY["Up_Out"], tY["Up_In"], tY["Down_In"], tY["Down_Out"], st.name);
 
-            if (KOSEI_STATIONS_MAP[i]) {
-                const kName = KOSEI_STATIONS_MAP[i];
-                this.drawStationBox(ctx, kName, x, (tY["Kosei_Up"] + tY["Kosei_Down"]) / 2);
-                this.drawStationTracksStatic(ctx, x, tY["Kosei_Up"], tY["Kosei_Up"], tY["Kosei_Down"], tY["Kosei_Down"], kName);
-            }
-            if (FUKUCHI_STATIONS_MAP[i]) {
-                const fName = FUKUCHI_STATIONS_MAP[i];
-                this.drawStationBox(ctx, fName, x, (tY["Fukuchi_Up"] + tY["Fukuchi_Down"]) / 2);
-                this.drawStationTracksStatic(ctx, x, tY["Fukuchi_Up"], tY["Fukuchi_Up"], tY["Fukuchi_Down"], tY["Fukuchi_Down"], fName);
-            }
-            if (TOZAI_STATIONS_MAP[i]) {
-                const tName = TOZAI_STATIONS_MAP[i];
-                this.drawStationBox(ctx, tName, x, (tY["Tozai_Up"] + tY["Tozai_Down"]) / 2);
-                this.drawStationTracksStatic(ctx, x, tY["Tozai_Up"], tY["Tozai_Up"], tY["Tozai_Down"], tY["Tozai_Down"], tName);
-            }
-            if (AKO_STATIONS_MAP[i]) {
-                const aName = AKO_STATIONS_MAP[i];
-                this.drawStationBox(ctx, aName, x, (tY["Ako_Up"] + tY["Ako_Down"]) / 2);
-                this.drawStationTracksStatic(ctx, x, tY["Ako_Up"], tY["Ako_Up"], tY["Ako_Down"], tY["Ako_Down"], aName);
-            }
-            /* 嵯峨野線。京都は頭端式の 31〜33番 (「京都 嵯峨野線」の札で描く) */
-            if (SAGANO_STATIONS_MAP[i] || i === SAGANO_JUNCTION_IDX) {
-                const sName = SAGANO_STATIONS_MAP[i] || SAGANO_KYOTO_KEY;
-                this.drawStationBox(ctx, sName === SAGANO_KYOTO_KEY ? "京都 (嵯峨野線)" : sName, x, (tY["Sagano_Up"] + tY["Sagano_Down"]) / 2);
-                this.drawStationTracksStatic(ctx, x, tY["Sagano_Up"], tY["Sagano_Up"], tY["Sagano_Down"], tY["Sagano_Down"], sName);
-            }
+            /* 分岐線の駅 (js/03-stations.js の BRANCH_LINES)。
+               嵯峨野線の京都は頭端式の 31〜33番 (「京都 嵯峨野線」の札で描く) */
+            BRANCH_LINES.forEach(L => {
+                let n = L.stations[i];
+                if (L.key === "sagano" && i === SAGANO_JUNCTION_IDX) n = SAGANO_KYOTO_KEY;
+                if (!n) return;
+                const yU = tY[L.prefix + "_Up"], yD = tY[L.prefix + "_Down"];
+                this.drawStationBox(ctx, n === SAGANO_KYOTO_KEY ? "京都 (嵯峨野線)" : (L.isNew && L.platKeys && L.platKeys[n] ? n + " (" + L.name + ")" : n), x, (yU + yD) / 2);
+                this.drawStationTracksStatic(ctx, x, yU, yU, yD, yD, L.platKeys && L.platKeys[n] ? L.platKeys[n] : n);
+            });
         });
     }
 
@@ -626,7 +601,8 @@ class Renderer {
                     ? !!stationBranchLine(stName) : false;
                 let laneY = null;
                 if (stName && STATION_PLATFORM_RULES[stName] &&
-                    (b.isStation || b.hoppoStationName) && !onBranch && !isSaganoTrack(t.trackId)) {
+                    (b.isStation || b.hoppoStationName) && !onBranch && !isSaganoTrack(t.trackId) &&
+                    !(branchLineOfTrack(t.trackId) && branchLineOfTrack(t.trackId).isNew)) {   // 新しい線区の列車はその線区の段に描く
                     laneY = stationLaneY(stName, t.trackId, t.lane,
                                          tY["Up_Out"], tY["Up_In"], tY["Down_In"], tY["Down_Out"]);
                 }

@@ -44,6 +44,30 @@ class TrackManager {
         // 赤穂線は JR宝塚線・JR東西線と横位置が重ならないので同じ段に描く
         this.trackY["Ako_Up"] = this.trackY["Fukuchi_Up"];
         this.trackY["Ako_Down"] = this.trackY["Fukuchi_Down"];
+        /* 2026-12 に足した線区 (js/03-stations.js の BRANCH_LINES の row)。JR東西線・学研都市線の下に並べる。
+             環状線 京橋方 (外回り が上・内回り) → 環状線 西九条方 (内回り・外回り が下)
+               … 2段ずつを上下に重ね、外回りを外側にして両端 (大阪・天王寺) を丸くつなぐ (長円)
+             阪和線・桜島線 → 大和路線・関西空港線 → おおさか東線・奈良線・羽衣線
+           草津線は嵯峨野線の段 (row: "sagano") を使う。
+           同じ段の線区どうしは横位置が重ならない。 */
+        const NEW_ROWS = [["loopE", 90], ["loopW", 90], ["hanwa", 110], ["yamatoji", 110], ["higashi", 110]];
+        // 放出の電留線 (学研都市線の下に描く) の下から始める
+        if (BRANCH_LINES.some(L => L.isNew && L.row !== "sagano")) currentY += 140;
+        NEW_ROWS.forEach(([row, inner]) => {
+            const lines = BRANCH_LINES.filter(L => L.isNew && L.row === row);
+            if (!lines.length) return;
+            // _Up を上に描く (環状線は 外回り 京橋方 / 内回り 京橋方 / 内回り 西九条方 / 外回り 西九条方 の順になる)
+            lines.forEach(L => {
+                this.trackY[L.prefix + "_Up"] = currentY;
+                this.trackY[L.prefix + "_Down"] = currentY + inner;
+            });
+            // 環状線の2つの半分のあいだは狭く (駅名の札は外側に出す)、ほかの線区のあいだは札と電留線のぶん広く
+            currentY += inner + (row === "loopE" ? 110 : 230);
+        });
+        BRANCH_LINES.filter(L => L.isNew && L.row === "sagano").forEach(L => {
+            this.trackY[L.prefix + "_Up"] = this.trackY["Sagano_Up"];
+            this.trackY[L.prefix + "_Down"] = this.trackY["Sagano_Down"];
+        });
         /* 貨物ターミナルの着発線。旅客向けの線路図では北方貨物線 (下) と湖西線のあいだに
            構内を描く (js/17-renderer.js の drawFreightTerminals)。
            ターミナルどうし・ほかの線区とは横位置が重ならない。 */
@@ -82,8 +106,8 @@ class TrackManager {
         /* JR東西線 (尼崎 〜 京橋) と、そこから直通する学研都市線 (片町線) の
            鴫野 〜 木津。駅は js/03-stations.js の TOZAI_STATIONS_MAP から取る
            (レーン数は番線の定義から決まるので、ここでは既定値だけ)。 */
-        const TOZAI_STATIONS = {};
-        for (const k in TOZAI_STATIONS_MAP) TOZAI_STATIONS[k] = { name: TOZAI_STATIONS_MAP[k], lanes: 1 };
+        /* 番線の書き起こしが無い駅のレーン数 (下の branchLanes の fallback)。表に無い線区・駅は1 */
+        const BRANCH_FALLBACK_LANES = { kosei: KOSEI_STATIONS, fukuchi: FUKUCHI_STATIONS };
 
         /* 分岐線の駅のレーン数。
            ★番線の定義 (js/03-stations.js の stationBranchLanes) から取る。
@@ -106,14 +130,9 @@ class TrackManager {
                 let stationX = 100 + (i * UNITS_PER_STATION) * BLOCK_WIDTH;
                 let isHoppo = trk.id.includes("Hoppo");
                 let validHoppo = (i >= W(36) && i <= W(44));
-                let isKosei = trk.id.includes("Kosei");
-                let validKosei = (i >= W(56) && i <= W(83));
-                // ★追加: 有効範囲の判定
-                let isFukuchi = trk.id.includes("Fukuchi");
-                let validFukuchi = (i >= W(23) && i <= W(36));
-                let isTozai = trk.id.includes("Tozai");
-                let validTozai = (i >= W(36) && i <= TOZAI_EAST_IDX);
-                /* ★内側線 (電車線) があるのは複々線の西明石〜草津だけ。
+                /* 分岐線 (湖西線・JR宝塚線 …) の線路は、js/03-stations.js の BRANCH_LINES の
+                   範囲 [lo, hi] の中だけに実体がある。範囲の外はプレースホルダにする。
+                   ★内側線 (電車線) があるのは複々線の西明石〜草津だけ。
                    それより西・東は複線で、内側線という線路は存在しない。
                    以前は全線にわたって内側線のブロックを作っていたため、
                      ・配線略図に無い線路が線路図上に生まれる
@@ -121,20 +140,16 @@ class TrackManager {
                      ・駅の番線と線路の数が合わない (栗東・彦根など46駅)
                    という食い違いが出ていた。
                    湖西線などと同じく、範囲外はプレースホルダにする。 */
-                let isAko = trk.id.indexOf("Ako") === 0;
-                let validAko = (i >= AKO_WEST_IDX && i <= AKO_JUNCTION_IDX);
-                let isSagano = trk.id.indexOf("Sagano") === 0;
-                let validSagano = (i >= SAGANO_WEST_IDX && i <= SAGANO_JUNCTION_IDX);
+                const bLine = branchLineOfTrack(trk.id);
+                const inBranch = (k) => k >= bLine.lo && k <= bLine.hi;
                 /* 播州赤穂の位置 (インデックス0) は赤穂線だけ。本線の線路は上郡で終わる。 */
-                let isMainRow = !isKosei && !isFukuchi && !isTozai && !isAko && !isSagano;
+                let isMainRow = !bLine;
                 let mainGap = isMainRow && !!STATIONS[i].branchOnly;
                 let isInner = trk.id.includes("In") && !isHoppo;
                 let validInner = (i >= STATION_MAP["西明石"] && i <= STATION_MAP["草津"]);
 
                 // ★修正: 範囲外はプレースホルダ(-1000)にする判定を拡張
-                if ((isHoppo && !validHoppo) || (isKosei && !validKosei) ||
-                    (isFukuchi && !validFukuchi) || (isTozai && !validTozai) ||
-                    (isInner && !validInner) || (isAko && !validAko) || (isSagano && !validSagano) || mainGap) {
+                if ((isHoppo && !validHoppo) || (bLine && !inBranch(i)) || (isInner && !validInner) || mainGap) {
                     trackBlocks.push({ index: trackBlocks.length, trackId: trk.id, isStation: false, x: -1000, y: this.trackY[trk.id], lanes: [null] });
                     if (i < STATIONS.length - 1) {
                         for (let k = 1; k <= BLOCKS_PER_STATION_GAP; k++) {
@@ -155,50 +170,21 @@ class TrackManager {
                     if (i === W(39)) { stName = "宮原操"; laneCount = 2; specialStation = true; } 
                     else if (i === W(41)) { stName = "吹田貨"; laneCount = 4; specialStation = true; } 
                     else { stName = ""; laneCount = 1; }
-                } else if (isKosei) {
-                    if (i === W(56)) { stName = "山科"; laneCount = 1; specialStation = true; }
-                    else if (i === W(83)) { stName = "近江塩津"; laneCount = 1; specialStation = true; }
-                    else if (KOSEI_STATIONS[i]) {
-                        stName = KOSEI_STATIONS[i].name;
-                        laneCount = branchLanes(stName, trk.id, KOSEI_STATIONS[i].lanes);
+                } else if (bLine) {
+                    if (bLine.ends[i]) {
+                        // 本線と共用の駅 (山科・尼崎・相生・京都など)。レーン数は登録表のとおり
+                        stName = bLine.ends[i].name; laneCount = bLine.ends[i].lanes; specialStation = true;
+                    } else if (bLine.stations[i]) {
+                        stName = bLine.stations[i];
+                        /* 新しい線区で、別の線区・本線の番線の定義を持つ駅 (京橋・鴫野・放出・木津・天王寺 …) は、
+                           その定義を借りると別の線区の番線が生えるので、配線図を取り込むまで1線にしておく */
+                        const ownRule = !bLine.isNew || stationBranchLine(stName) === bLine.key;
+                        laneCount = ownRule ? branchLanes(stName, trk.id, BRANCH_FALLBACK_LANES[bLine.key] && BRANCH_FALLBACK_LANES[bLine.key][i]
+                                                          ? BRANCH_FALLBACK_LANES[bLine.key][i].lanes : 1) : 1;
                         specialStation = true;
                     } else {
-                        stName = "湖西線通過"; laneCount = 1; specialStation = true;
+                        stName = bLine.pass; laneCount = 1; specialStation = true;
                     }
-                // ★追加: 福知山線・東西線の駅名とレーン割り当て
-                } else if (isFukuchi) {
-                    if (i === W(36)) { stName = "尼崎"; laneCount = 1; specialStation = true; }
-                    else if (FUKUCHI_STATIONS[i]) {
-                        stName = FUKUCHI_STATIONS[i].name;
-                        laneCount = branchLanes(stName, trk.id, FUKUCHI_STATIONS[i].lanes);
-                        specialStation = true;
-                    }
-                    else { stName = "福知山線通過"; laneCount = 1; specialStation = true; }
-                } else if (isAko) {
-                    if (i === AKO_JUNCTION_IDX) { stName = "相生"; laneCount = 1; specialStation = true; }
-                    else if (AKO_STATIONS_MAP[i]) {
-                        stName = AKO_STATIONS_MAP[i];
-                        laneCount = branchLanes(stName, trk.id, 1);
-                        specialStation = true;
-                    }
-                    else { stName = "赤穂線通過"; laneCount = 1; specialStation = true; }
-                } else if (isSagano) {
-                    /* 京都は頭端式の 30〜33番 (本線の番線とは別のレーン。shareStationLanes で上下共有にする) */
-                    if (i === SAGANO_JUNCTION_IDX) { stName = "京都"; laneCount = 4; specialStation = true; }
-                    else if (SAGANO_STATIONS_MAP[i]) {
-                        stName = SAGANO_STATIONS_MAP[i];
-                        laneCount = branchLanes(stName, trk.id, 1);
-                        specialStation = true;
-                    }
-                    else { stName = "嵯峨野線通過"; laneCount = 1; specialStation = true; }
-                } else if (isTozai) {
-                    if (i === W(36)) { stName = "尼崎"; laneCount = 1; specialStation = true; }
-                    else if (TOZAI_STATIONS[i]) {
-                        stName = TOZAI_STATIONS[i].name;
-                        laneCount = branchLanes(stName, trk.id, TOZAI_STATIONS[i].lanes);
-                        specialStation = true;
-                    }
-                    else { stName = "東西線通過"; laneCount = 1; specialStation = true; }
                 } else {
                     /* 本線のレーン数。
                        ★数え方は js/03-stations.js の stationMainLaneCount() に
@@ -210,7 +196,7 @@ class TrackManager {
                 }
 
                 // ★修正: 追加した路線の除外条件を反映しつつ blockY を適用
-                if (stName === "向日町操" && !isHoppo && !isKosei && !isFukuchi && !isTozai) {
+                if (stName === "向日町操" && !isHoppo && !bLine) {
                     // レーン数は js/03-stations.js の1か所から取る (線路図と揃える)
                     trackBlocks.push({ index: trackBlocks.length, trackId: trk.id, stationIdx: i, isStation: true, x: stationX, y: blockY, lanes: new Array(laneCount).fill(null), hoppoStationName: "向日町操" });
                 } else {
@@ -230,12 +216,8 @@ class TrackManager {
                        端の駅から先はプレースホルダにして、線区の端として扱う
                        (js/12-train-move.js の endOfLineStop)。 */
                     const nextValid = !((isHoppo && !(i + 1 >= W(36) && i + 1 <= W(44))) ||
-                                        (isKosei && !(i + 1 >= W(56) && i + 1 <= W(83))) ||
-                                        (isFukuchi && !(i + 1 >= W(23) && i + 1 <= W(36))) ||
-                                        (isTozai && !(i + 1 >= W(36) && i + 1 <= TOZAI_EAST_IDX)) ||
+                                        (bLine && !inBranch(i + 1)) ||
                                         (isInner && !(i + 1 >= STATION_MAP["西明石"] && i + 1 <= STATION_MAP["草津"])) ||
-                                        (isAko && !(i + 1 >= AKO_WEST_IDX && i + 1 <= AKO_JUNCTION_IDX)) ||
-                                        (isSagano && !(i + 1 >= SAGANO_WEST_IDX && i + 1 <= SAGANO_JUNCTION_IDX)) ||
                                         (isMainRow && STATIONS[i + 1] && STATIONS[i + 1].branchOnly));
                     // ★修正: 斜め補間を行わず、純粋に一定のY座標（尼崎だけ本線）でブロックを生成する
                     for (let k = 1; k <= BLOCKS_PER_STATION_GAP; k++) {

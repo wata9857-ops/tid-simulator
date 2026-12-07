@@ -111,8 +111,8 @@ Train.prototype.terminalCrossArrival = function (nextBlock) {
  */
 function sameSideTrackFor(trackId, dir, stIdx) {
     let tid;
-    if (/^(Kosei|Fukuchi|Tozai|Ako|Sagano)_/.test(trackId)) {
-        tid = trackId.replace(/_(Up|Down)$/, dir === 1 ? "_Up" : "_Down");
+    if (isBranchTrack(trackId)) {
+        tid = lineTrackId(trackId, dir);
     } else if (trackId.indexOf("Hoppo") >= 0) {
         tid = (dir === 1) ? "Up_Hoppo" : "Down_Hoppo";
     } else {

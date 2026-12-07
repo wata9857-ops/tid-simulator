@@ -82,6 +82,7 @@ function recLineName(trackId, stIdx) {
     if (trackId.indexOf("Fukuchi") === 0) return "福知山線 (JR宝塚線)";
     if (trackId.indexOf("Tozai") === 0) return "JR東西線・片町線";
     if (trackId.indexOf("Hoppo") >= 0) return "東海道本線 (北方貨物線)";
+    { const bl = branchLineOfTrack(trackId); if (bl && bl.isNew) return bl.name; }
     if (/^Frt_/.test(trackId)) return "貨物ターミナル構内";
     const i = (stIdx === undefined || stIdx === null) ? -1 : stIdx;
     if (i >= 0 && i <= STATION_MAP["神戸"]) return "山陽本線 (JR神戸線)";

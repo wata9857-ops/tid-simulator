@@ -526,7 +526,7 @@ Train.prototype.tryConvertDeadhead = function (stName) {
              rerouteToOuter が次の駅で試し直す。 */
         if (!asRev) {   // 営業列車にした場合は、ふだんの普通と同じ線路を走る
             this.rerouteToOuter = true;
-            if (!/Kosei|Fukuchi|Tozai|Sagano|Hoppo/.test(this.trackId) &&
+            if (!isBranchTrack(this.trackId) && this.trackId.indexOf("Hoppo") < 0 &&
                 this.trackId.indexOf("In") >= 0) {
                 this.attemptTrackSwitch(this.trackId.replace("In", "Out"), 20, true);
             }

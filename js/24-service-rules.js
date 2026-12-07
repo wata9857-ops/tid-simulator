@@ -334,7 +334,7 @@ const KYOTO_EARLY_RAPID = { fromH: 5 + 21 / 60, toH: 8 + 5 / 60, stops: ["長岡
 /** 朝の京都発の快速か。京都 (の手前) でいるべき線路を決めるときに1回だけ決め、列車番号ごとに覚える */
 function kyotoEarlyRapid(train, stIdx, hour) {
     if (!train || train.type !== "快速" || train.dir !== -1 || globalThis.__NO_KYOTO_EARLY) return false;
-    if (/Kosei|Fukuchi|Tozai|Sagano|Hoppo/.test(train.trackId || "")) return false;
+    if (isBranchTrack(train.trackId) || (train.trackId || "").indexOf("Hoppo") >= 0) return false;
     if (train.kyotoEarlyNo === train.trainNo) return true;
     if (stIdx !== STATION_MAP["京都"] || train.kyotoEarlyChecked === train.trainNo) return false;
     train.kyotoEarlyChecked = train.trainNo;
@@ -348,7 +348,7 @@ function kyotoEarlyRapid(train, stIdx, hour) {
 function serviceTrackIdAt(train, stIdx, hour, baseTrackId) {
     const tid = baseTrackId || train.trackId;
     // 分岐線・北方貨物線はこの規則の対象外
-    if (/Kosei|Fukuchi|Tozai|Ako|Sagano|Hoppo/.test(tid)) return tid;
+    if (isBranchTrack(tid) || tid.indexOf("Hoppo") >= 0) return tid;
     const head = (tid.indexOf("Up") === 0) ? "Up_" : "Down_";
     /* 指令の着発番線変更で、手前の駅で外側線⇔内側線を移る予約があれば、その区間は予約の線路を走る
        (js/13-train-hold.js の reservationTrackAt。例: 下り外の新快速を甲子園口 2番へ → 尼崎から下り内) */

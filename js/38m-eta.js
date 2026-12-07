@@ -437,17 +437,12 @@ const DEP_BOARD_MAIN_TRACKS = ["Up_In", "Up_Out", "Down_In", "Down_Out", "Up_Hop
 
 /** 線路の名前 → 線の種類 ("main" / "kosei" / "fukuchi" / "tozai" / "ako" / "sagano") */
 function depBoardFamily(tid) {
-    const m = /^(Kosei|Fukuchi|Tozai|Ako|Sagano)_/.exec(tid || "");
-    return m ? m[1].toLowerCase() : "main";
+    return lineOfTrack(tid) || "main";
 }
 /** 分岐線の駅の表 (本線のインデックス → 駅名。js/03-stations.js) */
 function depBoardBranchMap(fam) {
-    if (fam === "kosei") return typeof KOSEI_STATIONS_MAP !== "undefined" ? KOSEI_STATIONS_MAP : null;
-    if (fam === "fukuchi") return typeof FUKUCHI_STATIONS_MAP !== "undefined" ? FUKUCHI_STATIONS_MAP : null;
-    if (fam === "tozai") return typeof TOZAI_STATIONS_MAP !== "undefined" ? TOZAI_STATIONS_MAP : null;
-    if (fam === "ako") return typeof AKO_STATIONS_MAP !== "undefined" ? AKO_STATIONS_MAP : null;
-    if (fam === "sagano") return typeof SAGANO_STATIONS_MAP !== "undefined" ? SAGANO_STATIONS_MAP : null;
-    return null;
+    const L = BRANCH_LINE_BY_KEY[fam];
+    return L ? L.stations : null;
 }
 /** 分岐線の駅の位置 (本線のインデックスと同じ目盛り)。その線の駅でなければ undefined */
 function depBoardBranchPos(fam, name) {

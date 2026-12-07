@@ -13,6 +13,9 @@
    赤穂線は相生の先で本線 (上郡方) と同じ横位置を別の線路で走るので、
    JR宝塚線・湖西線と同じく「分岐線」として持つ。 */
 const WEST_SHIFT = 9;
+/* ★NEW_LINES_ON … 2026-12 の新しい線区 (阪和線・大和路線 …。BRANCH_LINES の isNew) を有効にするか。
+     登録表への書き換えだけを先に入れて、既存の線区の動きが変わらないことを確かめるために置いた */
+const NEW_LINES_ON = false;
 /** 姫路を 0 としたときのインデックスを、実際のインデックスに直す */
 function W(n) { return n + WEST_SHIFT; }
 /** 数字のキーを持つ表のキーを WEST_SHIFT だけずらす */
@@ -362,7 +365,7 @@ function singleUnitAt(trackId, blockIndex) {
     return null;
 }
 const TOTAL_WIDTH = (STATIONS.length * UNITS_PER_STATION * BLOCK_WIDTH) + 200;
-const CANVAS_HEIGHT = 1540;   // 嵯峨野線の2段ぶん (240) 広げた
+const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 1680 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
 const INTERVALS = { "普通": 650, "快速": 1250, "新快速": 1100, "特急": 5400, "貨物": 1600, "回送": 7200 };
 /* ★回送は新快速と同じ格 (利用者の指摘 ⑤)。以前は 7 で何よりも先に通していたが、
      逆に新快速と同格にしておかないと「新快速が来るから回送が待避する」「回送が来るから新快速が待つ」の
@@ -444,6 +447,230 @@ function isSaganoTrack(trackId) { return /^Sagano_/.test(trackId || ""); }
 /** 番線の表を引くときの駅の名前。京都の嵯峨野線の線路は「京都 嵯峨野線」(31〜33番) を見る */
 function platKey(stName, trackId) {
     return (stName === "京都" && isSaganoTrack(trackId)) ? SAGANO_KYOTO_KEY : stName;
+}
+
+/* ------------------------------------------------------------------ 新しく足す線区の駅 (2026-12)
+
+   阪和線・大和路線・奈良線・大阪環状線・桜島線・おおさか東線・草津線。
+   どれも本線と同じインデックスの目盛りに置く (1駅 = 1インデックス)。
+   乗り換えのできる駅は、できるだけ同じインデックスに置いて縦にそろえる。
+     天王寺[59] … 環状線・大和路線・阪和線     久宝寺[63] … 大和路線・おおさか東線
+     新今宮[58]・今宮[57] … 環状線・大和路線  西九条[53] … 環状線・桜島線
+     鴫野[54]・放出[55] … 学研都市線・おおさか東線   木津[76] … 学研都市線・大和路線・奈良線
+     大阪[47] … 本線・環状線   新大阪[48] … 本線・おおさか東線   草津[71] … 本線・草津線
+   ★そろわない駅が2つある (どちらも利用者と相談して決めた)。
+     京橋 … 東西線は 53、環状線は 52。尼崎〜京橋〜(環状線)〜天王寺〜(大和路線)〜木津 の駅数が、
+             尼崎〜京橋〜(学研都市線)〜木津 より1駅多く、両方をそろえる置き方が無い。
+             環状線と東西線のあいだに直通の線路は無いので、京橋は環状線の側を1つずらす。
+     京都 … 奈良線は木津[76] から右へ伸ばし、京都は 94 (本線の京都[64] とはつながない)。
+   ★STATION_MAP には、まだ入っていない駅名だけを入れる (京橋・京都は東西線・本線のまま)。
+     環状線の京橋・奈良線の京都を引くときは lineStationIdx(線区, 駅名) を使う。 */
+const LOOP_E_STATIONS_MAP = { 47: "大阪", 49: "天満", 50: "桜ノ宮", 52: "京橋", 53: "大阪城公園", 54: "森ノ宮",
+    55: "玉造", 56: "鶴橋", 57: "桃谷", 58: "寺田町", 59: "天王寺" };
+const LOOP_W_STATIONS_MAP = { 47: "大阪", 49: "福島", 51: "野田", 53: "西九条", 54: "弁天町", 55: "大正",
+    56: "芦原橋", 57: "今宮", 58: "新今宮", 59: "天王寺" };
+const YAMATOJI_STATIONS_MAP = { 56: "JR難波", 57: "今宮", 58: "新今宮", 59: "天王寺", 60: "東部市場前", 61: "平野",
+    62: "加美", 63: "久宝寺", 64: "八尾", 65: "志紀", 66: "柏原", 67: "高井田", 68: "河内堅上", 69: "三郷",
+    70: "王寺", 71: "法隆寺", 72: "大和小泉", 73: "郡山", 74: "奈良", 75: "平城山", 76: "木津" };
+const NARA_STATIONS_MAP = { 76: "木津", 77: "上狛", 78: "棚倉", 79: "玉水", 80: "山城多賀", 81: "山城青谷",
+    82: "長池", 83: "城陽", 84: "新田", 85: "JR小倉", 86: "宇治", 87: "黄檗", 88: "木幡", 89: "六地蔵",
+    90: "桃山", 91: "JR藤森", 92: "稲荷", 93: "東福寺", 94: "京都" };
+const HANWA_STATIONS_MAP = { 59: "天王寺", 60: "美章園", 61: "南田辺", 62: "鶴ケ丘", 63: "長居", 64: "我孫子町",
+    65: "杉本町", 66: "浅香", 67: "堺市", 68: "三国ケ丘", 69: "百舌鳥", 70: "上野芝", 71: "津久野", 72: "鳳",
+    73: "富木", 74: "北信太", 75: "信太山", 76: "和泉府中", 77: "久米田", 78: "下松", 79: "東岸和田",
+    80: "東貝塚", 81: "和泉橋本", 82: "東佐野", 83: "熊取", 84: "日根野", 85: "長滝", 86: "新家",
+    87: "和泉砂川", 88: "和泉鳥取", 89: "山中渓", 90: "紀伊", 91: "六十谷", 92: "紀伊中ノ島", 93: "和歌山" };
+const KANKU_STATIONS_MAP = { 84: "日根野", 85: "りんくうタウン", 86: "関西空港" };
+const HAGOROMO_STATIONS_MAP = { 72: "鳳", 73: "東羽衣" };
+const HIGASHI_STATIONS_MAP = { 48: "新大阪", 49: "南吹田", 50: "JR淡路", 51: "城北公園通", 52: "JR野江",
+    54: "鴫野", 55: "放出", 56: "高井田中央", 57: "JR河内永和", 58: "JR俊徳道", 59: "JR長瀬",
+    60: "衣摺加美北", 62: "新加美", 63: "久宝寺" };
+const SAKURAJIMA_STATIONS_MAP = { 53: "西九条", 54: "安治川口", 55: "ユニバーサルシティ", 56: "桜島" };
+const KUSATSU_STATIONS_MAP = { 71: "草津", 72: "手原", 73: "石部", 74: "甲西", 75: "三雲", 76: "貴生川",
+    77: "甲南", 78: "寺庄", 79: "甲賀", 80: "油日", 81: "柘植" };
+
+/* ------------------------------------------------------------------ 分岐線の登録表
+
+   ■ なぜ持つか
+     分岐線 (湖西線・JR宝塚線 …) を1本足すたびに、線路の範囲・駅名・
+     線路IDの読み替え (Kosei_Up ⇔ Kosei_Down) などを 25 ほどのファイルに
+     書き足していた (嵯峨野線のときで 27 ファイル)。書き漏れると、その線区の列車が
+     本線の列車として扱われ、内側線へ移されたり本線の駅名で経路を引かれたりする。
+     線区ごとの値をここ1か所に集め、各ファイルはこの表を引く。
+   ■ 項目
+     key      … 線区の短い名前 (stationBranchLine・routeLineOf と同じ "kosei" など)
+     prefix   … 線路IDの頭。<prefix>_Up は画面の右へ進む (dir 1)、<prefix>_Down は左へ (dir -1)。
+                 実際の上り・下りとは限らない (upName / downName に書く)
+     name     … 線名 (画面・記録に出す)
+     lo, hi   … 線路のあるインデックスの範囲 (両端を含む)
+     stations … インデックス → 駅名
+     ends     … 本線と共用の駅で、その線区の線路に別のブロックを持つ駅 { idx: { name, lanes } }。
+                 レーン数は番線の定義からではなく、ここに書いた数にする
+     pass     … 駅の無いインデックスのブロックの名前 (「湖西線通過」)
+     upName / downName … <prefix>_Up / _Down の実際の呼び方
+     row      … 新しい線区の段 (js/05-track-manager.js の initLayout)。同じ row の線区は
+                 横位置が重ならないので同じ高さに描く
+     isNew    … 2026-12 に足した線区。番線の書き起こし・列車の運転はまだ無い (README の「新線の配置と残り作業」)
+     tidGroup … Super-TID の線区のまとまり (js/40-tid-theme.js の TID_ROWS の group) */
+const BRANCH_LINES = [
+    { key: "kosei",   prefix: "Kosei",   name: "湖西線",   lo: W(56), hi: W(83), stations: KOSEI_STATIONS_MAP,
+      ends: { [W(56)]: { name: "山科", lanes: 1 }, [W(83)]: { name: "近江塩津", lanes: 1 } }, pass: "湖西線通過",
+      upName: "上り", downName: "下り", tidGroup: "湖西線" },
+    { key: "fukuchi", prefix: "Fukuchi", name: "JR宝塚線", lo: W(23), hi: W(36), stations: FUKUCHI_STATIONS_MAP,
+      ends: { [W(36)]: { name: "尼崎", lanes: 1 } }, pass: "福知山線通過",
+      upName: "上り", downName: "下り", tidGroup: "JR宝塚線" },
+    { key: "tozai",   prefix: "Tozai",   name: "JR東西線", lo: W(36), hi: TOZAI_EAST_IDX, stations: TOZAI_STATIONS_MAP,
+      ends: { [W(36)]: { name: "尼崎", lanes: 1 } }, pass: "東西線通過",
+      upName: "上り", downName: "下り", tidGroup: "JR東西線" },
+    { key: "ako",     prefix: "Ako",     name: "赤穂線",   lo: AKO_WEST_IDX, hi: AKO_JUNCTION_IDX, stations: AKO_STATIONS_MAP,
+      ends: { [AKO_JUNCTION_IDX]: { name: "相生", lanes: 1 } }, pass: "赤穂線通過",
+      upName: "上り", downName: "下り", tidGroup: "赤穂線" },
+    /* 京都は頭端式の 30〜33番 (本線の番線とは別のレーン。shareStationLanes で上下共有にする) */
+    { key: "sagano",  prefix: "Sagano",  name: "嵯峨野線", lo: SAGANO_WEST_IDX, hi: SAGANO_JUNCTION_IDX, stations: SAGANO_STATIONS_MAP,
+      ends: { [SAGANO_JUNCTION_IDX]: { name: "京都", lanes: 4 } }, pass: "嵯峨野線通過",
+      upName: "上り", downName: "下り", tidGroup: "嵯峨野線" },
+
+    /* ---- 2026-12 に足した線区 (番線は仮。配線図を取り込むまで、駅は上下1線ずつ) */
+    /* 大阪環状線は輪なので、大阪[47]〜天王寺[59] を東半分 (京橋側) と西半分 (西九条側) の2つに折りたたむ。
+       両端の大阪・天王寺で、止まらずに向きを変えてもう半分へ移る (LOOP_UTURNS)。
+       外回り (時計回り: 大阪→京橋→天王寺→西九条→大阪) は 東の _Up → 西の _Down、
+       内回り は 西の _Up → 東の _Down。 */
+    { key: "loop_e",  prefix: "LoopE",   name: "大阪環状線", lo: 47, hi: 59, stations: LOOP_E_STATIONS_MAP,
+      ends: { 47: { name: "大阪", lanes: 1 } }, pass: "環状線通過",
+      upName: "外回り", downName: "内回り", row: "loopE", isNew: true, tidGroup: "大阪環状線 (京橋方)" },
+    { key: "loop_w",  prefix: "LoopW",   name: "大阪環状線", lo: 47, hi: 59, stations: LOOP_W_STATIONS_MAP,
+      ends: { 47: { name: "大阪", lanes: 1 } }, pass: "環状線通過",
+      upName: "内回り", downName: "外回り", row: "loopW", isNew: true, tidGroup: "大阪環状線 (西九条方)" },
+    { key: "hanwa",   prefix: "Hanwa",   name: "阪和線",   lo: 59, hi: 93, stations: HANWA_STATIONS_MAP, ends: {},
+      pass: "阪和線通過", upName: "下り", downName: "上り", row: "hanwa", isNew: true, tidGroup: "阪和線・桜島線" },
+    { key: "sakurajima", prefix: "Sakurajima", name: "桜島線 (JRゆめ咲線)", lo: 53, hi: 56, stations: SAKURAJIMA_STATIONS_MAP, ends: {},
+      pass: "桜島線通過", upName: "下り", downName: "上り", row: "hanwa", isNew: true, tidGroup: "阪和線・桜島線" },
+    /* 関西本線は加茂 (名古屋方) が起点なので、木津へ向かう _Up (右) が上り */
+    { key: "yamatoji", prefix: "Yamatoji", name: "大和路線", lo: 56, hi: 76, stations: YAMATOJI_STATIONS_MAP, ends: {},
+      pass: "大和路線通過", upName: "上り", downName: "下り", row: "yamatoji", isNew: true, tidGroup: "大和路線・関西空港線" },
+    { key: "kanku",   prefix: "Kanku",   name: "関西空港線", lo: 84, hi: 86, stations: KANKU_STATIONS_MAP, ends: {},
+      pass: "関西空港線通過", upName: "下り", downName: "上り", row: "yamatoji", isNew: true, tidGroup: "大和路線・関西空港線" },
+    /* おおさか東線の上り・下りは要確認 (仮に新大阪→久宝寺を下りとしている) */
+    { key: "higashi", prefix: "Higashi", name: "おおさか東線", lo: 48, hi: 63, stations: HIGASHI_STATIONS_MAP, ends: {},
+      pass: "おおさか東線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線" },
+    /* 奈良線は京都が起点なので、京都[94] へ向かう _Up (右) が上り */
+    { key: "nara",    prefix: "Nara",    name: "奈良線",   lo: 76, hi: 94, stations: NARA_STATIONS_MAP, ends: {},
+      pass: "奈良線通過", upName: "上り", downName: "下り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線",
+      platKeys: { "京都": "京都 奈良線", "木津": "木津 奈良線" } },
+    { key: "hagoromo", prefix: "Hagoromo", name: "羽衣線", lo: 72, hi: 73, stations: HAGOROMO_STATIONS_MAP, ends: {},
+      pass: "羽衣線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線" },
+    /* 草津線は柘植が起点なので、柘植[81] へ向かう _Up (右) が上り。段は嵯峨野線と共有 (嵯峨野線は 49〜64) */
+    { key: "kusatsu", prefix: "Kusatsu", name: "草津線",   lo: 71, hi: 81, stations: KUSATSU_STATIONS_MAP,
+      ends: { 71: { name: "草津", lanes: 1 } }, pass: "草津線通過",
+      upName: "上り", downName: "下り", row: "sagano", isNew: true, tidGroup: "嵯峨野線" }
+].filter(L => NEW_LINES_ON || !L.isNew);
+const BRANCH_LINE_BY_KEY = {}, BRANCH_LINE_BY_PREFIX = {};
+BRANCH_LINES.forEach(L => { BRANCH_LINE_BY_KEY[L.key] = L; BRANCH_LINE_BY_PREFIX[L.prefix] = L; });
+/* 線路IDの頭を見分ける正規表現 (/^(Kosei|Fukuchi|…)_/ を各所に書かない) */
+const BRANCH_TRACK_RE = new RegExp("^(" + BRANCH_LINES.map(L => L.prefix).join("|") + ")_(Up|Down)$");
+
+/** 分岐線の線路IDなら、その線区の登録 (BRANCH_LINES の要素)。本線・北方貨物線・引上線などは null */
+function branchLineOfTrack(trackId) {
+    const m = BRANCH_TRACK_RE.exec(trackId || "");
+    return m ? BRANCH_LINE_BY_PREFIX[m[1]] : null;
+}
+/** 分岐線の線路か (本線・北方貨物線・貨物ターミナル・引上線は false) */
+function isBranchTrack(trackId) { return BRANCH_TRACK_RE.test(trackId || ""); }
+/** 線路の線区の短い名前 ("kosei" など)。本線などは null */
+function lineOfTrack(trackId) { const L = branchLineOfTrack(trackId); return L ? L.key : null; }
+/**
+ * 同じ線区の、向き dir の線路ID。分岐線でなければ null。
+ * lineOrTrack には線区の短い名前 ("tozai")・線路IDの頭 ("Tozai")・線路ID ("Tozai_Down") のどれでもよい。
+ */
+function lineTrackId(lineOrTrack, dir) {
+    const L = BRANCH_LINE_BY_KEY[lineOrTrack] || BRANCH_LINE_BY_PREFIX[lineOrTrack] || branchLineOfTrack(lineOrTrack);
+    return L ? L.prefix + (dir === 1 ? "_Up" : "_Down") : null;
+}
+/** 分岐線の線路の向き (_Up は 1、_Down は -1) */
+function trackDirOfBranch(trackId) { return /_Up$/.test(trackId) ? 1 : -1; }
+/** その線区の、その駅のインデックス (STATION_MAP と違い、京橋・京都のような同じ名前の駅も線区ごとに引ける) */
+function lineStationIdx(key, name) {
+    const L = BRANCH_LINE_BY_KEY[key];
+    if (!L) return undefined;
+    for (const k in L.stations) if (L.stations[k] === name) return Number(k);
+    for (const k in L.ends) if (L.ends[k].name === name) return Number(k);
+    return undefined;
+}
+// 新しい線区の駅を STATION_MAP に入れる (すでにある駅名はそのまま。上の説明を参照)
+BRANCH_LINES.forEach(L => {
+    if (!L.isNew) return;
+    for (const k in L.stations) if (STATION_MAP[L.stations[k]] === undefined) STATION_MAP[L.stations[k]] = Number(k);
+});
+// 新しい線区の線路 (TRACKS)。_Up が右 (dir 1)
+BRANCH_LINES.forEach(L => {
+    if (!L.isNew) return;
+    TRACKS.push({ id: L.prefix + "_Up", label: L.name + " " + L.upName, dir: 1, line: L.key });
+    TRACKS.push({ id: L.prefix + "_Down", label: L.name + " " + L.downName, dir: -1, line: L.key });
+});
+
+/* 大阪環状線の折り返し無しの乗り移り (輪を2つに折りたたんだ両端)。
+   at の駅に着いた列車は、止まらずに (停車駅なら停車のあと) 向きを変えて to の線路へ進む。 */
+const LOOP_UTURNS = [
+    { at: 59, from: "LoopE_Up",   to: "LoopW_Down" },   // 天王寺: 外回り 京橋方 → 新今宮方
+    { at: 59, from: "LoopW_Up",   to: "LoopE_Down" },   // 天王寺: 内回り 新今宮方 → 寺田町方
+    { at: 47, from: "LoopW_Down", to: "LoopE_Up" },     // 大阪: 外回り 福島方 → 天満方
+    { at: 47, from: "LoopE_Down", to: "LoopW_Up" }      // 大阪: 内回り 天満方 → 福島方
+];
+/** その線路のその駅で、折りたたんだ輪の端の乗り移りがあれば返す */
+function loopUturnAt(trackId, stIdx) {
+    return LOOP_UTURNS.find(u => u.from === trackId && u.at === stIdx) || null;
+}
+
+/* 線区と線区のあいだの直通 (尼崎の JR宝塚線・東西線のような分岐)。新しい線区のぶんだけ。
+   at の駅へ from の線路で入る列車 (またはそこを from の線路で発車する列車) のうち、
+   dests に行先が入っている列車を to の線路へ移す (js/12-train-move.js の lineJunctionTrack)。
+   dests は駅名の配列。線路図の外の行先 (紀伊田辺・加茂など) は各線区の担当が足す。 */
+const _stationsOf = (...maps) => {
+    const out = [];
+    maps.forEach(m => { for (const k in m) if (out.indexOf(m[k]) < 0) out.push(m[k]); });
+    return out;
+};
+const _minus = (arr, ...names) => arr.filter(n => names.indexOf(n) < 0);
+const LOOP_PLACES = _stationsOf(LOOP_E_STATIONS_MAP, LOOP_W_STATIONS_MAP);
+const HANWA_PLACES = _minus(_stationsOf(HANWA_STATIONS_MAP, KANKU_STATIONS_MAP, HAGOROMO_STATIONS_MAP), "天王寺");
+const YAMATOJI_EAST_PLACES = _minus(_stationsOf(YAMATOJI_STATIONS_MAP), "JR難波", "今宮", "新今宮", "天王寺");
+const HIGASHI_PLACES = _stationsOf(HIGASHI_STATIONS_MAP);
+const SAKURAJIMA_PLACES = _minus(_stationsOf(SAKURAJIMA_STATIONS_MAP), "西九条");
+const NARA_PLACES = _minus(_stationsOf(NARA_STATIONS_MAP), "木津");
+const KUSATSU_PLACES = _minus(_stationsOf(KUSATSU_STATIONS_MAP), "草津");
+const LINE_JUNCTIONS = [
+    // 天王寺: 大和路快速 (外回りで京橋方から来て大和路線へ) / 関空快速・紀州路快速 (内回りで西九条方から来て阪和線へ)
+    { at: 59, from: "LoopE_Up", to: "Yamatoji_Up", dests: YAMATOJI_EAST_PLACES },
+    { at: 59, from: "LoopW_Up", to: "Hanwa_Up", dests: HANWA_PLACES },
+    // 天王寺: 大和路線・阪和線から環状線へ (どちらも 新今宮・西九条方へ出る外回り)
+    { at: 59, from: "Yamatoji_Down", to: "LoopW_Down", dests: _minus(LOOP_PLACES, "今宮", "新今宮", "天王寺") },
+    { at: 59, from: "Hanwa_Down", to: "LoopW_Down", dests: _minus(LOOP_PLACES, "天王寺") },
+    // 西九条: 環状線 ⇔ 桜島線
+    { at: 53, from: "LoopW_Up", to: "Sakurajima_Up", dests: SAKURAJIMA_PLACES },
+    { at: 53, from: "Sakurajima_Down", to: "LoopW_Down", dests: _minus(LOOP_PLACES, "西九条") },
+    // 久宝寺: おおさか東線 ⇔ 大和路線 (直通快速 新大阪〜奈良)
+    { at: 63, from: "Higashi_Up", to: "Yamatoji_Up", dests: _minus(YAMATOJI_EAST_PLACES, "東部市場前", "平野", "加美", "久宝寺") },
+    { at: 63, from: "Yamatoji_Down", to: "Higashi_Down", dests: _minus(HIGASHI_PLACES, "久宝寺") },
+    // 木津: 奈良線 ⇔ 大和路線 (みやこ路快速 京都〜奈良)
+    { at: 76, from: "Nara_Down", to: "Yamatoji_Down", dests: ["平城山", "奈良"] },
+    { at: 76, from: "Yamatoji_Up", to: "Nara_Up", dests: NARA_PLACES },
+    // 日根野: 阪和線 ⇔ 関西空港線
+    { at: 84, from: "Hanwa_Up", to: "Kanku_Up", dests: ["りんくうタウン", "関西空港"] },
+    { at: 84, from: "Kanku_Down", to: "Hanwa_Down", dests: _minus(HANWA_PLACES, "日根野", "りんくうタウン", "関西空港").concat(LOOP_PLACES) },
+    // 鳳: 阪和線 ⇔ 羽衣線
+    { at: 72, from: "Hanwa_Up", to: "Hagoromo_Up", dests: ["東羽衣"] },
+    { at: 72, from: "Hagoromo_Down", to: "Hanwa_Down", dests: _minus(HANWA_PLACES, "鳳", "東羽衣").concat(LOOP_PLACES) },
+    // 草津: 本線 (京都方から) ⇔ 草津線
+    { at: 71, from: "Up_Out", to: "Kusatsu_Up", dests: KUSATSU_PLACES },
+    { at: 71, from: "Up_In", to: "Kusatsu_Up", dests: KUSATSU_PLACES },
+    // 草津線から京都方へ (草津止まりは草津線の線路のまま着く。野洲・米原は向きが逆なので入れない)
+    { at: 71, from: "Kusatsu_Down", to: "Down_In",
+      dests: _minus(MAINLINE_EAST_OF_AMAGASAKI, "草津", "野洲", "米原").concat(["尼崎", "神戸", "西明石", "姫路"]) }
+];
+/** at の駅で from の線路にいる (入る) 列車が、行先 dest のとき移る線路。無ければ null */
+function lineJunctionTrack(trackId, stIdx, dest) {
+    const j = LINE_JUNCTIONS.find(x => x.at === stIdx && x.from === trackId && x.dests.indexOf(dest) >= 0);
+    return j ? j.to : null;
 }
 
 /* 貨物駅としての別名 (線路図の上下に出す)。
@@ -983,11 +1210,18 @@ const BRANCH_LINE_OF = {};
             BRANCH_LINE_OF[n] = line;
         }
     };
-    add(KOSEI_STATIONS_MAP, "kosei");
-    add(FUKUCHI_STATIONS_MAP, "fukuchi");
-    add(TOZAI_STATIONS_MAP, "tozai");
-    add(AKO_STATIONS_MAP, "ako");
-    add(SAGANO_STATIONS_MAP, "sagano");
+    BRANCH_LINES.forEach(L => { if (!L.isNew) add(L.stations, L.key); });
+    /* 新しい線区の駅は、まだどの線区にも入っていない駅名だけを入れる。
+       本線の駅 (大阪・新大阪・草津・京都) と、東西線・学研都市線の駅 (京橋・鴫野・放出・木津) はそのまま。
+       2つ以上の新しい線区にある駅 (天王寺・新今宮・久宝寺・西九条 …) は、表の先の線区にする。 */
+    BRANCH_LINES.forEach(L => {
+        if (!L.isNew) return;
+        for (const k in L.stations) {
+            const n = L.stations[k];
+            if (BRANCH_LINE_OF[n] || STATIONS.some(s => s.name === n && !s.branchOnly)) continue;
+            BRANCH_LINE_OF[n] = L.key;
+        }
+    });
 })();
 
 /** その駅が属する分岐線 ("kosei"/"fukuchi"/"tozai"/"ako")。本線の駅なら null。 */
@@ -2310,8 +2544,7 @@ function freeOwnLane(lanes, train) {
 
 /** 分岐線・北方貨物線の線路IDを、駅の配線での線路IDに読み替える */
 function _laneKeyOf(trackId) {
-    if (/^(Kosei|Fukuchi|Tozai|Ako|Sagano)_Up$/.test(trackId)) return "Up_Out";
-    if (/^(Kosei|Fukuchi|Tozai|Ako|Sagano)_Down$/.test(trackId)) return "Down_Out";
+    if (isBranchTrack(trackId)) return trackDirOfBranch(trackId) === 1 ? "Up_Out" : "Down_Out";
     if (trackId === "Up_Hoppo") return "Up_Out";
     if (trackId === "Down_Hoppo") return "Down_Out";
     return trackId;
@@ -2368,12 +2601,11 @@ function displayPlatformLabel(stName, trackId, lane) {
     const j = JUNCTION_BRANCH_PLATFORMS[stName];
     if (j && j[trackId]) return j[trackId];
     if (isSaganoTrack(trackId) && stName === "京都") return platformLabelOf(stName, trackId, lane);
-    if (/^(Kosei|Fukuchi|Tozai|Ako|Sagano)_/.test(trackId) && !stationBranchLine(stName) &&
-        !STATION_SHARED_LANES[stName]) {
-        const line = trackId.indexOf("Kosei") === 0 ? "湖西線"
-                   : trackId.indexOf("Fukuchi") === 0 ? "宝塚線"
-                   : trackId.indexOf("Ako") === 0 ? "赤穂線"
-                   : trackId.indexOf("Sagano") === 0 ? "嵯峨野線" : "東西線";
+    const bLine = branchLineOfTrack(trackId);
+    if (bLine && !stationBranchLine(stName) && !STATION_SHARED_LANES[stName]) {
+        // 線名は短い呼び方 (以前の書き方どおり「宝塚線」「東西線」)
+        const line = { fukuchi: "宝塚線", tozai: "東西線" }[bLine.key] || bLine.name;
+        if (bLine.isNew) return line + (trackDirOf(trackId) === 1 ? bLine.upName : bLine.downName) + "着発線";
         return line + (trackDirOf(trackId) === 1 ? "上り" : "下り") + "着発線";
     }
     return platformLabelOf(stName, trackId, lane);
