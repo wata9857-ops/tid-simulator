@@ -693,6 +693,15 @@ class TidRenderer {
                     this.drawPredictions(ctx, n, x, L.tidGroup);
                     return;
                 }
+                /* 本線と同じ名前の別のホーム (奈良線の京都 = 「京都 奈良線」の 8〜10番。BRANCH_LINES の platKeys) は、
+                   その表で番線・渡り線を描く (2026-12 奈良線の点検。以前は描かれず、京都の奈良線ホームが空白だった) */
+                const pk = L.isNew && L.platKeys && L.platKeys[n];
+                if (pk && STATION_PLATFORM_RULES[pk] && stationBranchLine(pk) === L.key) {
+                    this.drawJunctions(ctx, pk, x);
+                    this.drawStationLanes(ctx, pk, x, tY[rowId], tidBranchKey(rowId));
+                    this.drawPredictions(ctx, n, x, L.tidGroup);
+                    return;
+                }
                 if (L.isNew && stationBranchLine(n) !== L.key) return;
                 this.drawJunctions(ctx, n, x);
                 this.drawStationLanes(ctx, n, x, tY[rowId], tidBranchKey(rowId));

@@ -2571,6 +2571,29 @@ function kizuShiftTrack(train, toTrackId, newDir) {
         }
         return prevMove.call(this, train, stName, newDir, _noShift);
     };
+    /* 送り込みの回送 (大和路線の上り → 木津で学研都市線の下りへ移る) は、学研都市線の単線区間 (祝園〜木津) を
+       木津へ向かって走っている列車が居るあいだは木津へ入らない。入ると木津で学研都市線の列車に変わって区間へ出ようとし、
+       向かってくる列車と区間の両端で互いを待って動けなくなっていた (2026-12 奈良線の点検。奈良線の列車も平城山で巻き込まれる) */
+    const prevSTB = Train.prototype.singleTrackBlocked;
+    Train.prototype.singleTrackBlocked = function (nextIdx, trackIdAhead) {
+        if (prevSTB.call(this, nextIdx, trackIdAhead)) return true;
+        const tid = trackIdAhead || this.trackId;
+        if (tid !== "Yamatoji_Up" || !this.serviceChange) return false;
+        const sd = this.serviceChange.dest;
+        if (!(TOZAI_PLACES.indexOf(sd) >= 0 || !newLineKeyOfStation(sd))) return false;
+        const tm = this.game.trackMgr;
+        const nb = tm.blocks[tid] && tm.blocks[tid][nextIdx];
+        if (!nb || !nb.isStation || blockStationName(nb) !== KIZU_DEPOT.station) return false;
+        const u = singleUnitAt("Tozai_Down", nextIdx);
+        if (!u) return false;
+        const r = singleUnitBlockRange(u);
+        for (let i = r[0]; i <= r[1]; i++) {
+            if (i === nextIdx) continue;
+            const b = tm.blocks[u.up][i];
+            if (b && b.x !== -1000 && b.lanes.some(l => l && l !== this)) return true;
+        }
+        return false;
+    };
     /* 木津で運用を終えた学研都市線の列車は、奈良支所 (平城山) へ回送する */
     const prevConv = Train.prototype.tryConvertDeadhead;
     Train.prototype.tryConvertDeadhead = function (stName) {

@@ -262,8 +262,11 @@ const MERGED_STATIONS = NEW_LINES_ON ? {
     "久宝寺": { idx: 63, lines: {
         yamatoji: { up: ["1"], down: ["4"], arrUp: ["1", "2"], arrDown: ["4", "3"] },
         higashi:  { up: ["2"], down: ["3"] } } },
-    /* 木津: 1 学研都市線 (上下とも)、2 奈良線 京都方面・大和路線 加茂方面、3 奈良線 奈良方面、4 大和路線 奈良方面 */
-    "木津": { idx: 76, lines: {
+    /* 木津: 1 学研都市線 (上下とも)、2 奈良線 京都方面・大和路線 加茂方面、3 奈良線 奈良方面、4 大和路線 奈良方面。
+       配線略図 (948) の上から 線1 (4番・線2から分かれる)・線2 (3番・加茂方⇔平城山方)・線3 (2番・奈良線⇔平城山方)・線4 (1番・線3から分かれ、
+       片町線につながる)。島式ホームは 4・3番 と 2・1番。order … 線路図・Super-TID の番線の並び (_Up の線路の側 → _Down の線路の側。
+       以前は 4・2・3・1 の並びで、島式ホームの組が 4・2番 と 3・1番 になっていた) */
+    "木津": { idx: 76, order: ["1", "2", "3", "4"], lines: {
         yamatoji: { up: ["2"], down: ["4"], arrDown: ["4", "3"] },
         nara:     { up: [], down: ["3"], arrUp: ["2"], arrDown: ["3", "4"] },
         tozai:    { up: ["1"], down: [], arrDown: ["1"], drawOn: "yamatoji" } } },
@@ -352,6 +355,8 @@ function mergedLayout(stName, trackY) {
             r.up.filter(e => e.key === k).forEach(e => seq.push(e));
             r.down.filter(e => e.key === k).slice().reverse().forEach(e => seq.push(e));
         });
+        /* 番線の並びを書いた駅 (order … _Up の線路の側 → _Down の線路の側) はその順 (木津。島式ホームの組が配線略図どおりになるように) */
+        if (m.order) seq.sort((a, b) => (m.order.indexOf(a.label) + 1 || 99) - (m.order.indexOf(b.label) + 1 || 99));
         const N = seq.length;
         [[seq, 0]].forEach(([arr]) => {
             arr.forEach((e, k) => {
@@ -1679,6 +1684,8 @@ const BRANCH_LINE_OF = {};
 
 /* 草津線のホームの札 (草津 1・2番)。草津線の線路の駅として扱う (番線の共有 STATION_SHARED_LANES を草津線の線路に効かせる) */
 if (BRANCH_LINE_BY_KEY.kusatsu) BRANCH_LINE_OF["草津 草津線"] = "kusatsu";
+/* 奈良線の京都のホームの札 (京都 8〜10番)。奈良線の線路の駅として扱う (Super-TID で奈良線の帯に番線と列車を描く) */
+if (BRANCH_LINE_BY_KEY.nara) BRANCH_LINE_OF["京都 奈良線"] = "nara";
 
 /* 2026-12 に足した線区の駅の番線 (仮)。その線区だけの駅に、上り線 (_Up)・下り線 (_Down) の2線を置く。
    ★provisional … 配線図を取り込んだら、ほかの駅と同じ書き方の表に置きかえる (README の「新線の配置と残り作業」) */

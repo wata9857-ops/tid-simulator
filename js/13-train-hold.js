@@ -1004,11 +1004,19 @@ Train.prototype.singleTrackBlocked = function (nextIdx, trackIdAhead) {
     const tid = trackIdAhead || this.trackId;
     const u = singleUnitAt(tid, nextIdx);
     if (!u) return false;
-    if (singleUnitAt(tid, this.currBlockIndex) === u) return false;   // もう区間の中
+    /* もう区間の中。★今いる線路 (this.trackId) で見る。進む先の線路 (tid) で見ると、木津で大和路線 (Yamatoji_Up) から
+       学研都市線 (Tozai_Down) へ向きを変えて入る列車が、大和路線の平城山方のブロック番号が学研都市線の区間 (祝園〜木津) の
+       番号と重なるため「もう区間の中」とみなされ、祝園から木津へ向かう列車と単線の上で向かい合っていた (2026-12 奈良線の点検) */
+    /* ただし区間に含めた終点の駅 (hiInside の木津) から区間へ出るときは、区間の中 (その駅を除く) に
+       向かってくる列車が居ないかを見る (木津には大和路線側から入ってくる列車もあり、区間へ入るときの見張りを通っていない) */
+    const r = singleUnitBlockRange(u);
+    const hiIdx = u.hiInside ? STATION_MAP[u.hi] * UNITS_PER_STATION : -1;
+    const atHiEnd = hiIdx >= 0 && this.currBlockIndex === hiIdx && nextIdx !== hiIdx;
+    if (!atHiEnd && singleUnitAt(this.trackId, this.currBlockIndex) === u) return false;
     const tm = this.game.trackMgr;
     const blks = tm.blocks[u.up];
-    const r = singleUnitBlockRange(u);
     for (let i = r[0]; i <= r[1]; i++) {
+        if (atHiEnd && i === hiIdx) continue;
         const b = blks[i];
         if (b && b.x !== -1000 && b.lanes.some(l => l && l !== this)) return true;
     }
