@@ -52,9 +52,9 @@ const BEYOND_LINE_END = {
     // 学研都市線 木津より先
     "奈良": "木津", "加茂": "木津",
     // JR宝塚線 新三田より先
-    "篠山口": "新三田", "福知山": "新三田", "豊岡": "新三田", "城崎温泉": "新三田",
-    // 関空特急はるか … 新大阪から梅田貨物線 (うめきた)・阪和線へ入る (線路図の外)
-    "関西空港": "新大阪"
+    "篠山口": "新三田", "福知山": "新三田", "豊岡": "新三田", "城崎温泉": "新三田"
+    /* ★関空特急はるか … 以前は「新大阪で打ち切り」(線路図の外) にしていた。2026-12 から新大阪 → 梅田貨物線 (うめきた) →
+         西九条 → 環状線 → 天王寺 → 阪和線 を線路図の中で走る (js/03-stations.js の LINE_JUNCTIONS・LINE_TURNS) */
 };
 function lineEndForBeyond(dest, trackId) {
     /* ★新しい線区 (2026-12) の線路を走る列車は、行先が新しい線区の駅 (奈良・関西空港など) なら線路図の中で着ける。
@@ -231,8 +231,18 @@ Train.prototype.move = function () {
            以前はここを素通りできてしまい、線路の無い場所を走り続ける
            列車が生まれていた。線区の端に着いたら、そこで運転を打ち切る。 */
         if (nextBlock.x === -1000) {
-            this.endOfLineStop();
-            return;
+            /* ★線区の端の駅から、直通 (LINE_JUNCTIONS) で別の線区へ出る列車 (新大阪始発のおおさか東線の大阪行き →
+                 梅田貨物線 など) は、出ていく線路の次のブロックへ進む */
+            const cb0 = blks[this.currBlockIndex];
+            const jt0 = (cb0 && cb0.stationIdx !== undefined && !this.turnbackTrack)
+                ? lineJunctionTrack(this.trackId, cb0.stationIdx, this.dest) : null;
+            const jb0 = (jt0 && trackDirOf(jt0) === this.dir && this.game.trackMgr.blocks[jt0])
+                ? this.game.trackMgr.blocks[jt0][nextIdx] : null;
+            if (!jb0 || jb0.x === -1000) {
+                this.endOfLineStop();
+                return;
+            }
+            nextBlock = jb0;
         }
         let targetTrackId = this.trackId;
         const currentBlock = blks[this.currBlockIndex]; // ★追加
