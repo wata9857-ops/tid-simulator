@@ -720,10 +720,27 @@ const LOOP_RUN_FACTOR = 0.3, YUME_RUN_FACTOR = 0.6, LOOP_DWELL_SEC = 30;
         if (isYumeTrack(this.trackId)) return Math.max(8, Math.round(r * YUME_RUN_FACTOR));
         return r;
     };
+    /* 天王寺発の内回りの環状運転 (行先 天王寺) は、天王寺 (西九条方の段の右の端) から半円を通って寺田町へ出る。
+       線区の端を出る判定 (departBridge・move の半円) は「その駅が行先なら出ない」ので、発車のあいだだけ行先を外して見せる */
+    const loopDepartingHome = (t) => {
+        if (!loopOwned(t) || !t.loopSlot || t.loopSlot.station !== t.dest) return false;
+        const hi = loopHere(t);
+        return !!hi && hi.name === t.dest;
+    };
+    const prevBridge = Train.prototype.departBridge;
+    if (prevBridge) Train.prototype.departBridge = function () {
+        if (!loopDepartingHome(this)) return prevBridge.apply(this, arguments);
+        const d = this.dest; this.dest = "(環状運転)";
+        try { return prevBridge.apply(this, arguments); } finally { this.dest = d; }
+    };
     const prevMove = Train.prototype.move;
     Train.prototype.move = function () {
         const before = this.state;
-        const r = prevMove.apply(this, arguments);
+        let r;
+        if (loopDepartingHome(this)) {
+            const d = this.dest; this.dest = "(環状運転)";
+            try { r = prevMove.apply(this, arguments); } finally { if (this.dest === "(環状運転)") this.dest = d; }
+        } else r = prevMove.apply(this, arguments);
         // 途中駅の停車 (終着でない) を 35秒に
         if (before !== "stopped" && this.state === "stopped" && !this.isFinalStop && this.timer === 60 &&
             (isLoopTrack(this.trackId) || isYumeTrack(this.trackId))) this.timer = LOOP_DWELL_SEC;
