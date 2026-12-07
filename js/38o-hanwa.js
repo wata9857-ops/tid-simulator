@@ -925,6 +925,21 @@ function hanwaSplitStep(t) {
         }
     };
 })();
+/* 分割・併結は駅に止まっているあいだに見る (checkLogicUpdates は走っているあいだしか呼ばれないので、
+   以前は日根野での分割・併結が1回も起きていなかった。2026-12 の check_hanwa) */
+(function () {
+    const prev = Train.prototype.update;
+    Train.prototype.update = function () {
+        const r = prev.apply(this, arguments);
+        if (this.state === "stopped" && (this.hanwaJoin || this.hanwaSplit)) {
+            try {
+                if (this.hanwaJoin) hanwaJoinStep(this);
+                if (this.hanwaSplit) hanwaSplitStep(this);
+            } catch (e) { console.error("阪和線の分割・併結: " + e + " " + (e.stack || "")); }
+        }
+        return r;
+    };
+})();
 /* 枠を受け持つ列車は、枠の時刻になったら前が空いていれば出す (発車の間隔の調整は通さない。js/38l-sagano.js と同じ) */
 (function () {
     const prev = Train.prototype.checkHold;
