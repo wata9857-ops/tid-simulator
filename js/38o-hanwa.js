@@ -193,9 +193,11 @@ KINOKUNI_BEYOND.forEach(d => { BEYOND_LINE_END[d] = "和歌山"; });
 LINE_JUNCTIONS.forEach(j => {
     if ((j.at === 48 && j.to === "UmedaN_Down") || (j.at === 53 && j.from === "UmedaS_Up" && j.to === "LoopW_Up") ||
         (j.at === 59 && j.to === "Hanwa_Up"))
-        KINOKUNI_BEYOND.forEach(d => { if (j.dests.indexOf(d) < 0) j.dests.push(d); });
+        /* ★行先の配列はほかの行 (桜島線の SAKURAJIMA_PLACES など) と共有していることがあるので、写してから足す
+             (以前は共有の配列に足してしまい、くろしお 白浜・新宮行きが西九条で桜島線へ入っていた。利用者の指摘 2026-12) */
+        j.dests = j.dests.concat(KINOKUNI_BEYOND.filter(d => j.dests.indexOf(d) < 0));
 });
-LINE_TURNS.forEach(u => { if (u.at === 59 && u.to === "Hanwa_Up" && u.dests) KINOKUNI_BEYOND.forEach(d => { if (u.dests.indexOf(d) < 0) u.dests.push(d); }); });
+LINE_TURNS.forEach(u => { if (u.at === 59 && u.to === "Hanwa_Up" && u.dests) u.dests = u.dests.concat(KINOKUNI_BEYOND.filter(d => u.dests.indexOf(d) < 0)); });
 Object.keys(HANWA_PLATFORMS).forEach(n => { STATION_PLATFORM_RULES[n] = HANWA_PLATFORMS[n]; });
 Object.assign(STATION_SHARED_LANES, { "和歌山": "all", "関西空港": "all", "東羽衣": "all" });
 Object.assign(STATION_REVERSE_SINGLE_LINE, {
