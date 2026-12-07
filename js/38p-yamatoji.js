@@ -566,7 +566,7 @@ Spawner.prototype.yjKamoReturn = function (ct) {
         const g = this.game;
         const type = s.kind === "local" ? "普通" : "快速";
         const name = this.yjTrainNo(s.kind, -1);
-        const vs = this.yjVehicles("木津", type, "Yamatoji_Down", s.dest, name);
+        const vs = this.yjVehicles("奈良", type, "Yamatoji_Down", s.dest, name);   // 木津は学研都市線の留置場なので奈良支所の在庫から
         if (!vs) { this.activeTrainNos.delete(name); continue; }
         const ok = g.addTrain({ type: type, dir: -1, trackId: "Yamatoji_Down", dest: s.dest, startName: "木津", name: name,
                                 nextAction: "turnback", vehicles: vs });
