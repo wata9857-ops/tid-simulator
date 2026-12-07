@@ -841,7 +841,7 @@ function hanwaTurnBack(t) {
     }
     /* 日根野で終わる列車 … 日根野発の上りの枠 (40分以内)。無ければ日根野支所へ */
     if (st === "日根野" && /^Hanwa_/.test(tid)) {
-        const s = sp.hanwaNextSlot(["hn"], 3 * 60, 40 * 60);
+        const s = sp.hanwaNextSlot(["hn"], 3 * 60, (DEPOTS["日根野"] ? 15 : 40) * 60);   // 長く待つなら日根野支所へ入る (ホームの1〜3番を長くふさいで下りが入れず、熊取〜東岸和田で詰まった)
         if (s) {
             if (t.dir !== -1 && !hanwaTurn(t, st)) { t.timer = 30; return true; }
             hanwaTake(t, s, st); return true;
@@ -864,7 +864,22 @@ function hanwaTurnBack(t) {
             if (DEPOTS[st]) { t.nextAction = "depot"; t.enterDepot(st); return true; }
             return hanwaToDepot(t, st, dep);
         }
-        if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+        if (!hanwaTurn(t, st)) {
+            /* ★折り返せない (渡り線の先が埋まっている) まま 3分たったら、回送でそのまま日根野へ進んで日根野支所に入る
+                 (以前は 30秒ごとに試し続けて熊取の 1・2番に居座り、下りが詰まっていた。2026-12 利用者の指摘) */
+            t.hanwaTurnTry = (t.hanwaTurnTry || 0) + 1;
+            if (t.hanwaTurnTry >= 6 && DEPOTS["日根野"] && hanwaIdx(st) < hanwaIdx("日根野")) {
+                t.hanwaTurnTry = 0;
+                hanwaClear(t);
+                hanwaRename(t, "回送", "日根野", null, st);
+                t.nextAction = "depot";
+                t.isFinalStop = false;
+                hanwaReady(t, st, 30);
+                return true;
+            }
+            t.timer = 30; return true;
+        }
+        t.hanwaTurnTry = 0;
         hanwaClear(t);
         const sect = st === "熊取" && t.hanwaKind === "区間快速";
         hanwaRename(t, sect ? "快速" : "普通", "天王寺", null, st);
@@ -899,6 +914,18 @@ function hanwaStable(t, s, stName, role) {
          紀州路快速は2分あとに和歌山方へ出る */
 function hanwaPartAt(s, role) {
     return s.ref - HANWA_LEAD[role === "kishu" ? "wk" : "kh"];
+}
+/** 列車の詳細に出す併結・分割の案内 (js/42-tid-ui.js)。無ければ null */
+function hanwaCoupleText(t) {
+    const hm = (sec) => { const m = Math.floor(((sec % 86400) + 86400) % 86400 / 60); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+    if (t.hanwaJoin) {
+        const s = t.hanwaJoin, o = hanwaJoinPartner(t);
+        const otherKind = t.hanwaRole === "kishu" ? "関西空港からの関空快速" : "和歌山からの紀州路快速";
+        const waiting = t.state === "stopped" && hanwaHere(t) === "日根野";
+        return (waiting ? "併結待ち … " : "") + "日根野で" + otherKind + (o && o.trainNo ? " (" + o.trainNo + ")" : "") + "と併結、日根野 " + hm(s.ref) + " 発 " + s.dest + "行き 8両";
+    }
+    if (t.hanwaSplit) return "日根野で分割 (前4両 関西空港行き・後4両 和歌山行き)";
+    return null;
 }
 /** 併結の枠 s の部分列車 role を受け持つ列車がまだ居ないか (受け持った列車が終わった・入区したなら空き) */
 function hanwaPartFree(s, role) {
@@ -965,7 +992,7 @@ function hanwaJoinStep(t) {
         keep.hanwaSlot = s; s.holder = keep;
         if (s.dest === "京橋") keep.hanwaLoopUp = true;
         keep.nextAction = "hanwa_turn";
-        keep.timer = Math.max(keep.timer, s.ref - now, 60);
+        keep.timer = Math.max(keep.timer, s.ref - now, 180);   // 併結の作業 (連結・ブレーキの試験) に3分 (2026-12 利用者の指摘「併結時間も停車時分も入れて」)
         g.hanwaJoins = (g.hanwaJoins || 0) + 1;
         hanwaNote(g, "join", s, keep);
         keep.hanwaArrAt = 0;
@@ -975,7 +1002,30 @@ function hanwaJoinStep(t) {
     /* 相手の部分列車が居る (走っている・始発駅で発車を待っている) なら、着くまで待つ。上限は時刻表の日根野発の 7分あと (相手がまだ始発駅なら 2分あと)
        (片方だけで出ると、相手も片方だけで出て、京橋行きが倍の本数に見える。2026-12 利用者の指摘) */
     if (other && now < s.ref + (other.hasDeparted ? 420 : 120)) { t.timer = Math.max(t.timer, 30); return; }
-    // 時刻になっても相手が来ない … 来た方だけで出る
+    /* 時刻になっても相手が来ない … 日根野支所から4両を出してつなぐ (支所は駅の長滝方のすぐ隣)。
+       遅れている相手は、日根野に着いたら日根野支所へ入る (hanwaJoinStep の先頭)。
+       支所に4両が無いときだけ来た方だけで出る */
+    if (DEPOTS["日根野"] && (t.vehicles || []).reduce((a, v) => a + v.cars, 0) === 4) {   // 4両の部分列車だけ (6両などにつなぐと10両の快速になった)
+        let add = null;
+        try { add = g.fleet.assign("日根野", "快速", "Hanwa_Down", s.dest, "", { noBorrow: true }); } catch (e) { add = null; }
+        if (add && add.length && add.reduce((a, v) => a + v.cars, 0) === 4) {
+            t.vehicles = t.hanwaRole === "kishu" ? t.vehicles.concat(add) : add.concat(t.vehicles);
+            if (other) { other.hanwaJoin = null; other.hanwaLate = s; }
+            hanwaClear(t);
+            hanwaRename(t, "快速", s.dest, null, "日根野");
+            t.hanwaKind = s.hanwaKind;
+            t.hanwaSlot = s; s.holder = t;
+            if (s.dest === "京橋") t.hanwaLoopUp = true;
+            t.nextAction = "hanwa_turn";
+            t.timer = Math.max(t.timer, 90);
+            t.hanwaArrAt = 0;
+            g.hanwaJoins = (g.hanwaJoins || 0) + 1;
+            g.hanwaJoinDepot = (g.hanwaJoinDepot || 0) + 1;
+            hanwaNote(g, "join-depot", s, t);
+            return;
+        } else if (add && add.length) { try { g.fleet.release("日根野", add); } catch (e) { /* そのまま */ } }
+    }
+    // 来た方だけで出る
     t.hanwaJoin = null; t.hanwaArrAt = 0;
     if (!hanwaHolder(s)) { t.hanwaSlot = s; s.holder = t; }
     g.hanwaJoinAlone = (g.hanwaJoinAlone || 0) + 1;
@@ -1019,6 +1069,13 @@ function hanwaSplitStep(t) {
     Train.prototype.checkLogicUpdates = function () {
         prev.call(this);
         if (this.state === "finished" || this.state === "in_depot") return;
+        /* 遅れて日根野に着いた部分列車 (相手は日根野支所の4両とつないで先に出た) は、日根野支所へ入る (2026-12。併結しない関空快速・紀州路快速を走らせない) */
+        if (this.hanwaLate && this.state === "stopped" && hanwaHere(this) === "日根野" && this.dir === -1 && DEPOTS["日根野"]) {
+            this.hanwaLate = null;
+            this.game.ui.updateBanner(`【阪和線】${this.trainNo} は日根野で併結の相手が先に出たため、日根野支所に入ります。`, "banner-blue");
+            this.enterDepot("日根野");
+            return;
+        }
         if (this.hanwaJoin) hanwaJoinStep(this);
         if (this.hanwaSplit) hanwaSplitStep(this);
         if (this.hanwaLeadKey && !this.hanwaDepAt && this.hasDeparted && this.state === "running") this.hanwaDepAt = this.game.currentTime;
@@ -1034,6 +1091,13 @@ function hanwaSplitStep(t) {
     const prev = Train.prototype.update;
     Train.prototype.update = function () {
         const r = prev.apply(this, arguments);
+        // 遅れて日根野に着いた部分列車は日根野支所へ (相手は支所の4両とつないで先に出た)
+        if (this.hanwaLate && this.state === "stopped" && hanwaHere(this) === "日根野" && this.dir === -1 && DEPOTS["日根野"]) {
+            this.hanwaLate = null;
+            this.game.ui.updateBanner(`【阪和線】${this.trainNo} は日根野で併結の相手が先に出たため、日根野支所に入ります。`, "banner-blue");
+            this.enterDepot("日根野");
+            return r;
+        }
         if (this.state === "stopped" && (this.hanwaJoin || this.hanwaSplit)) {
             try {
                 if (this.hanwaJoin) hanwaJoinStep(this);

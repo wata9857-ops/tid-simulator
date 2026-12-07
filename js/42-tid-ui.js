@@ -765,6 +765,8 @@ class TidUI {
                 return escapeLogHtml(platformText(lbl)) + (plat ? "" : " <em>(側線・待避線)</em>");
             }).call(this)) +
             row("状態", escapeLogHtml(prepText || stateText) + (t.isManuallySuspended ? " <em>抑止中</em>" : "")) +
+            /* 阪和線 日根野の併結・分割の案内 (js/38o-hanwa.js の hanwaCoupleText) */
+            ((typeof hanwaCoupleText === "function" && hanwaCoupleText(t)) ? row("併結・分割", escapeLogHtml(hanwaCoupleText(t))) : "") +
             (t.trackChangeReservation ? row("番線変更", (function (r) {
                 const st = { pending: "予約中", done: "変更済み", failed: "取りやめ", cancelled: "取消" }[r.status] || r.status;
                 return escapeLogHtml(r.stationName + " " + (r.label || "") + " … " + st) +
