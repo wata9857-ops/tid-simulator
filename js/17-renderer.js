@@ -422,9 +422,8 @@ class Renderer {
             ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.strokeText(e.label, x - 62, e.y + 6);
             ctx.fillStyle = "#000000"; ctx.fillText(e.label, x - 62, e.y + 6);
         }));
-        // 駅名の札は1つ (いちばん上の段の真ん中)。本線と同じ名前の駅は「(梅田貨物線・環状線)」のように書き添えない
-        const r0 = lay.rows[0];
-        this.drawStationBox(ctx, stName, x, (r0.yUp + r0.yDown) / 2);
+        // 駅名の札は1つ (枠の上の辺。番線・列車の札と重ならないように)
+        this.drawStationBox(ctx, stName, x, top - pad);
     }
 
     /**
@@ -447,6 +446,12 @@ class Renderer {
                 const x0 = sx(u.at);
                 if (x0 < xMin - 300 || x0 > xMax + 300 || ya === yb) return;
                 const d0 = trackDirOf(u.to) || 1;
+                if (Math.abs(yb - ya) > 500) {     // 遠く離れた線路どうし (新大阪の北方貨物線 → おおさか東線) は短い分かれ目だけ
+                    const sg = yb > ya ? 1 : -1;
+                    ctx.beginPath(); ctx.moveTo(x0 - d0 * 40, ya); ctx.lineTo(x0 + d0 * 10, ya + sg * 30); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(x0 + d0 * 40, yb - sg * 30); ctx.lineTo(x0 + d0 * 90, yb); ctx.stroke();
+                    return;
+                }
                 ctx.beginPath(); ctx.moveTo(x0 - d0 * 40, ya); ctx.lineTo(x0 + d0 * (BLOCK_WIDTH + 20), yb); ctx.stroke();
                 return;
             }
@@ -469,6 +474,14 @@ class Renderer {
             const x = sx(j.at);
             if (x < xMin - 300 || x > xMax + 300) return;
             const d = trackDirOf(j.to) || 1;
+            /* 本線と新線の段のように遠く離れた線路どうし (新大阪の本線 ⇔ 梅田貨物線) は、長い斜めの線にすると
+               あいだの線区を横切るので、両方の線路に短い分かれ目だけを描く (駅の枠の点線がつなぎ) */
+            if (Math.abs(yb - ya) > 500) {
+                const sg = yb > ya ? 1 : -1;
+                ctx.beginPath(); ctx.moveTo(x + d * 40, ya); ctx.lineTo(x + d * 90, ya + sg * 30); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(x + d * 40, yb - sg * 30); ctx.lineTo(x + d * 90, yb); ctx.stroke();
+                return;
+            }
             ctx.beginPath(); ctx.moveTo(x + d * 40, ya); ctx.lineTo(x + d * (BLOCK_WIDTH + 20), yb); ctx.stroke();
         });
     }

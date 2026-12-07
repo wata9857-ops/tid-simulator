@@ -320,7 +320,7 @@ class TidRenderer {
             const bl = MERGED_TABLES[stName] ? MERGED_TABLES[stName].lines[0] : stationBranchLine(stName);
             const row = (stName === SAGANO_KYOTO_KEY) ? "Sagano_Up"
                       : BRANCH_LINE_BY_KEY[bl] ? BRANCH_LINE_BY_KEY[bl].prefix + "_Up" : null;
-            if (row) return (tY[row] === undefined) ? null : tidStationLayout(stName, tY[row], true);
+            if (row) return (tY[row] === undefined) ? null : tidStationLayout(stName, tY[row], tidBranchKey(row));
             return (tY["Up_Out"] === undefined) ? null
                  : tidStationLayout(stName, tY["Up_Out"], false);
         }
@@ -330,7 +330,7 @@ class TidRenderer {
                配線図を取り込むまでまっすぐ通す (本線の11本の番線などを環状線の帯に描かない) */
             if (BL.isNew && stationBranchLine(stName) !== BL.key) return null;
             return (tY[BL.prefix + "_Up"] === undefined) ? null
-                 : tidStationLayout(stName, tY[BL.prefix + "_Up"], true);
+                 : tidStationLayout(stName, tY[BL.prefix + "_Up"], tidBranchKey(BL.prefix + "_Up"));
         }
         if (tY["Up_Out"] === undefined) return null;
         return tidStationLayout(stName, tY["Up_Out"], false);
@@ -614,7 +614,8 @@ class TidRenderer {
      * 実際に使っている番線の上端・下端から決める。
      */
     plateYsFor(band, name) {
-        const branch = (band.group !== "本線" && band.group !== "北方貨物線");
+        let branch = (band.group !== "本線" && band.group !== "北方貨物線");
+        if (branch) { const r = TID_ROWS.find(x => x.group === band.group && x.dir === -1); if (r) branch = tidBranchKey(r.id); }
         let minY = band.top, maxY = band.bot;
         if (STATION_PLATFORM_RULES[name]) {
             const ys = tidStationLaneYs(name, band.bot, branch);
@@ -675,13 +676,13 @@ class TidRenderer {
                 if (mtn) {
                     if (MERGED_TABLES[mtn].lines[0] !== L.key) return;
                     this.drawJunctions(ctx, n, x);
-                    this.drawStationLanes(ctx, mtn, x, tY[rowId], true);
+                    this.drawStationLanes(ctx, mtn, x, tY[rowId], tidBranchKey(rowId));
                     this.drawPredictions(ctx, n, x, L.tidGroup);
                     return;
                 }
                 if (L.isNew && stationBranchLine(n) !== L.key) return;
                 this.drawJunctions(ctx, n, x);
-                this.drawStationLanes(ctx, n, x, tY[rowId], true);
+                this.drawStationLanes(ctx, n, x, tY[rowId], tidBranchKey(rowId));
                 // 京都の嵯峨野線ホームの予告は「京都」の名前で引く
                 this.drawPredictions(ctx, n === SAGANO_KYOTO_KEY ? "京都" : n, x, L.tidGroup);
             });
@@ -689,14 +690,14 @@ class TidRenderer {
             /* 駅名札は最後に描く (線路・ホーム・列車表示の上に出す)。
                線区ごとに、その帯の上と下に1枚ずつ。 */
             // 1つの駅にした乗り換え駅は、線区の帯ごとの札をやめて1つの枠でまとめる (drawMergedFrame)
-            const mst = Object.keys(MERGED_STATIONS).find(n => MERGED_STATIONS[n].idx === i);
-            if (mst) this.drawMergedFrame(ctx, mst, x, bands);
+            const msts = Object.keys(MERGED_STATIONS).filter(n => MERGED_STATIONS[n].idx === i);   // 53 は京橋と西九条
+            msts.forEach(n => this.drawMergedFrame(ctx, n, x, bands));
             bands.forEach(band => {
                 const name = this.stationNameOn(band.group, i);
                 if (!name) return;
                 if (band.group === "北方貨物線") return;   // 途中にホームが無いので出さない
-                if (mst && name === mst && this.mergedHostGroup(mst) !== band.group &&
-                    BRANCH_LINES.some(L => L.tidGroup === band.group && MERGED_STATIONS[mst].lines[L.key])) return;
+                if (msts.indexOf(name) >= 0 && this.mergedHostGroup(name) !== band.group &&
+                    BRANCH_LINES.some(L => L.tidGroup === band.group && MERGED_STATIONS[name].lines[L.key])) return;
                 const ys = this.plateYsFor(band, name);
                 tidDrawPlate(ctx, name, x, ys.top);
                 tidDrawPlate(ctx, name, x, ys.bot);
@@ -736,6 +737,26 @@ class TidRenderer {
             top = Math.min(top, ys.top); bot = Math.max(bot, ys.bot);
         }
         const w = tidW(BLOCK_WIDTH) * 1.4, pad = 26;
+        /* ほかの線区の帯の線路を、番線を描く帯 (表の先頭の線区) の線路へ寄せる線 (尼崎で JR東西線が本線の駅へ入るのと同じ) */
+        const hostKey = Object.keys(m.lines).find(k => BRANCH_LINE_BY_KEY[k]);
+        const HL = BRANCH_LINE_BY_KEY[hostKey];
+        if (HL) {
+            const hy = { 1: tY[HL.prefix + "_Up"], "-1": tY[HL.prefix + "_Down"] };
+            ctx.save();
+            ctx.strokeStyle = TID_COLORS.rail; ctx.lineWidth = 2; ctx.setLineDash([3, 3]);
+            for (const key in m.lines) {
+                const L = BRANCH_LINE_BY_KEY[key];
+                if (!L || key === hostKey || (m.lines[key].table || stName) !== (m.lines[hostKey].table || stName)) continue;
+                [[L.prefix + "_Up", 1], [L.prefix + "_Down", -1]].forEach(([id, d]) => {
+                    const y = tY[id], y2 = hy[d];
+                    if (y === undefined || y2 === undefined || y === y2) return;
+                    [-1, 1].forEach(side => {
+                        ctx.beginPath(); ctx.moveTo(x + side * w / 2, y); ctx.lineTo(x + side * w * 0.42, y2); ctx.stroke();
+                    });
+                });
+            }
+            ctx.restore();
+        }
         ctx.save();
         ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
         ctx.strokeRect(x - w / 2, top - pad, w, (bot - top) + pad * 2);

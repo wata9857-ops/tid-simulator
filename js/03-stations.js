@@ -110,8 +110,11 @@ Object.assign(STATION_PLATFORM_RULES, {
          環状線と1つの駅にしたので (MERGED_STATIONS)、ここは実物の 2・1 に直した。表は下の MERGED_STATIONS で作り直す。
        ★以前は4本の番線を持たせていて、実在しない番線が2本あった。 */
     "京橋": { labels:["2","1"], lanes:[true,true] },
-    "鴫野": { labels:["4","1"], lanes:[true,true] },
-    "放出": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
+    /* 鴫野・放出は おおさか東線と1つの駅にした (MERGED_STATIONS で表を作り直す)。番線は実物どおり
+       (鴫野: 学研 3 四条畷方面・4 京橋方面、放出: 学研 1 四条畷方面・4 京橋方面、2・3 はおおさか東線と共用。
+        以前は鴫野 4/1、放出の上下が逆だった。docs/research/osaka-higashi.md) */
+    "鴫野": { labels:["3","4"], lanes:[true,true] },
+    "放出": { labels:["1","2","3","4"], lanes:[true,true,true,true] },
     /* 学研都市線 放出〜木津 (配線略図 スクリーンショット(726)〜(728).png)
        松井山手〜京田辺・京田辺〜木津は単線。交換できるのは
        大住・京田辺・JR三山木・祝園だけで、同志社前・下狛・西木津・木津 (学研都市線ホーム) は
@@ -284,7 +287,7 @@ function mergedLayout(stName, trackY) {
         [[r.up, r.yUp], [r.down, r.yDown]].forEach(([arr, y0]) => {
             const n = arr.length;
             arr.forEach((e, j) => {
-                const y = y0 + (mid - y0) * (n > 1 ? j / n : 0) * 1.6;
+                const y = y0 + (mid - y0) * (n > 1 ? j / n : 0) * 0.8;   // 線路から段の真ん中の手前 (8割) まで
                 const rule = STATION_PLATFORM_RULES[e.table];
                 const li = rule ? rule.labels.indexOf(e.label) : -1;
                 r.labels.push({ label: e.label, y: y, table: e.table, platform: li >= 0 ? !!rule.lanes[li] : true });
@@ -539,7 +542,7 @@ function singleUnitAt(trackId, blockIndex) {
     return null;
 }
 const TOTAL_WIDTH = (STATIONS.length * UNITS_PER_STATION * BLOCK_WIDTH) + 200;
-const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 2240 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
+const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 3000 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
 const INTERVALS = { "普通": 650, "快速": 1250, "新快速": 1100, "特急": 5400, "貨物": 1600, "回送": 7200 };
 /* ★回送は新快速と同じ格 (利用者の指摘 ⑤)。以前は 7 で何よりも先に通していたが、
      逆に新快速と同格にしておかないと「新快速が来るから回送が待避する」「回送が来るから新快速が待つ」の

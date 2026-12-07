@@ -117,8 +117,9 @@ const TID_ROWS = [
             TID_SHARED_ROWS[L.prefix + "_Down"] = "Sagano_Down";
             return;
         }
-        const up = { id: L.prefix + "_Up",   label: L.name + " " + L.upName,   dir: 1,  group: L.tidGroup, gap: 72 };
-        const dn = { id: L.prefix + "_Down", label: L.name + " " + L.downName, dir: -1, group: L.tidGroup, gap: 72 };
+        // 上下線のあいだは既存の分岐線 (72) より広く (利用者の指摘 2026-12「詰めすぎて見にくい」)
+        const up = { id: L.prefix + "_Up",   label: L.name + " " + L.upName,   dir: 1,  group: L.tidGroup, gap: 100 };
+        const dn = { id: L.prefix + "_Down", label: L.name + " " + L.downName, dir: -1, group: L.tidGroup, gap: 100 };
         const pair = [dn, up];
         // 同じ段を共有する線区 (阪和線と桜島線など) は、先の線区の行の高さを使う
         const first = BRANCH_LINES.find(M => M.isNew && M.row === L.row);
@@ -539,7 +540,7 @@ const _tidLayoutCache = {};
  *   spread   … 広げた駅かどうか
  */
 function tidStationLayout(stName, refUpOutY, branch) {
-    const key = stName + "|" + Math.round(refUpOutY) + "|" + (branch ? 1 : 0);
+    const key = stName + "|" + Math.round(refUpOutY) + "|" + (typeof branch === "string" ? branch : (branch ? 1 : 0));
     const hit = _tidLayoutCache[key];
     if (hit) return hit;
 
@@ -559,7 +560,7 @@ function tidStationLayout(stName, refUpOutY, branch) {
             { Up_Out: 0, Up_In: K, Down_In: 2 * K, Down_Out: 3 * K }[tid] || 0, refUpOutY, false);
         // 分岐線は上下2本だけ。上り側/下り側のどちらに属するかで振り分ける。
         const up = (tid === "Up_Out" || tid === "Up_In");
-        return tidVirtualToY(up ? 0 : K, refUpOutY, true);
+        return tidVirtualToY(up ? 0 : K, refUpOutY, branch);
     };
     const homeYs = ys.map((_, i) => homeOf(tracks[i] || "Up_Out"));
 
@@ -748,6 +749,14 @@ function tidThroatX(cx, side) {
  * 区間ごとに比例配分する。待避線のように線路の間や外にある番線も、
  * その区間の比率のまま置かれる。
  */
+/** 分岐線の行 (…_Up / …_Down) から、tidStationLayout・tidVirtualToY に渡す branch (下り線の行の ID)。
+    新しい線区 (2026-12) は上下線の間隔が既存の分岐線と違うので、その行の間隔を使う。既存の線区は true (湖西線の間隔) */
+function tidBranchKey(rowId) {
+    const L = branchLineOfTrack(rowId);
+    if (!L || !L.isNew || L.row === "sagano") return true;
+    const own = L.prefix + "_Down";
+    return TID_SHARED_ROWS[own] || own;
+}
 function tidVirtualToY(v, refUpOutY, branch) {
     const K = TID_GEO.virtualGap;
     const rows = TID_ROWS;
@@ -759,7 +768,8 @@ function tidVirtualToY(v, refUpOutY, branch) {
     let anchors;
     if (branch) {
         // 分岐線は上下2本だけ。上り線=0, 下り線=K
-        anchors = [[0, refUpOutY], [K, refUpOutY - gapOf("Kosei_Down")]];
+        /* 分岐線の上下線の間隔。branch に下り線の行の ID を渡せばその行の間隔 (新しい線区は 100。既定は湖西線の 72) */
+        anchors = [[0, refUpOutY], [K, refUpOutY - gapOf(typeof branch === "string" ? branch : "Kosei_Down")]];
     } else {
         const gUpIn   = gapOf("Up_In");     // 上り内 → 上り外
         const gDownIn = gapOf("Down_In");   // 下り内 → 上り内
@@ -1734,6 +1744,9 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
    ★配線図を取り込んだら、各駅の TID_JUNCTIONS の書き起こしに置きかえる。 */
 (function () {
     LINE_JUNCTIONS.forEach(j => {
+        /* 本線・北方貨物線 ⇔ 新線 (新大阪の梅田貨物線・草津の草津線) は帯が遠く離れていて、斜めの線があいだの線区を
+           横切るので描かない (1つの駅の枠でまとめる。js/41-tid-render.js の drawMergedFrame) */
+        if (!isBranchTrack(j.from) || !isBranchTrack(j.to)) return;
         const L = branchLineOfTrack(j.to) || branchLineOfTrack(j.from);
         const name = (L && (L.stations[j.at] || (L.ends[j.at] && L.ends[j.at].name))) || (STATIONS[j.at] && STATIONS[j.at].name);
         if (!name) return;
