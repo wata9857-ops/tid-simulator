@@ -26,7 +26,7 @@ ok('京都 (奈良線) は 8・9・10番を上下で共有', kb.lanes === kd.lan
    [0, 1, 2].map(l => platformLabelOf('京都', 'Nara_Up', l)).join(',') === '8,9,10');
 ok('京都 (奈良線) は本線の京都とレーンを共有しない', kb.lanes !== tm.blocks['Up_Out'][64 * U].lanes &&
    !LINE_JUNCTIONS.some(j => j.at === 94));
-ok('京都 (奈良線) より先に線路は無い', up[94 * U + 1].x === -1000);
+ok('京都 (奈良線) より先に線路は無い', !up[94 * U + 1] || up[94 * U + 1].x === -1000);
 const kz = ['Nara_Up', 'Nara_Down', 'Yamatoji_Up', 'Yamatoji_Down'].map(id => tm.blocks[id][76 * U]);
 ok('木津の奈良線・大和路線は 2・3・4番を共有', kz.every(b => b.lanes === kz[0].lanes) && kz[0].lanes.length === 3 &&
    [0, 1, 2].map(l => platformLabelOf('木津', 'Yamatoji_Down', l)).join(',') === '2,3,4');

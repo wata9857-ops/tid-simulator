@@ -553,8 +553,10 @@ if (NARA_ON) {
         }
 
         /* ---- 城陽・宇治 (京都から来た当駅止まり) … 京都行きの普通になって折り返す */
-        if ((st === "城陽" || st === "宇治") && this.trackId === "Nara_Down" && this.type !== "回送" && this.nextAction !== "depot") {
-            if (!g.ops.moveToOppositeTrack(this, st, 1)) { this.timer = 30; return; }
+        if ((st === "城陽" || st === "宇治") && isNaraTrack(this.trackId) && this.dest === st && this.type !== "回送" && this.nextAction !== "depot") {
+            /* 宇治は京都方の片渡りで 1番 (上りの線) に着いていることがある (着いたときに反対側へ入った)。そのときは向きだけ変える */
+            if (this.trackId === "Nara_Up" || this.dir === 1) { this.dir = 1; this.turnbackTrack = null; }
+            else if (!g.ops.moveToOppositeTrack(this, st, 1)) { this.timer = 30; return; }
             sp.activeTrainNos.delete(this.trainNo);
             this.type = "普通"; this.naraKind = "普通"; this.naraTrain = true;
             this.dest = "京都"; this.startName = st; this.nextAction = "turnback";
