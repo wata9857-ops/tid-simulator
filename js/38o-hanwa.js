@@ -864,7 +864,22 @@ function hanwaTurnBack(t) {
             if (DEPOTS[st]) { t.nextAction = "depot"; t.enterDepot(st); return true; }
             return hanwaToDepot(t, st, dep);
         }
-        if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+        if (!hanwaTurn(t, st)) {
+            /* ★折り返せない (渡り線の先が埋まっている) まま 3分たったら、回送でそのまま日根野へ進んで日根野支所に入る
+                 (以前は 30秒ごとに試し続けて熊取の 1・2番に居座り、下りが詰まっていた。2026-12 利用者の指摘) */
+            t.hanwaTurnTry = (t.hanwaTurnTry || 0) + 1;
+            if (t.hanwaTurnTry >= 6 && DEPOTS["日根野"] && hanwaIdx(st) < hanwaIdx("日根野")) {
+                t.hanwaTurnTry = 0;
+                hanwaClear(t);
+                hanwaRename(t, "回送", "日根野", null, st);
+                t.nextAction = "depot";
+                t.isFinalStop = false;
+                hanwaReady(t, st, 30);
+                return true;
+            }
+            t.timer = 30; return true;
+        }
+        t.hanwaTurnTry = 0;
         hanwaClear(t);
         const sect = st === "熊取" && t.hanwaKind === "区間快速";
         hanwaRename(t, sect ? "快速" : "普通", "天王寺", null, st);
@@ -990,7 +1005,7 @@ function hanwaJoinStep(t) {
     /* 時刻になっても相手が来ない … 日根野支所から4両を出してつなぐ (支所は駅の長滝方のすぐ隣)。
        遅れている相手は、日根野に着いたら日根野支所へ入る (hanwaJoinStep の先頭)。
        支所に4両が無いときだけ来た方だけで出る */
-    if (DEPOTS["日根野"] && (t.vehicles || []).length === 1) {
+    if (DEPOTS["日根野"] && (t.vehicles || []).reduce((a, v) => a + v.cars, 0) === 4) {   // 4両の部分列車だけ (6両などにつなぐと10両の快速になった)
         let add = null;
         try { add = g.fleet.assign("日根野", "快速", "Hanwa_Down", s.dest, "", { noBorrow: true }); } catch (e) { add = null; }
         if (add && add.length && add.reduce((a, v) => a + v.cars, 0) === 4) {
