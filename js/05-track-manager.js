@@ -75,6 +75,9 @@ class TrackManager {
         TRACKS.forEach(trk => {
             if (trk.type === "freight_terminal") this.trackY[trk.id] = this.trackY["Down_Hoppo"] + 70;
             if (trk.type === "siding") this.trackY[trk.id] = (stationBranchLine(trk.siding) === "tozai") ? this.trackY["Tozai_Up"] : this.trackY["Up_In"];
+            /* 新線の引上線・留置線 (SIDINGS の rows。阪和線の天王寺・和歌山など) は、その線区の段に置く (2026-12) */
+            const sdr = trk.type === "siding" && SIDINGS[trk.siding] && SIDINGS[trk.siding].rows;
+            if (sdr && this.trackY[sdr[0]] !== undefined && /^(Hanwa|Kanku|Hagoromo|Nara|Yamatoji|Loop)/.test(sdr[0])) this.trackY[trk.id] = this.trackY[sdr[0]];
         });
     }
 

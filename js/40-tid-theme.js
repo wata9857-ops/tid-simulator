@@ -1169,7 +1169,7 @@ function tidDrawTrainLabel(ctx, t, cx, cy, opt) {
     const noW = Math.max(TID_GEO.trainNoW,
                          Math.min(92, ctx.measureText(noText).width + 10));
     const cars = (t.vehicles || []).reduce((s, v) => s + v.cars, 0);
-    const destText = (t.dest || "") + (cars ? tidCircledNumber(cars) : "");
+    const destText = (typeof trainDestLabel === "function" ? trainDestLabel(t) : (t.dest || "")) + (cars ? tidCircledNumber(cars) : "");
     ctx.font = "bold 11px 'Meiryo UI', 'Yu Gothic', sans-serif";
     const destW = Math.max(58, ctx.measureText(destText).width + 12);
     const w = noW + destW;
@@ -1483,14 +1483,31 @@ const TID_JUNCTIONS = {
                           { side: "R", from: "Sagano_Down", up: true, label: "園部 電留線" }] },
     /* ---------------- 阪和線 (配線略図.net 阪和線 944〜946。js/38o-hanwa.js)。画面の左が和歌山方、右が天王寺方、
        上が上り線 (Hanwa_Down)。略図 (左が天王寺方・上が下り線) を 180度回した向きになる。
-       天王寺・鳳・日根野は「1つの駅」の作り直しで描く */
+       片渡りの向き: 略図の「上り本線の天王寺寄り → 下り本線の和歌山寄り」は画面で右上 → 左下 ("r")、逆は "l"。
+       天王寺は1つの駅 (頭端の 1〜8・9番。のどの渡り線は進路の表で決める) */
+    /* 杉本町 … 和歌山方に 下り本線 → 上り側の待避線 (2番) の片渡りと、2番 → 上り本線 の片渡り (略図 944) */
+    "杉本町":   { crossovers: [["Hanwa_Down", "Hanwa_Up", "l", "L"]] },
+    /* 鳳 … 天王寺方に 上り本線 → 下り本線・3番 の片渡り、和歌山方に 3・4番 と 2・3番 の両渡り (略図 944)。
+       羽衣線 (5番) は天王寺方で上り本線から分かれる */
+    "鳳":       { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"], ["Hanwa_Down", "Hanwa_Up", "x", "L"]],
+                  stubs: [{ side: "L", from: "Hanwa_Up", up: false, label: "吹田総合車両所日根野支所鳳派出所" }] },
+    /* 日根野 … 熊取方に 上り本線 → 下り本線 と 2番 → 3番 の片渡り (向きが逆の2つ = 両渡りとして描く)、
+       長滝方に 2・3番 と 4番・関西空港線 の両渡り (略図 945・947)。日根野支所は長滝方の下り線の側 */
+    "日根野":   { crossovers: [["Hanwa_Down", "Hanwa_Up", "x", "R"], ["Hanwa_Down", "Hanwa_Up", "x", "L"]] },
     "和泉府中": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
     "東岸和田": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
     "東貝塚":   { crossovers: [["Hanwa_Down", "Hanwa_Up", "l", "R"]] },
     "熊取":     { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"], ["Hanwa_Down", "Hanwa_Up", "r", "L"]] },
     "和泉砂川": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"], ["Hanwa_Down", "Hanwa_Up", "r", "L"]] },
     "紀伊":     { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
-    "和歌山":   { stubs: [{ side: "L", from: "Hanwa_Down", up: true, label: "紀勢本線 (きのくに線) 宮前・海南方" },
+    /* 関西空港線 (略図 947。画面の左が関西空港方)。りんくうタウンは関西空港方に 上り線 → 下り線 の片渡り
+       (Wikipedia りんくうタウン駅「3・4番のりばから関西空港駅方面への出発も可能」)、関西空港は日根野方に両渡り2組 */
+    "りんくうタウン": { crossovers: [["Kanku_Down", "Kanku_Up", "r", "L"]],
+                        stubs: [{ side: "R", from: "Kanku_Up", up: false, label: "南海空港線 泉佐野方 (1・4番)" }] },
+    "関西空港": { crossovers: [["Kanku_Down", "Kanku_Up", "x", "R"], ["Kanku_Down", "Kanku_Up", "x", "R"]] },
+    /* 和歌山 … 紀伊中ノ島方ののどに 上下の片渡りが向きを変えて2つ (略図 946) */
+    "和歌山":   { crossovers: [["Hanwa_Down", "Hanwa_Up", "x", "R"]],
+                  stubs: [{ side: "L", from: "Hanwa_Down", up: true, label: "紀勢本線 (きのくに線) 宮前・海南方" },
                           { side: "L", from: "Hanwa_Up", up: false, label: "和歌山線・紀勢本線 和歌山市方" }] },
     /* ---------------- 大和路線 (docs/data/yamatoji-haisen.md・docs/research/yamatoji.md)。画面の左が木津方、右が JR難波方。
        Yamatoji_Up (上り 王寺・奈良方面) が上の線。今宮・新今宮・天王寺 (環状線の担当)・木津 (奈良線の担当) はここに書かない。
@@ -1793,7 +1810,7 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
     let destText = "";
     if (train) {
         const cars = (train.vehicles || []).reduce((s, v) => s + v.cars, 0);
-        destText = tidPadDest(train.dest) + (cars ? tidCircledNumber(cars) : "");
+        destText = tidPadDest(typeof trainDestLabel === "function" ? trainDestLabel(train) : train.dest) + (cars ? tidCircledNumber(cars) : "");
     }
     ctx.font = "bold 11px 'Meiryo UI', 'Yu Gothic', sans-serif";
     const noText = train ? (train.trainNo || "") : "";
