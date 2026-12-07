@@ -94,6 +94,7 @@ ok('京橋は環状線 (高架 3・4) と東西線/学研都市線 (地平 1・2
 head('乗り換えの駅は1つの駅 (同じ番線の表・同じレーン)');
 for (const st in MERGED_STATIONS) {
     const m = MERGED_STATIONS[st];
+    if (m.mainShared) continue;        // 本線の駅の番線を使う駅 (新大阪) は下で見る
     const byTable = {};
     for (const key in m.lines) {
         const L = BRANCH_LINE_BY_KEY[key];
@@ -116,6 +117,45 @@ for (const st in MERGED_STATIONS) {
            (rule ? rule.labels.join(',') : '表なし') + ' / レーン ' + hs[0].b.lanes.length + (shared ? '' : ' 共有していない') + (okName ? '' : ' 駅名が違う'));
     }
 }
+{
+    /* 新大阪: おおさか東線・梅田貨物線のホームは本線の新大阪の 1〜3番 (1つの表)。番号の重なりが無く、
+       おおさか東線・梅田貨物線の線路の新大阪のブロックは本線の上り外と同じレーン */
+    const rule = STATION_PLATFORM_RULES['新大阪'];
+    const dup = rule.labels.filter((l, i) => rule.labels.indexOf(l) !== i);
+    const host = tm.blocks['Up_Out'][48 * U];
+    const tids = ['Higashi_Up', 'Higashi_Down', 'UmedaN_Up', 'UmedaN_Down'];
+    const shared = tids.every(t => tm.blocks[t][48 * U].lanes === host.lanes);
+    const lb = (tid, l) => stationLaneIndexOf('新大阪', tid, l) >= 0;
+    ok('新大阪は本線と1つの駅 (1つの表 ' + rule.labels.join(',') + '・番号の重なりなし・おおさか東線/梅田貨物線は本線の上り外のレーン)',
+       !dup.length && shared && !STATION_PLATFORM_RULES['新大阪 梅田貨物線'] &&
+       lb('UmedaN_Down', '3') && lb('Higashi_Up', '1') && lb('UmedaN_Up', '1') && platKey('新大阪', 'Higashi_Up') === '新大阪',
+       (dup.length ? '重なり ' + dup.join(',') : '') + (shared ? '' : ' 共有していない'));
+    const arr = (tid) => (STATION_ROUTES['新大阪'].arrive[tid] || []).join('/');
+    ok('新大阪: 本線の列車は 1〜3番に入らない・梅田貨物線の下りは 3番 (一部 2番)・上りは 1番 (一部 2番)',
+       ['Up_Out', 'Up_In', 'Down_In', 'Down_Out'].every(t => !/(^|\/)(1|2|3)(\/|$)/.test(arr(t))) &&
+       arr('UmedaN_Down') === '3/2' && arr('UmedaN_Up') === '1/2',
+       ['Up_Out', 'Down_Out', 'UmedaN_Down', 'UmedaN_Up'].map(t => t + ':' + arr(t)).join(' '));
+}
+head('複々線の区間を となりの線区の段に寄せて描く (TRACK_OVERLAYS)');
+{
+    const tYm = tm.trackY;
+    const between = (v, a, b) => v >= Math.min(a, b) - 1 && v <= Math.max(a, b) + 1;
+    // 放出: 学研都市線の上下のあいだにおおさか東線 (方向別)、鴫野: おおさか東線は学研都市線の外側 (線路別)
+    const hu55 = overlayY('Higashi_Up', 55, tYm), hd55 = overlayY('Higashi_Down', 55, tYm);
+    ok('放出 (55) でおおさか東線の2線が学研都市線の上下のあいだ', between(hu55, tYm.Tozai_Up, tYm.Tozai_Down) && between(hd55, tYm.Tozai_Up, tYm.Tozai_Down), hu55 + ',' + hd55);
+    const hu54 = overlayY('Higashi_Up', 54, tYm);
+    ok('鴫野 (54) でおおさか東線は学研都市線の外側', !between(hu54, tYm.Tozai_Up, tYm.Tozai_Down), String(hu54));
+    ok('JR野江 (52)・高井田中央 (56) はおおさか東線の段', overlayY('Higashi_Up', 52, tYm) === tYm.Higashi_Up && overlayY('Higashi_Up', 56, tYm) === tYm.Higashi_Up);
+    // 新今宮・今宮: 環状・関西・関西・環状 (大和路線が環状線の2線のあいだ)
+    [57, 58].forEach(i => {
+        const yu = overlayY('Yamatoji_Up', i, tYm), yd = overlayY('Yamatoji_Down', i, tYm);
+        ok(STATIONS_NAME_AT(i) + ' (' + i + ') で大和路線の2線が環状線の2線のあいだ', between(yu, tYm.LoopW_Up, tYm.LoopW_Down) && between(yd, tYm.LoopW_Up, tYm.LoopW_Down), yu + ',' + yd);
+    });
+    ok('JR難波 (56)・東部市場前 (60) は大和路線の段', overlayY('Yamatoji_Up', 56, tYm) === tYm.Yamatoji_Up && overlayY('Yamatoji_Down', 60, tYm) === tYm.Yamatoji_Down);
+    ok('新大阪 (48) でおおさか東線・梅田貨物線は本線の上り外の外側 (1〜3番)', overlayY('Higashi_Up', 48, tYm) !== null &&
+       !between(overlayY('UmedaN_Down', 48, tYm), tYm.Up_Out, tYm.Down_Out));
+}
+function STATIONS_NAME_AT(i) { return LOOP_W_STATIONS_MAP[i] || String(i); }
 ok('奈良線の京都 (94) は本線の京都 (64) とつながない', posOf.nara['京都'] === 94 && STATION_MAP['京都'] === 64 &&
    !LINE_JUNCTIONS.some(j => j.at === 94) && !LINE_TURNS.some(j => j.at === 94));
 

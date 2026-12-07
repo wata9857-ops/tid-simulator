@@ -34,33 +34,44 @@ function isNaraTrack(trackId) { return /^Nara_/.test(trackId || ""); }
    ys(上り線の高さ, 下り線の高さ) … 番線の縦位置 (labels と同じ並び)。上り線 (Nara_Up) が画面の上。
    図に番線番号は書かれていないので、番号は調査 (Wikipedia の各駅の記事) による。分からない駅は 1=上り・2=下り のまま。 */
 const NARA_PLATFORMS = {
-    "東福寺":   { labels: ["1", "2"] },                     // 相対式2面2線 (番号の割り当ては未確定)
-    "稲荷":     { labels: ["1", "2"] },                     // 1番 上り / 2番 下り
-    "JR藤森":   { labels: ["1", "2"] },                     // 1番 上り / 2番 下り
-    "桃山":     { labels: ["1", "2"] },                     // 2面2線 (今の割り当ては未確定)
-    "六地蔵":   { labels: ["1", "2"] },                     // 島式1面2線 (番号の割り当ては未確定)
+    /* 番号はどの駅も Wikipedia の各駅ののりば表 (2026-12-08 に確かめた)。1番 = 上り (京都方面)・2番 = 下り。黄檗だけ逆。
+       面・線の数は配線略図 (948)・(949) (docs/data/nara-haisen.md)。相対式の駅も Super-TID・線路図では
+       2線のあいだに1本のホームの帯で描く (共通の描き方。ホームの形は README の奈良線の節) */
+    "東福寺":   { labels: ["1", "2"] },                     // 相対式2面2線。分岐器の無い停留所
+    "稲荷":     { labels: ["1", "2"] },                     // 相対式2面2線
+    "JR藤森":   { labels: ["1", "2"] },                     // 相対式2面2線
+    "桃山":     { labels: ["1", "2"] },                     // 2面2線 (2017〜2019年に3番線を撤去)。図の細い線の側線は本線につながるか読めない
+    "六地蔵":   { labels: ["1", "2"] },                     // 島式1面2線 (高架)
     "木幡":     { labels: ["1", "2"] },                     // 相対式2面2線
-    "黄檗":     { labels: ["2", "1"] },                     // 1番が下り (宇治・木津方面)。ふつうと逆
-    /* 宇治 … 上から 線1 (上りの待避線)・線2 (上り本線) | 線3 (下りの待避線)・線4 (下り本線)。
-       並びは [上り本線 2, 上りの待避線 1, 下りの待避線 3, 下り本線 4] (レーン番号は着発線の選び方に合わせた) */
+    "黄檗":     { labels: ["2", "1"] },                     // 相対式2面2線。1番が下り (宇治・木津方面)。ふつうと逆
+    /* 宇治 … 島式2面4線。図の上から 線1 (上りの待避線 1番)・線2 (上り本線 2番) | 線3 (下りの待避線 3番)・線4 (下り本線 4番)。
+       並びは [上り本線 2, 上りの待避線 1, 下りの待避線 3, 下り本線 4] (レーン番号は着発線の選び方に合わせた)。
+       島式ホームは 1・2番 と 3・4番 */
     "宇治":     { labels: ["2", "1", "3", "4"], ys: (u, d) => [u + 15, u - 15, d - 15, d + 15] },
-    "JR小倉":   { labels: ["1", "2"] },
-    "新田":     { labels: ["1", "2"] },                     // 1番 上り / 2番 下り
-    "城陽":     { labels: ["1", "2"] },                     // 1番 上り / 2番 下り。木津方に引上線 (SIDINGS)
-    "長池":     { labels: ["1", "2"] },                     // 行き違い駅 (一線スルーかは未確定)
-    "山城青谷": { labels: ["1", "2"] },                     // 行き違い駅
-    "山城多賀": { labels: ["1", "2"] },                     // 京都方で単線にまとまる
-    "玉水":     { labels: ["1", "2"] },                     // 木津方で単線にまとまる
-    "棚倉":     { labels: ["1", "2"] },                     // 行き違い駅 (実物は2番が上下の一線スルー)
-    "上狛":     { labels: ["1", "2"] },                     // 行き違い駅 (実物は1番が上下の一線スルー)
-    /* 京都 … 奈良線用の頭端式 2面3線 8・9・10番 (10番は新幹線の高架の下)。どの番線も東福寺方の上下線につながる */
-    [NARA_KYOTO_KEY]: { labels: ["8", "9", "10"], ys: (u, d) => [u, (u + d) / 2, d] }
+    "JR小倉":   { labels: ["1", "2"] },                     // 相対式2面2線。分岐器の無い停留所
+    "新田":     { labels: ["1", "2"] },                     // 相対式2面2線。図の細い線の側線は本線につながるか読めない
+    "城陽":     { labels: ["1", "2"] },                     // 相対式2面2線。木津方に引上線 (SIDINGS。2番の線が木津方へ伸びて行き止まり)
+    "長池":     { labels: ["1", "2"] },                     // 相対式2面2線。単線の行き違い駅
+    "山城青谷": { labels: ["1", "2"] },                     // 相対式2面2線。単線の行き違い駅
+    "山城多賀": { labels: ["1", "2"] },                     // 相対式2面2線。京都方で単線にまとまる (2020-12 から方向別)
+    "玉水":     { labels: ["1", "2"] },                     // 相対式2面2線。木津方で単線にまとまる
+    "棚倉":     { labels: ["1", "2"] },                     // 相対式2面2線。単線の行き違い駅 (実物は2番が上下の一線スルー)
+    "上狛":     { labels: ["1", "2"] },                     // 相対式2面2線。単線の行き違い駅 (実物は1番が上下の一線スルー)
+    /* 京都 … 奈良線用の頭端式 2面3線 8・9・10番 (Wikipedia 京都駅「南側に奈良線用の頭端式ホーム2面3線 (このうち1線のみ大阪方面に延びている)」)。
+       配線略図 (949) では 10番の片面ホーム・8番と9番の島式ホーム・その2つを行き止まりの端でつなぐホームの3つの長方形に、線は3本。
+       8番だけ京都貨物方へ伸びて東海道本線につながる (この線路図では本線の京都とはつながない)。
+       並びは上 (下り線の側) から 8・9・10 にして (レーンは上り線の側から 10・9・8)、8・9番を島式、10番を片面に描く。
+       どの番線も東福寺方の上下線につながる */
+    /* ★利用者の指摘 (2026-12): 京都の奈良線は 4線3ホーム (配線略図 (949) でも線は4本)。番号の資料が無い4本目は
+         「留置」(ホームの無い留置線。夜の留置・折り返し待ちに使う) として足す */
+    [NARA_KYOTO_KEY]: { labels: ["10", "9", "8", "留置"], ys: (u, d) => [u, u + (d - u) / 3, u + (d - u) * 2 / 3, d],
+                        platform: [true, true, true, false] }
 };
 
 if (NARA_ON) {
     for (const n in NARA_PLATFORMS) {
         const p = NARA_PLATFORMS[n];
-        STATION_PLATFORM_RULES[n] = { labels: p.labels.slice(), lanes: p.labels.map(() => true) };
+        STATION_PLATFORM_RULES[n] = { labels: p.labels.slice(), lanes: p.platform ? p.platform.slice() : p.labels.map(() => true) };
         // 読み込みの途中で引かれていたら捨てる (番線の表は起動のときに作り直す)
         [_branchLaneCache, _stationSlotShape, _stationLaneMapCache, _stationLaneTrackCache].forEach(c => { delete c[n]; });
     }
@@ -78,7 +89,7 @@ if (NARA_ON) {
     STATION_PLATFORM_USE[NARA_KYOTO_KEY] = {
         "快速": { normal: ["10", "9", "8"] },
         "普通": { normal: ["9", "8", "10"] },
-        "回送": { normal: ["8", "9", "10"] },
+        "回送": { normal: ["留置", "8", "9", "10"] },
         "臨時": { normal: ["8", "9", "10"] }
     };
     STATION_PLATFORM_USE["宇治"] = {
@@ -86,11 +97,14 @@ if (NARA_ON) {
         "普通": { normal: ["1", "3", "2", "4"] },
         "回送": { normal: ["2", "4", "1", "3"] }
     };
-    /* 宇治の京都方の片渡り。京都から来た宇治止まり (下り) は 1番 (上り側) に入って折り返せる。
+    /* 宇治の京都方の片渡り (配線略図 (948): 線2 (上り本線) の木津方 → 線4 (下り本線) の京都方の向き)。
+       京都から来た下りは、この片渡りで 1・2番 (上り側) に入れる (Wikipedia「1番は京都方面からの到着もでき」)。
+       下りのホーム (3・4番) で向きを変えて京都方へ出る向きには渡れない (片渡りの向きが逆)。
+       だから京都から来た宇治止まりは 1・2番に着いて、そのまま京都行きになる (当駅始発の京都行きは1番)。
        木津方には上下の渡り線が無いので、木津方から来た列車は宇治で折り返せない */
     STATION_REVERSE_BY_CROSSOVER["宇治"] = [["Nara_Up", "Nara_Down"]];
     STATION_ARRIVAL_CROSSOVER["宇治"] = { up: false, down: true };
-    STATION_CROSSOVER_THROAT["宇治"] = { up: "", down: "ad" };
+    STATION_CROSSOVER_THROAT["宇治"] = { up: "", down: "a" };
 
     /* 単線区間 (区間の両端は行き違いのできる駅) */
     [["城陽", "長池"], ["長池", "山城青谷"], ["山城青谷", "山城多賀"],
@@ -104,6 +118,18 @@ if (NARA_ON) {
                         ref: "スクリーンショット (948)" };
     TRACKS.push({ id: "Sid_Joyo", label: "城陽 引上線", dir: 0, type: "siding", siding: "城陽" });
     STATION_REVERSE_BY_DRAWUP["城陽"] = "木津方の引上線。2番に着いた城陽止まりが引上線で向きを変え、1番から京都方へ出る (配線略図 (948)・Wikipedia 城陽駅)";
+
+    /* 木津の側線 (配線略図 (948) の細い線)。1番の線 (線4) の平城山方から2本出て、どちらも行き止まり
+       (1本はホームの下に沿って加茂方へ、1本は平城山方へ)。名前は図に無いので「側線」と呼ぶ。
+       1番で折り返す学研都市線の列車が、待ちの長いとき (js/35-sidings.js の SIDING_MIN_LAYOVER 以上) に入って 1番を空ける。
+       戻るときは単線区間 (祝園〜木津) に列車が居なければ (spawnConflict)。
+       ★図の右上 (2番・3番の線の平城山方) の細い線は、本線との接続部が短い横棒で描かれていて、つながっているか読めないので作らない */
+    if (BRANCH_LINE_BY_KEY.yamatoji) {
+        SIDINGS["木津"] = { id: "Kizu", name: "側線 (平城山方)", pos: lineStationIdx("nara", "木津") * UNITS_PER_STATION - 1, side: "R",
+                            from: ["Tozai_Up", "Tozai_Down"], labels: ["1"], lanes: 2, rows: ["Yamatoji_Up", "Yamatoji_Down"],
+                            ref: "スクリーンショット (948)" };
+        TRACKS.push({ id: "Sid_Kizu", label: "木津 側線", dir: 0, type: "siding", siding: "木津" });
+    }
 
     /* 京都 (奈良線) は本線の京都と同じ名前の別の駅 (1つの駅にしない)。奈良線の線路ではその番線の表 (「京都 奈良線」) を使う */
     const prevForeign = newLineForeignStation;
@@ -121,6 +147,7 @@ if (NARA_ON) {
     TrackManager.prototype.initLayout = function () {
         prevLayout.call(this);
         if (this.trackY["Nara_Up"] !== undefined) this.trackY["Sid_Joyo"] = this.trackY["Nara_Up"];
+        if (this.trackY["Yamatoji_Up"] !== undefined && SIDINGS["木津"]) this.trackY["Sid_Kizu"] = this.trackY["Yamatoji_Up"];
     };
     /* 京都 (奈良線) のホームを上下で共有のレーンにする (本線と同じ名前の別の駅なので、骨組みの共有に入らない) */
     const prevShare = TrackManager.prototype.shareStationLanes;
@@ -473,7 +500,9 @@ function naraRetire(t) {
           (いっぱいなら奈良支所へ回送)
    奈良 … 次の空いた奈良発の枠 (40分以内) を受け持つ。無ければ奈良支所へ入る
    城陽・宇治 … 折り返して京都行きの普通になる (城陽は引上線、宇治は京都方の片渡り) */
-const NARA_TURN_LEAD = { min: 240, max: 40 * 60 };
+/* 奈良は大和路線と共有の中線 (3・4番) で折り返すので、長く居座ると後の列車 (奈良線・大和路線) が平城山の手前で詰まる。
+   奈良では20分より先の枠は受け持たず、奈良支所へ入る (2026-12 の点検) */
+const NARA_TURN_LEAD = { min: 240, max: 40 * 60, naraMax: 20 * 60 };
 if (NARA_ON) {
     const prevTurn = Train.prototype.executeTurnBack;
     Train.prototype.executeTurnBack = function () {
@@ -528,7 +557,7 @@ if (NARA_ON) {
 
         /* ---- 奈良 (大和路線の段の奈良。ホームの配線は大和路線の担当) */
         if (st === "奈良" && /^Yamatoji_Down$/.test(this.trackId)) {
-            const s = (this.nextAction !== "depot" && this.type !== "回送") ? sp.naraNextSlot("奈良", this, NARA_TURN_LEAD.min, NARA_TURN_LEAD.max) : null;
+            const s = (this.nextAction !== "depot" && this.type !== "回送") ? sp.naraNextSlot("奈良", this, NARA_TURN_LEAD.min, NARA_TURN_LEAD.naraMax) : null;
             if (s) {
                 if (!naraTurnAtNara(this)) { this.timer = 30; return; }
                 naraTakeSlot(this, s);

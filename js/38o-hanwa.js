@@ -217,9 +217,11 @@ KINOKUNI_BEYOND.forEach(d => { BEYOND_LINE_END[d] = "和歌山"; });
 LINE_JUNCTIONS.forEach(j => {
     if ((j.at === 48 && j.to === "UmedaN_Down") || (j.at === 53 && j.from === "UmedaS_Up" && j.to === "LoopW_Up") ||
         (j.at === 59 && j.to === "Hanwa_Up"))
-        KINOKUNI_BEYOND.forEach(d => { if (j.dests.indexOf(d) < 0) j.dests.push(d); });
+        /* ★行先の配列はほかの行 (桜島線の SAKURAJIMA_PLACES など) と共有していることがあるので、写してから足す
+             (以前は共有の配列に足してしまい、くろしお 白浜・新宮行きが西九条で桜島線へ入っていた。利用者の指摘 2026-12) */
+        j.dests = j.dests.concat(KINOKUNI_BEYOND.filter(d => j.dests.indexOf(d) < 0));
 });
-LINE_TURNS.forEach(u => { if (u.at === 59 && u.to === "Hanwa_Up" && u.dests) KINOKUNI_BEYOND.forEach(d => { if (u.dests.indexOf(d) < 0) u.dests.push(d); }); });
+LINE_TURNS.forEach(u => { if (u.at === 59 && u.to === "Hanwa_Up" && u.dests) u.dests = u.dests.concat(KINOKUNI_BEYOND.filter(d => u.dests.indexOf(d) < 0)); });
 Object.keys(HANWA_PLATFORMS).forEach(n => { STATION_PLATFORM_RULES[n] = HANWA_PLATFORMS[n]; });
 Object.assign(STATION_SHARED_LANES, { "和歌山": "all", "関西空港": "all", "東羽衣": "all" });
 Object.assign(STATION_REVERSE_SINGLE_LINE, {
@@ -277,13 +279,13 @@ Object.assign(STATION_PLATFORM_USE, {
    天王寺・和歌山で次の枠を長く待つ列車 (SIDING_MIN_LAYOVER 以上) は、ここで待って発車の2分前にホームへ戻る (hanwaReady)。
    ★日根野の長滝方の細線・鳳の線4の下の細線は保守用車の側線とみられる (略図の細線。凡例が切れていて判読不能) ので線路にしない。
      日根野・鳳は車両所 (日根野支所・鳳派出所) で留置する */
-SIDINGS["天王寺"] = { id: "TennojiHanwa", name: "阪和線 引上線", idx: 59, pos: 59 * UNITS_PER_STATION + 1, side: "L",
+SIDINGS["天王寺 阪和線"] = { id: "TennojiHanwa", station: "天王寺", name: "阪和線 引上線", idx: 59, pos: 59 * UNITS_PER_STATION + 1, side: "L",
                       from: ["Hanwa_Up", "Hanwa_Down"], labels: ["1", "2・3"], lanes: 1, rows: ["Hanwa_Down", "Hanwa_Up"],
                       ref: "スクリーンショット (943)・Wikipedia 天王寺駅" };
-SIDINGS["和歌山"] = { id: "Wakayama", name: "留置線 (紀三井寺方)", idx: 93, pos: 93 * UNITS_PER_STATION + 1, side: "L",
+SIDINGS["和歌山"] = { id: "Wakayama", station: "和歌山", name: "留置線 (紀三井寺方)", idx: 93, pos: 93 * UNITS_PER_STATION + 1, side: "L",
                       from: ["Hanwa_Up", "Hanwa_Down"], labels: ["1", "4", "5"], lanes: 3, rows: ["Hanwa_Down", "Hanwa_Up"],
                       ref: "スクリーンショット (946)・Wikipedia 和歌山駅" };
-TRACKS.push({ id: "Sid_TennojiHanwa", label: "天王寺 阪和線 引上線", dir: 0, type: "siding", siding: "天王寺" },
+TRACKS.push({ id: "Sid_TennojiHanwa", label: "天王寺 阪和線 引上線", dir: 0, type: "siding", siding: "天王寺 阪和線" },
             { id: "Sid_Wakayama", label: "和歌山 留置線", dir: 0, type: "siding", siding: "和歌山" });
 
 /* 営業の時間・在線の目安 (js/10-timetable.js の表に阪和線の行を足す) */
@@ -561,7 +563,7 @@ function hanwaReady(t, stName, timer) {
     t.hasDeparted = false; t.hasStoppedAtCurrent = false; t.isFinalStop = false; t.stuckTime = 0;
     t.serviceChange = null;
     // 引上線・留置線のある駅 (天王寺の阪和線ホーム・和歌山) で長く待つなら、そこで待つ (js/35-sidings.js の sidingStep)
-    if (SIDINGS[stName] && t.timer >= SIDING_MIN_LAYOVER + SIDING_RETURN_SEC && hanwaOnLine(t.trackId)) t.turnbackAt = stName;
+    if (sidingKeyOf(stName, t.trackId) && t.timer >= SIDING_MIN_LAYOVER + SIDING_RETURN_SEC && hanwaOnLine(t.trackId)) t.turnbackAt = stName;
 }
 /** 列車番号・種別・行先を付け直す */
 function hanwaRename(t, type, dest, name, stName) {
@@ -1298,7 +1300,7 @@ Spawner.prototype.hanwaFillPart = function (s, role) {
     /* 始発駅で、あとの枠の部分列車として発車を待っている列車が居れば、先にこの枠へ回す (関西空港は2線しか無く、
        あとの枠を待つ列車でふさがっていると出せなかった)。あとの枠には次に着く列車が入る */
     const waiting = g.trains.find(o => o.state === "waiting_start" && !o.hasDeparted && o.hanwaRole === role && o.hanwaJoin &&
-                                       o.hanwaJoin !== s && o.hanwaJoin.ref > s.ref && (hanwaHere(o) === start || sidingOfTrack(o.trackId) === start));
+                                       o.hanwaJoin !== s && o.hanwaJoin.ref > s.ref && (hanwaHere(o) === start || sidingStationOf(sidingOfTrack(o.trackId)) === start));
     if (waiting) {
         const later = waiting.hanwaJoin;
         later[role] = null;

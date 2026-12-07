@@ -309,6 +309,8 @@ class TidRenderer {
            北方貨物線は途中にホームの無い複線なので、まっすぐ通す。 */
         if (trackId.indexOf("Hoppo") >= 0) return null;
         const tY = this.trackY;
+        // 本線の駅のレーンを使う線区 (新大阪のおおさか東線・梅田貨物線) は本線の駅の番線に描く
+        if (mergedMainKey(stName, trackId)) return (tY["Up_Out"] === undefined) ? null : tidStationLayout(stName, tY["Up_Out"], false);
         /* ★番線を共有する駅 (尼崎) は、どの線区の列車でも
            本線の着発線の位置に描く。
            尼崎の JR東西線・JR宝塚線の列車を「東西線の帯」に描いていたため、
@@ -344,8 +346,8 @@ class TidRenderer {
     stationMainY(stName, trackId) {
         const L = this.layoutFor(stName, trackId);
         if (!L) return null;
-        const key = _laneKeyOf(trackId);
-        const tracks = stationLaneTracks(stName);
+        const key = _laneKeyOf(trackId, platKey(stName, trackId));
+        const tracks = stationLaneTracks(platKey(stName, trackId));
         for (let i = 0; i < tracks.length && i < L.ys.length; i++) {
             if (tracks[i] === key) return L.ys[i];
         }
@@ -359,6 +361,11 @@ class TidRenderer {
         if (blk && blk.index !== undefined) {
             const u = singleUnitAt(trackId, blk.index);
             if (u && u.down === trackId && this.trackY[u.up] !== undefined) base = this.trackY[u.up];
+        }
+        // 別の段に寄せて描く区間 (複々線。js/03-stations.js の TRACK_OVERLAYS) の駅間は、その折れ線の上
+        if (blk && blk.index !== undefined && !isRealStationBlock(blk)) {
+            const ov = overlayY(trackId, blk.index / UNITS_PER_STATION, this.trackY);
+            if (ov !== null) return ov;
         }
         if (!blk || (!blk.isStation && !blk.hoppoStationName)) return base;
         const st = blockStationName(blk);
@@ -438,6 +445,22 @@ class TidRenderer {
                駅の中で本線が上下にずれている所は空けておき、
                そこは着発線と取付線のほうで描く。 */
             const gaps = this.trackGaps(row.id, a, b).concat(this.singleTrackGaps(row.id));
+            /* 別の段に寄せて描く区間 (TRACK_OVERLAYS) は、まっすぐな線を引かずに折れ線で描く */
+            const span = (!row.shared || true) ? overlaySpan(row.id) : null;
+            if (span) {
+                const xa = tidStationX(span[0]), xb = tidStationX(span[1]);
+                gaps.push([Math.min(xa, xb), Math.max(xa, xb)]);
+                ctx.save();
+                ctx.strokeStyle = TID_COLORS.rail; ctx.lineWidth = 4;
+                ctx.beginPath();
+                for (let i = span[0]; i <= span[1]; i++) {
+                    const oy = overlayY(row.id, i, this.trackY);
+                    const px = tidStationX(i);
+                    if (i === span[0]) ctx.moveTo(px, oy === null ? y : oy); else ctx.lineTo(px, oy === null ? y : oy);
+                }
+                ctx.stroke();
+                ctx.restore();
+            }
             gaps.sort((p, q) => p[0] - q[0]);
             let cur = a;
             gaps.forEach(g => {
@@ -687,9 +710,20 @@ class TidRenderer {
                 /* 1つの駅にした乗り換え駅は、番線の表の先頭の線区の帯にだけ、駅の番線ぜんぶを描く (layoutFor と同じ) */
                 const mtn = mergedTableOf(n, L.key);
                 if (mtn) {
+                    if (MERGED_STATIONS[n].mainShared || !MERGED_TABLES[mtn]) return;   // 本線の駅の番線として描く (新大阪)
                     if (MERGED_TABLES[mtn].lines[0] !== L.key) return;
                     this.drawJunctions(ctx, n, x);
                     this.drawStationLanes(ctx, mtn, x, tY[rowId], tidBranchKey(rowId));
+                    this.drawPredictions(ctx, n, x, L.tidGroup);
+                    return;
+                }
+                /* 本線と同じ名前の別の駅 (奈良線の京都[94]。番線の表は「京都 奈良線」) は、その表で描く。
+                   ★以前はここで描かずに抜けていたので、京都 (奈良線) のホームと線路が描かれず、列車だけが
+                   同じ横位置の本線の敦賀[94] の列に浮いて見えていた (利用者の指摘 2026-12) */
+                const pk = L.isNew && L.platKeys && L.platKeys[n];
+                if (pk && STATION_PLATFORM_RULES[pk]) {
+                    this.drawJunctions(ctx, pk, x);
+                    this.drawStationLanes(ctx, pk, x, tY[rowId], tidBranchKey(rowId));
                     this.drawPredictions(ctx, n, x, L.tidGroup);
                     return;
                 }
@@ -735,11 +769,12 @@ class TidRenderer {
      */
     drawMergedFrame(ctx, stName, x, bands) {
         const tY = this.trackY, m = MERGED_STATIONS[stName];
-        if (m.plain) return;          // 1つの駅にしない駅 (京橋の環状線) は枠なし
+        if (m.plain || m.mainShared) return;   // 1つの駅にしない駅 (京橋の環状線)・本線の駅の番線として描く駅 (新大阪) は枠なし
         let top = Infinity, bot = -Infinity;
         for (const key in m.lines) {
             const L = BRANCH_LINE_BY_KEY[key];
-            if (!L || m.lines[key].drawOn) continue;      // 別の帯へ下ろす線区は枠に入れない (斜めの線で入る)
+            // 別の帯へ下ろす線区・寄せて描く線区 (TRACK_OVERLAYS) は枠に入れない (斜めの線で入る)
+            if (!L || m.lines[key].drawOn || overlayHostAt(key, m.idx)) continue;
             [L.prefix + "_Up", L.prefix + "_Down"].forEach(id => {
                 if (tY[id] === undefined) return;
                 top = Math.min(top, tY[id]); bot = Math.max(bot, tY[id]);
@@ -764,6 +799,7 @@ class TidRenderer {
             for (const key in m.lines) {
                 const L = BRANCH_LINE_BY_KEY[key];
                 if (!L || key === hostKey || (m.lines[key].table || stName) !== (m.lines[hostKey].table || stName)) continue;
+                if (overlayHostAt(key, m.idx)) continue;      // 寄せて描く線区は折れ線で入る (drawTracks)
                 const pull = m.lines[key].drawOn ? mergedPullOf(key) : null;
                 [[L.prefix + "_Up", 1], [L.prefix + "_Down", -1]].forEach(([id, d]) => {
                     const y = tY[id], y2 = hy[d];
@@ -1342,8 +1378,9 @@ class TidRenderer {
             if (this.trackY["Tozai_Down"] === undefined) return null;
             y = this.trackY["Tozai_Down"];                                     // 上の線の延長 (727)
         }
-        // 新線の駅 (本線の駅の表に無い。阪和線の和歌山など) は SIDINGS の idx (線区の中の駅の位置) で置く (2026-12)
-        const cx = tidStationX(sd.idx !== undefined ? sd.idx : STATION_MAP[stName]);
+        const stIdx = STATION_MAP[sd.station || stName] !== undefined ? STATION_MAP[sd.station || stName] : sd.idx;
+        if (stIdx === undefined) return null;
+        const cx = tidStationX(stIdx);
         const x0 = tidThroatX(cx, sd.side);
         const sgn = sd.side === "R" ? 1 : -1;
         return { x0: x0, x1: x0 + sgn * tidW(BLOCK_WIDTH) * 0.75, y: y, sgn: sgn, cx: cx };
@@ -1511,6 +1548,11 @@ class TidRenderer {
 
     /** その列車が居る番線の縦位置 */
     laneY(t, blk, baseY) {
+        // 別の段に寄せて描く区間 (複々線) の駅間は、その折れ線の上
+        if (!isRealStationBlock(blk)) {
+            const ov = overlayY(t.trackId, t.currBlockIndex / UNITS_PER_STATION, this.trackY);
+            if (ov !== null) return ov;
+        }
         // 単線区間の中の列車は、向きにかかわらず1本の線 (上り線の行) に描く
         const su = singleUnitAt(t.trackId, t.currBlockIndex);
         if (su && this.trackY[su.up] !== undefined &&

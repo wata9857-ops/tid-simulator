@@ -50,7 +50,7 @@ for (let k = 0; k < HOURS * 3600 / CONFIG.TICK_SEC; k++) {
         if (!own) continue;
         if (isHigashiTrack(t.trackId) && ['特急', '貨物'].indexOf(t.type) < 0 && (t.vehicles || []).some(v => !VEH.is221(v))) badStock.add(t.trainNo + ' ' + t.vehicles.map(v => v.id).join('+'));
         if (t.state === 'in_depot' && DEPOTS['放出'] && DEPOTS['放出'].trains.indexOf(t) >= 0) inTozaiDepot.add(t.trainNo);
-        if (t.higashiRapid) {
+        if (t.higashiRapid && HIGASHI_NOS.has(t.trainNo) && /^21\d\dM$/.test(t.trainNo)) {
             seenRapid.add(t.trainNo);
             const n = higashiHere(t);
             if (n && t.state === 'stopped') (stops[t.trainNo] = stops[t.trainNo] || new Set()).add(n);

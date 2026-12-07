@@ -316,6 +316,26 @@ class Renderer {
             }
             const a = Math.max(sX, xMin), b = Math.min(eX, xMax);
             if (b <= a) return;
+            /* 別の段に寄せて描く区間 (複々線・本線の駅に入る所。js/03-stations.js の TRACK_OVERLAYS) は、その区間を折れ線で描く */
+            const span = overlaySpan(trk.id);
+            if (span) {
+                const px = (i) => 100 + (i * UNITS_PER_STATION) * BLOCK_WIDTH;
+                const s0 = Math.max(px(span[0]), sX), s1 = Math.min(px(span[1]), eX);
+                if (Math.min(s0, b) > a) { ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(Math.min(s0, b), y); ctx.stroke(); }
+                if (b > Math.max(s1, a)) { ctx.beginPath(); ctx.moveTo(Math.max(s1, a), y); ctx.lineTo(b, y); ctx.stroke(); }
+                if (s1 >= xMin - 200 && s0 <= xMax + 200) {
+                    ctx.beginPath();
+                    let first = true;
+                    for (let i = span[0]; i <= span[1]; i++) {
+                        if (px(i) < sX - 1 || px(i) > eX + 1) continue;
+                        const oy = overlayY(trk.id, i, tY);
+                        const yy = (oy === null) ? y : oy;
+                        if (first) { ctx.moveTo(px(i), yy); first = false; } else ctx.lineTo(px(i), yy);
+                    }
+                    ctx.stroke();
+                }
+                return;
+            }
             ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.stroke();
         });
 
@@ -406,6 +426,7 @@ class Renderer {
     drawMergedStation(ctx, stName, x) {
         const tY = this.game.trackMgr.trackY;
         const m = MERGED_STATIONS[stName];
+        if (m.mainShared) return;          // 本線の駅の番線として描く (新大阪)
         const lay = mergedLayout(stName, tY);
         if (!lay || !lay.rows.length) return;
         // 学研都市線・東西線の駅 (京橋・鴫野・放出・木津) は、その段も枠に入れる
@@ -462,9 +483,12 @@ class Renderer {
         const sx = (i) => 100 + (i * UNITS_PER_STATION) * BLOCK_WIDTH;
         ctx.strokeStyle = CONFIG.lineMain; ctx.lineWidth = 3;
         const drawn = {};
+        // 寄せて描く区間では、つなぎの線もその位置から引く
+        const oy = (tid, pos) => { const v = overlayY(tid, pos, tY); return v === null ? tY[tid] : v; };
         LINE_TURNS.forEach(u => {
-            const ya = tY[u.from], yb = tY[u.to];
+            let ya = tY[u.from], yb = tY[u.to];
             if (ya === undefined || yb === undefined) return;
+            if (!u.arc) { ya = oy(u.from, u.at); yb = oy(u.to, u.at + (trackDirOf(u.to) || 1)); }
             /* 半円は環状線の長円の両端 (福島・寺田町。arc) だけ。ほかの乗り移り (天王寺の外回り→大和路線、
                うめきた、新大阪の北方貨物線) は尼崎と同じ斜めの線 (行った先の線路の進む向きへ) */
             if (!u.arc) {
@@ -506,8 +530,10 @@ class Renderer {
             ctx.stroke();
         });
         LINE_JUNCTIONS.forEach(j => {
-            const ya = tY[j.from], yb = tY[j.to];
-            if (ya === undefined || yb === undefined || ya === yb) return;
+            if (tY[j.from] === undefined || tY[j.to] === undefined) return;
+            // 寄せて描く区間の中は半駅先まで (複々線の線路どうしを短くつなぐ)
+            const ya = oy(j.from, j.at), yb = oy(j.to, j.at + (trackDirOf(j.to) || 1) * (overlaySpan(j.to) || overlaySpan(j.from) ? 0.5 : 1));
+            if (ya === yb) return;
             const x = sx(j.at);
             if (x < xMin - 300 || x > xMax + 300) return;
             const d = trackDirOf(j.to) || 1;
@@ -756,11 +782,20 @@ class Renderer {
                 const mY = (stName && MERGED_STATIONS[stName] && (b.isStation || b.hoppoStationName))
                     ? mergedLaneY(stName, t.trackId, t.lane, tY) : null;
                 if (mY !== null) laneY = mY;
+                // 本線の駅のレーンを使う線区 (新大阪のおおさか東線・梅田貨物線) は本線の駅の番線の位置
+                else if (stName && mergedMainKey(stName, t.trackId) && (b.isStation || b.hoppoStationName)) {
+                    laneY = stationLaneY(stName, t.trackId, t.lane, tY["Up_Out"], tY["Up_In"], tY["Down_In"], tY["Down_Out"]);
+                }
                 else if (stName && STATION_PLATFORM_RULES[stName] &&
                     (b.isStation || b.hoppoStationName) && !onBranch && !isSaganoTrack(t.trackId) &&
                     !(branchLineOfTrack(t.trackId) && branchLineOfTrack(t.trackId).isNew)) {   // 新しい線区の列車はその線区の段に描く
                     laneY = stationLaneY(stName, t.trackId, t.lane,
                                          tY["Up_Out"], tY["Up_In"], tY["Down_In"], tY["Down_Out"]);
+                }
+                // 寄せて描く区間の駅間 (複々線) は、その折れ線の上
+                if ((laneY === null || laneY === undefined) && !(b.isStation && isRealStationBlock(b))) {
+                    const ov = overlayY(t.trackId, t.currBlockIndex / UNITS_PER_STATION, tY);
+                    if (ov !== null) laneY = ov;
                 }
                 if (laneY !== null && laneY !== undefined) dy = laneY;
                 else dy += (t.lane > 0) ? t.lane * (t.trackId.startsWith("Up") ? -35 : 35) : 0;

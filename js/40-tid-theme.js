@@ -563,17 +563,28 @@ function tidStationLayout(stName, refUpOutY, branch) {
        (天王寺: 環状線 11〜14 → 大和路線 15〜18 → 阪和線 1〜8。線区の中は _Down の側 → _Up の側) */
     if (branch && typeof MERGED_TABLES !== "undefined" && MERGED_TABLES[stName]) {
         const t = MERGED_TABLES[stName], m = MERGED_STATIONS[t.station];
-        const order = [];
-        t.lines.forEach(k => {
+        const order = [], grp = {};
+        t.lines.forEach((k, gi) => {
             const sp = m.lines[k];
-            (sp.down || []).forEach(lb => { if (order.indexOf(lb) < 0) order.push(lb); });
-            (sp.up || []).slice().reverse().forEach(lb => { if (order.indexOf(lb) < 0) order.push(lb); });
+            (sp.down || []).forEach(lb => { if (order.indexOf(lb) < 0) { order.push(lb); grp[lb] = gi; } });
+            (sp.up || []).slice().reverse().forEach(lb => { if (order.indexOf(lb) < 0) { order.push(lb); grp[lb] = gi; } });
         });
+        /* 番線の並びを書いた駅 (MERGED_STATIONS の order。_Up の側 → _Down の側) は、上 (_Down の側) からその逆の順 (木津) */
+        if (m.order) order.sort((a, b) => (m.order.indexOf(b) + 1 || 0) - (m.order.indexOf(a) + 1 || 0));
+        /* 番線が多い駅 (天王寺の12本) は帯の中に入りきらないので、番線どうしを laneMinGap ずつ離し、線区の変わり目は
+           さらに半分あけて、帯の真ん中を中心に上下へ広げる (利用者の指摘「天王寺が重なって見える」。新大阪・大阪と同じくらいのゆとり) */
         const yTop = tidVirtualToY(K, refUpOutY, branch), yBot = refUpOutY, n = order.length;
-        if (n > 1) slots.forEach((s, i) => {
-            const k = order.indexOf(s.label);
-            if (k >= 0) ys[i] = yTop + (yBot - yTop) * k / (n - 1);
-        });
+        if (n > 1) {
+            const g = Math.max((yBot - yTop) / (n - 1), TID_GEO.laneMinGap * TID_SCALE_Y);
+            const pos = [];
+            let acc = 0;
+            order.forEach((lb, k) => { if (k > 0) acc += g * (grp[lb] !== grp[order[k - 1]] ? 1.5 : 1); pos.push(acc); });
+            const off = (yTop + yBot) / 2 - acc / 2;
+            slots.forEach((s, i) => {
+                const k = order.indexOf(s.label);
+                if (k >= 0) ys[i] = off + pos[k];
+            });
+        }
     }
 
     // その番線がつながっている本線の縦位置 (取付線の付け根)
@@ -686,7 +697,10 @@ function tidStationLayout(stName, refUpOutY, branch) {
        足りないぶんは画面の拡大 (js/43-tid-zoom.js) で見てもらう。 */
     const room = tidStationRoom(refUpOutY, branch);
     let span = fixed[fixed.length - 1] - fixed[0];
-    if (span > room && span > 0) {
+    /* 1つの駅にした乗り換え駅 (天王寺の12本など) は縮めない (帯の外へ広げ、まわりの帯の間隔は tidGroupReserveAt が空ける。
+       利用者の指摘「新大阪・大阪と同じくらいの間隔で」) */
+    const noShrink = typeof MERGED_TABLES !== "undefined" && !!MERGED_TABLES[stName];
+    if (span > room && span > 0 && !noShrink) {
         const floor = TID_GEO.laneFloor;
         const gaps = [];
         for (let k = 1; k < fixed.length; k++) gaps.push(fixed[k] - fixed[k - 1]);
@@ -835,7 +849,9 @@ function tidTrackRange(trackId) {
    旅客向けの線路図 (js/17-renderer.js) もそれに合わせてある。
    内部座標を変えると運行の処理まで影響するので、
    Super-TID を描くときだけ左右を入れ替える。 */
-const TID_WORLD_W = 100 + ((STATIONS.length - 1) * UNITS_PER_STATION) * BLOCK_WIDTH + 100;
+/* 左の端 (いちばん大きいインデックスの駅 = 奈良線の京都[94]) の駅の番線・のど・渡り線が画面の外に切れないように、
+   右の余白 100 のほかに左の余白を 300 足す (2026-12 奈良線の点検。以前は京都の奈良線ホームの半分が切れていた) */
+const TID_WORLD_W = 100 + ((STATIONS.length - 1) * UNITS_PER_STATION) * BLOCK_WIDTH + 100 + 300;
 
 /* 線路図を描く倍率。
    ■ なぜ入れたか
@@ -1444,7 +1460,9 @@ const TID_JUNCTIONS = {
          上下どちらの線路からも 30〜33番のどこにでも入れる (利用者の指摘。番線は STATION_SHARED_LANES の "京都 嵯峨野線")。 */
     /* 大阪環状線 西九条 (配線略図 942) … 野田方 (画面右) に内回り→外回りの渡り線。
        ゆめ咲線への分岐は LINE_JUNCTIONS から下で足す。天王寺・大阪・京橋は番線を共有する駅 (引上線は STATION_ROUTES の drawUp) */
-    "西九条": { crossovers: [["LoopW_Down", "LoopW_Up", "x", "R"]] },
+    /* ★2026-12 総点検: ゆめ咲線の2本は、弁天町方 (画面の左) で中線 (2・3番) と X 形でつながる (942)。
+         線路の定義 (STATION_REVERSE_BY_CROSSOVER) の ["Sakurajima_Up", "Sakurajima_Down"] と数をそろえる */
+    "西九条": { crossovers: [["LoopW_Down", "LoopW_Up", "x", "R"], ["Sakurajima_Up", "Sakurajima_Down", "x", "L"]] },
     "京都":   { crossovers: [["Up_Out", "Up_In", "x"], ["Down_In", "Down_Out", "x"], ["Down_In", "Up_In", "x", "R"],
                              ["Sagano_Down", "Sagano_Up", "x", "R"]],
                 /* 奈良線は山科 (画面左) 側の上、山陰本線は西大路 (画面右) 側の上へ出る
@@ -1494,18 +1512,18 @@ const TID_JUNCTIONS = {
     /* ---------------- 大和路線 (docs/data/yamatoji-haisen.md・docs/research/yamatoji.md)。画面の左が木津方、右が JR難波方。
        Yamatoji_Up (上り 王寺・奈良方面) が上の線。今宮・新今宮・天王寺 (環状線の担当)・木津 (奈良線の担当) はここに書かない。
        久宝寺のおおさか東線との直通は LINE_JUNCTIONS から足される (tidAddLineJunctions) */
-    "JR難波":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"]],
-                  stubs: [{ side: "R", from: "Yamatoji_Up", up: true, label: "JR難波 引上線 (1番の奥)" },
-                          { side: "R", from: "Yamatoji_Down", up: false, label: "JR難波 引上線 (4番の奥)" }] },
-    "平野":     { stubs: [{ side: "R", from: "Yamatoji_Down", up: false, label: "関西本線貨物支線 百済貨物ターミナル方" },
-                          { side: "L", from: "Yamatoji_Down", up: false, label: "城東貨物線 正覚寺(信)方" }] },
+    /* JR難波・王寺・奈良の引上線・電留線は、列車が入る本物の線路 (SIDINGS。js/38p-yamatoji.js の YJ_SIDINGS) として描く */
+    "JR難波":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"]] },
+    /* 平野 … 上り線と下り線をつなぐ渡り線は無い (954)。貨物線は上り側 (3番 上り副本線の外) につながる
+       (★以前は下り側から出していた) */
+    "平野":     { stubs: [{ side: "R", from: "Yamatoji_Up", up: true, label: "関西本線貨物支線 百済貨物ターミナル方" },
+                          { side: "L", from: "Yamatoji_Up", up: true, label: "城東貨物線 正覚寺(信)方" }] },
     "久宝寺":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "r", "L"]],
                   stubs: [{ side: "L", from: "Yamatoji_Down", up: false, label: "久宝寺 八尾方引上線" }] },
     "柏原":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "l", "R"]],
                   stubs: [{ side: "R", from: "Yamatoji_Down", up: false, label: "近鉄道明寺線 (1番)" }] },
     "王寺":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"], ["Yamatoji_Up", "Yamatoji_Down", "x", "R"]],
-                  stubs: [{ side: "L", from: "Yamatoji_Down", up: false, label: "和歌山線 畠田方 (4・5番)" },
-                          { side: "R", from: "Yamatoji_Up", up: true, label: "王寺 電留線 (奈良支所王寺派出所)" }] },
+                  stubs: [{ side: "L", from: "Yamatoji_Down", up: false, label: "和歌山線 畠田方 (4・5番)" }] },
     "奈良":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"], ["Yamatoji_Up", "Yamatoji_Down", "x", "R"]],
                   stubs: [{ side: "R", from: "Yamatoji_Down", up: false, label: "桜井線 京終方 (1番)" },
                           { side: "L", from: "Yamatoji_Up", up: true, label: "佐保(信) 奈良支所方" }] },
@@ -1636,7 +1654,9 @@ const TID_JUNCTIONS = {
        京橋の引上線は大阪城北詰 (画面右) 側。
        ★鴫野のおおさか東線 (JR野江方) と、放出のおおさか東線・片町線は
          どれも放出・徳庵の側 = 画面の**左**に出る (以前は右だった)。 */
-    "京橋":   { crossovers: [["Tozai_Up", "Tozai_Down", "x"]],
+    /* ★2026-12 総点検: 環状線の京橋は駅の中に渡り線が無く、大阪城公園方 (画面の左) に上下本線のあいだの中の線
+         (引上線・森ノ宮支所への入出区線) があって上下どちらの本線ともつながる (941)。両渡りの形で描く */
+    "京橋":   { crossovers: [["Tozai_Up", "Tozai_Down", "x"], ["LoopE_Up", "LoopE_Down", "x", "L"]],
                 stubs: [{ side: "L", from: "Tozai_Down", up: true,  label: "大阪環状線 京橋駅" },
                         { side: "R", from: "Tozai_Up",   up: false, label: "京橋 引上線" }] },
     "鴫野":   { stubs: [{ side: "L", from: "Tozai_Up", up: false, label: "おおさか東線 JR野江方" }] },
@@ -1663,13 +1683,27 @@ const TID_JUNCTIONS = {
     "JR三山木": { crossovers: [["Tozai_Up", "Tozai_Down", "r", "L"], ["Tozai_Up", "Tozai_Down", "l", "R"]] },
     "祝園":     { crossovers: [["Tozai_Up", "Tozai_Down", "r", "L"], ["Tozai_Up", "Tozai_Down", "x", "R"]],
                   stubs: [{ side: "R", from: "Tozai_Up", up: false, label: "祝園 側線" }] },
-    "木津":     { stubs: [{ side: "L", from: "Tozai_Up", up: false, label: "関西本線 加茂方・奈良線" }] },
+    /* 木津 (配線略図 (948)。docs/data/nara-haisen.md) … 平城山方 (画面の右) に 2番の線 ⇔ 3番の線 の両渡り。
+       加茂方・奈良線方 (画面の左) にも 2番の線 ⇔ 3番の線 の X 形があり、加茂方からも奈良線からも 2・3番の両方へ入れる。
+       関西本線の加茂方は線路図の外なので、大和路線の段の左に支線で出す */
+    "木津":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "R"]],
+                  stubs: [{ side: "L", from: "Tozai_Up", up: false, label: "関西本線 加茂方・奈良線" },
+                          { side: "L", from: "Yamatoji_Down", up: true, label: "関西本線 加茂方" }] },
     /* ---------------- 奈良線 (配線略図 スクリーンショット(948)・(949)。docs/data/nara-haisen.md)
        画面の左が京都方、右が木津方。宇治は京都方に片渡り。城陽〜山城多賀・玉水〜木津は単線で、
        行き違い駅 (長池・山城青谷・棚倉・上狛) は両端で1線にまとまる。城陽は木津方に引上線 (SIDINGS) */
-    "宇治":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"]] },
-    "城陽":     { crossovers: [["Nara_Up", "Nara_Down", "l", "R"]],
-                  stubs: [{ side: "L", from: "Nara_Down", up: false, label: "新田方 (複線)" }] },
+    /* 京都 (奈良線ホーム 8〜10番。番線の表「京都 奈良線」) … 東福寺方 (画面の右) に、上下線のあいだの片渡り。
+       配線略図 (949) で B から来る2本の線は、B のすぐ先の片渡りでつながる (東福寺方の側で下り線、京都方の側で上り線の点。
+       上りから入る列車は8・9番へ、そこからX形の渡り線で10番へ。下りへは8・9番から片渡りで渡る) */
+    "京都 奈良線": { crossovers: [["Nara_Up", "Nara_Down", "r", "R"]] },
+    /* 宇治 … 京都方 (画面の左) に片渡り。図 (948) は 線2 (上り本線) の木津方 → 線4 (下り本線) の京都方の向き。
+       画面では左上 (下り線・京都方) → 右下 (上り線・木津方) に下がる "l"。京都から来た下りが 1・2番へ入れる向き
+       (以前は "r" で向きが逆だった) */
+    "宇治":     { crossovers: [["Nara_Up", "Nara_Down", "l", "L"]] },
+    /* 城陽 … 木津方 (画面の右) で、2番の線 (下り線の行) から単線 (上り線の行) へ下りる片渡り。2番の線は木津方へ伸びて
+       引上線になり (SIDINGS の「引上線 (木津方)」が描く)、引上線からも単線へ下りる (図の Λ 形)。
+       以前あった「新田方 (複線)」の支線は図に無いので外した */
+    "城陽":     { crossovers: [["Nara_Up", "Nara_Down", "l", "R"]] },
     "長池":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
     "山城青谷": { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
     "山城多賀": { crossovers: [["Nara_Up", "Nara_Down", "r", "L"]] },
@@ -1686,8 +1720,7 @@ const TID_JUNCTIONS = {
     "貴生川":   { crossovers: [["Kusatsu_Up", "Kusatsu_Down", "x", "L"], ["Kusatsu_Up", "Kusatsu_Down", "x", "R"]],
                   stubs: [{ side: "L", from: "Kusatsu_Down", up: true, label: "信楽高原鐵道 (線路はつながっていない)" }] },
     "柘植":     { crossovers: [["Kusatsu_Up", "Kusatsu_Down", "x", "R"]],
-                  stubs: [{ side: "L", from: "Kusatsu_Up", up: false, label: "関西本線 加太方・新堂方 (非電化)" },
-                          { side: "L", from: "Kusatsu_Down", up: true, label: "柘植 留置線 (北側)" }] }
+                  stubs: [{ side: "L", from: "Kusatsu_Up", up: false, label: "関西本線 加太方・新堂方 (非電化)" }] }   // 北側の留置線は SIDINGS["柘植"]
 };
 
 /**
@@ -1845,6 +1878,9 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
         /* 本線・北方貨物線 ⇔ 新線 (新大阪の梅田貨物線・草津の草津線) は帯が遠く離れていて、斜めの線があいだの線区を
            横切るので描かない (1つの駅の枠でまとめる。js/41-tid-render.js の drawMergedFrame) */
         if (!isBranchTrack(j.from) || !isBranchTrack(j.to)) return;
+        // 寄せて描く区間 (TRACK_OVERLAYS) の中の直通は、折れ線が並んで見えるので分岐の線を描かない
+        const jl = branchLineOfTrack(j.from), tl = branchLineOfTrack(j.to);
+        if ((jl && overlayHostAt(jl.key, j.at)) || (tl && overlayHostAt(tl.key, j.at))) return;
         const L = branchLineOfTrack(j.to) || branchLineOfTrack(j.from);
         const name = (L && (L.stations[j.at] || (L.ends[j.at] && L.ends[j.at].name))) || (STATIONS[j.at] && STATIONS[j.at].name);
         if (!name) return;

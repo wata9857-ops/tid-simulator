@@ -1004,7 +1004,7 @@ class OperationsManager {
         const blks = this.game.trackMgr.blocks[train.trackId];
         if (!blks || !blks[train.currBlockIndex]) return train.startName;
         const at = (b) => b.hoppoStationName ||
-            (b.stationIdx >= 0 && STATIONS[b.stationIdx] ? STATIONS[b.stationIdx].name : "");
+            blockStationName(b);
         for (let k = 0; k < 6; k++) {
             const b = blks[train.currBlockIndex - train.dir * k];
             if (b && at(b)) return at(b);
@@ -1089,7 +1089,7 @@ class OperationsManager {
 
 /** その番線から引上線で向きを変えられるか (SIDINGS の from / labels) */
 function sidingTurnAllowed(stName, trackId, lane) {
-    const sd = SIDINGS[stName];
+    const sd = SIDINGS[sidingKeyOf(stName, trackId)];
     if (!sd || sd.from.indexOf(trackId) < 0) return false;
     if (sd.labels && sd.labels.indexOf(platformLabelOf(stName, trackId, lane)) < 0) return false;
     return true;
@@ -1318,7 +1318,7 @@ OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDi
                     return this.moveToOppositeTrack(train, stName, newDir, true);
                 }
             }
-            if (SIDINGS[stName] && !isSidingTrack(train.trackId)) train.turnbackAt = stName;
+            if (sidingKeyOf(stName, train.trackId) && !isSidingTrack(train.trackId)) train.turnbackAt = stName;
             return false;
         }
         train.dir = newDir;
@@ -1942,8 +1942,8 @@ OperationsManager.prototype.tryStableOvernight = function (t, stName, initial) {
          (利用者の指摘 2026-12。渡り線のルールを厳しくしてから、宝塚の下り 1番 (下りの1線だけ) で駅泊した編成が
           下りの後続を朝まで止めていた)。引上線へ入れるとき・上下で番線を共有する駅は、着いた線路をふさがない */
     if (!initial && t.dir !== cfg.dir && !this.stablingSafe(t, stName, { dir: t.dir }, t.trackId)) {
-        const sd = SIDINGS[stName];
-        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(stName)] || [])[sd.pos] : null;
+        const sk = sidingKeyOf(stName, t.trackId), sd = SIDINGS[sk];
+        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(sk)] || [])[sd.pos] : null;
         const toSiding = !!(sb && sb.lanes.indexOf(null) >= 0 && sd.from.indexOf(t.trackId) >= 0 &&
             (!sd.labels || sd.labels.indexOf(platformLabelOf(stName, t.trackId, t.lane)) >= 0));
         const cb = stationBlockOn(g, t.trackId, stName), ob = stationBlockOn(g, morningTrack, stName);
@@ -1988,15 +1988,15 @@ OperationsManager.prototype.tryStableOvernight = function (t, stName, initial) {
     /* ★その駅に引上線があって空いていれば、引上線で夜を明かす (ホームを空けておく。2026-10)。
          朝は発車の少し前にホームへ戻る (js/35-sidings.js の sidingReturn) */
     {
-        const sd = SIDINGS[stName];
+        const sk = sidingKeyOf(stName, t.trackId), sd = SIDINGS[sk];
         const blk = (g.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
-        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(stName)] || [])[sd.pos] : null;
+        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(sk)] || [])[sd.pos] : null;
         const sl = sb ? sb.lanes.indexOf(null) : -1;
         if (sd && blk && sl >= 0 && sd.from.indexOf(t.trackId) >= 0 &&
             (!sd.labels || sd.labels.indexOf(platformLabelOf(stName, t.trackId, t.lane)) >= 0)) {
             t.sidingBack = { trackId: t.trackId, index: t.currBlockIndex, turnbackTrack: t.turnbackTrack || null, lane: t.lane, at: now };
             freeOwnLane(blk.lanes, t);
-            t.trackId = sidingTrackId(stName); t.currBlockIndex = sd.pos; t.lane = sl; sb.lanes[sl] = t;
+            t.trackId = sidingTrackId(sk); t.currBlockIndex = sd.pos; t.lane = sl; sb.lanes[sl] = t;
             t.turnbackTrack = null;
             this.stats.stabledSiding = (this.stats.stabledSiding || 0) + 1;
         }
@@ -2570,6 +2570,29 @@ function kizuShiftTrack(train, toTrackId, newDir) {
             return kizuShiftTrack(train, "Tozai_Down", -1);
         }
         return prevMove.call(this, train, stName, newDir, _noShift);
+    };
+    /* 送り込みの回送 (大和路線の上り → 木津で学研都市線の下りへ移る) は、学研都市線の単線区間 (祝園〜木津) を
+       木津へ向かって走っている列車が居るあいだは木津へ入らない。入ると木津で学研都市線の列車に変わって区間へ出ようとし、
+       向かってくる列車と区間の両端で互いを待って動けなくなっていた (2026-12 奈良線の点検。奈良線の列車も平城山で巻き込まれる) */
+    const prevSTB = Train.prototype.singleTrackBlocked;
+    Train.prototype.singleTrackBlocked = function (nextIdx, trackIdAhead) {
+        if (prevSTB.call(this, nextIdx, trackIdAhead)) return true;
+        const tid = trackIdAhead || this.trackId;
+        if (tid !== "Yamatoji_Up" || !this.serviceChange) return false;
+        const sd = this.serviceChange.dest;
+        if (!(TOZAI_PLACES.indexOf(sd) >= 0 || !newLineKeyOfStation(sd))) return false;
+        const tm = this.game.trackMgr;
+        const nb = tm.blocks[tid] && tm.blocks[tid][nextIdx];
+        if (!nb || !nb.isStation || blockStationName(nb) !== KIZU_DEPOT.station) return false;
+        const u = singleUnitAt("Tozai_Down", nextIdx);
+        if (!u) return false;
+        const r = singleUnitBlockRange(u);
+        for (let i = r[0]; i <= r[1]; i++) {
+            if (i === nextIdx) continue;
+            const b = tm.blocks[u.up][i];
+            if (b && b.x !== -1000 && b.lanes.some(l => l && l !== this)) return true;
+        }
+        return false;
     };
     /* 木津で運用を終えた学研都市線の列車は、奈良支所 (平城山) へ回送する */
     const prevConv = Train.prototype.tryConvertDeadhead;
