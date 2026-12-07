@@ -37,6 +37,7 @@ const HOURS = Number((__argv.find(a => a.indexOf('--h=') === 0) || '--h=25').sli
 const day0 = Math.floor(G.currentTime / 86400);
 const stops = {};          // 直通快速の列車番号 → 停まった駅
 const stuck = {};          // 列車番号 → いちばん長く動けなかった秒
+const stuckWhere = {};     // 列車番号 → 20分動けなくなったときの場所
 const badStock = new Set(), inTozaiDepot = new Set();
 let night = null;
 const seenRapid = new Set(), rapidNara = new Set(), rapidOsaka = new Set();
@@ -59,6 +60,12 @@ for (let k = 0; k < HOURS * 3600 / CONFIG.TICK_SEC; k++) {
         if (t.state !== 'waiting_start' && t.state !== 'turning_back' && !t.higashiStable) {
             const key = t.trainNo || '(番号なし)';
             stuck[key] = Math.max(stuck[key] || 0, t.stuckTime || 0);
+            if ((t.stuckTime || 0) >= 1200 && !stuckWhere[key]) {
+                const b = tm.blocks[t.trackId][t.currBlockIndex], nb = tm.blocks[t.trackId][t.currBlockIndex + t.dir];
+                stuckWhere[key] = stabledClock(h) + ' ' + t.type + '>' + t.dest + ' ' + t.state + ' ' + t.trackId + '@' + t.currBlockIndex +
+                    (blockStationName(b) ? '(' + blockStationName(b) + ')' : '') + ' 前: ' +
+                    (nb ? nb.lanes.map(x => x ? x.trainNo + '/' + x.state + '>' + x.dest : '空').join(',') : '?');
+            }
         }
     }
     if (!night && h >= 1.0 && h < 1.1 && Math.floor(G.currentTime / 86400) > day0) {
@@ -116,10 +123,12 @@ ok('直通快速は停車駅に停まる (おおさか東線の中)', miss.lengt
 
 // ------------------------------------------------------------------ 夜・編成・立ち往生
 head('夜を明かす列車・編成・立ち往生');
-ok('夜中 1時に 大阪 (うめきた) 1本・放出 2本が夜を明かしている', !!night && night['大阪'] === 1 && night['放出'] === 2, JSON.stringify(night));
+// 放出の2本目は、通る列車がもう無いときだけ夜を明かす (遅れて通る列車があれば奈良へ帰る) ので 1〜2本
+ok('夜中 1時に 大阪 (うめきた) 1本・放出 1〜2本が夜を明かしている', !!night && night['大阪'] === 1 && night['放出'] >= 1 && night['放出'] <= 2, JSON.stringify(night));
 ok('おおさか東線に 221系以外の編成が入らない', badStock.size === 0, [...badStock].slice(0, 4).join(', '));
 ok('おおさか東線の列車が学研都市線の放出の電留線に入らない', inTozaiDepot.size === 0, [...inTozaiDepot].join(', '));
 const longStuck = Object.keys(stuck).filter(k => stuck[k] >= 1200);
 ok('20分以上動けなかった列車が無い', longStuck.length === 0, longStuck.slice(0, 6).map(k => k + ' ' + Math.round(stuck[k] / 60) + '分').join(', '));
+longStuck.slice(0, 8).forEach(k => console.log('      ' + k + ' ' + (stuckWhere[k] || '')));
 
 console.log('\n' + (fail ? '>>> ' + fail + ' 件 不合格' : '>>> すべて合格'));

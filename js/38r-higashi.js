@@ -459,14 +459,16 @@ function higashiOwnsTurn(t, st) {
             if (this.dir === -1 && !higashiFlipShared(this)) { this.timer = 30; return; }
             if (feed) { this.higashiFeed = null; higashiTakeSlot(this, feed); return; }
             // 8両 (直通快速の編成) は奈良へ帰す
-            const cars = (this.vehicles || []).reduce((a, v) => a + v.cars, 0);
-            if (this.higashiRapid || cars >= 8) { higashiToNara(this, "直通快速の編成"); return; }
+            // (編成の両数では分けない。普通は 4両+4両 の 8両で組むこともある)
+            if (this.higashiRapid) { higashiToNara(this, "直通快速の編成"); return; }
             if (this.nextAction !== "depot") {
                 const s = sp.higashiNextSlot("大阪", false, 240, 2400);
                 if (s) { higashiTakeSlot(this, s); return; }
+                /* 夜を明かすのは、今夜の大阪発がもう無い (次の枠が翌朝) ときだけ。
+                   22・23番の1本をふさぐと、まだ着く列車と発車を待つ列車で満線になる */
                 const night = (h >= 22.5 || h < 4.5);
                 const m = sp.higashiNextSlot("大阪", false, 240);
-                if (night && m && higashiStabledAt(g, "大阪").length < HIGASHI_STABLE_MAX["大阪"]) { higashiStable(this, m); return; }
+                if (night && m && m.at - now > 3 * 3600 && higashiStabledAt(g, "大阪").length < HIGASHI_STABLE_MAX["大阪"]) { higashiStable(this, m); return; }
             }
             higashiToNara(this, "受け持つ列車が無い");
             return;
@@ -508,7 +510,12 @@ function higashiOwnsTurn(t, st) {
             if (this.dir === 1 && !higashiFlipShared(this)) { this.timer = 30; return; }
             const m = sp.higashiNextSlot("放出", false, 600);
             const night = (h >= 22.0 || h < 5.0);
-            if (m && night && higashiStabledAt(g, "放出").length < HIGASHI_STABLE_MAX["放出"]) { higashiStable(this, m); return; }
+            /* 放出の 2・3番は通る列車も使う。2本目が夜を明かすのは、通る列車がもう無いときだけ
+               (2本で両方の番線をふさぐと、あとの列車が放出を通れない) */
+            const here = higashiStabledAt(g, "放出").length;
+            const passing = g.trains.some(o => o !== this && o.state !== "finished" && isHigashiTrack(o.trackId) &&
+                                               !o.higashiStable && ["普通", "快速", "回送"].indexOf(o.type) >= 0);
+            if (m && night && here < HIGASHI_STABLE_MAX["放出"] && (here === 0 || !passing)) { higashiStable(this, m); return; }
             // 夜を明かせない … 向きを変えて久宝寺から奈良へ
             if (!higashiFlipShared(this)) { this.timer = 30; return; }
             higashiToNara(this, "放出で夜を明かせない");
