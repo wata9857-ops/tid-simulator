@@ -1024,6 +1024,10 @@ const LINE_TURNS = [
        その駅を発車するときに半円の上を走って (runSec 秒)、toAt の駅に着く (js/12-train-move.js) */
     { at: 60, from: "LoopE_Up",   to: "LoopW_Down", toAt: 59, runSec: 120, arc: true },   // 外回り 寺田町 → 天王寺
     { at: 59, from: "LoopW_Up",   to: "LoopE_Down", toAt: 60, runSec: 120, arc: true },   // 内回り 天王寺 → 寺田町
+    /* 木津[76]: 学研都市線 ⇔ 大和路線。学研都市線の編成が奈良支所 (平城山) へ出入りする回送が通る
+       (学研都市線は木津が右の端、大和路線も木津が右の端なので向きが変わる。js/27-operations.js の KIZU_DEPOT) */
+    { at: 76, from: "Yamatoji_Up", to: "Tozai_Down", dests: _minus(_stationsOf(TOZAI_STATIONS_MAP), "木津") },
+    { at: 76, from: "Tozai_Up", to: "Yamatoji_Down", dests: ["平城山"] },
     { at: 46, from: "LoopW_Down", to: "LoopE_Up", arc: true },     // 福島: 外回り 野田方 → 大阪方
     { at: 46, from: "LoopE_Down", to: "LoopW_Up", arc: true },     // 福島: 内回り 大阪方 → 野田方
     { at: 59, from: "LoopW_Down", to: "Yamatoji_Up", dests: YAMATOJI_EAST_PLACES.concat(NARA_PLACES) },   // 天王寺: 外回り (寺田町方から) → 大和路線
