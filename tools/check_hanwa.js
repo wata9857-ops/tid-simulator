@@ -31,11 +31,14 @@ head('線区・番線');
     ok('関西空港は 3・4番を上下で共有', kb && kd && kb.lanes === kd.lanes && lab('関西空港', 'Kanku_Up') === '3,4');
     ok('折り返せる駅 (和泉府中・東岸和田・東貝塚・熊取・和泉砂川・紀伊・和歌山・関西空港・東羽衣)',
        ['和泉府中', '東岸和田', '東貝塚', '熊取', '和泉砂川', '紀伊', '和歌山', '関西空港', '東羽衣'].every(canReverseAt) && !canReverseAt('堺市'));
-    ok('新大阪で本線 (下り外) → おおさか東線の段 (はるか・くろしお)', lineJunctionTrack('Down_Out', 48, '関西空港') === 'Higashi_Down' &&
-       lineJunctionTrack('Higashi_Up', 48, '京都') === 'Up_Out');
+    ok('新大阪で本線 (下り外) ⇔ 梅田貨物線 (はるか・くろしお)', lineJunctionTrack('Down_Out', 48, '関西空港') === 'UmedaN_Down' &&
+       lineJunctionTrack('UmedaN_Up', 48, '京都') === 'Up_Out' && lineJunctionTrack('Down_Out', 48, '白浜') === 'UmedaN_Down');
+    const tn = stationBlockOn(g, 'Hanwa_Up', '天王寺');
+    const tnLabels = tn ? tn.lanes.map((x, l) => platformLabelOf('天王寺', 'Hanwa_Up', l)) : [];
+    ok('天王寺は1つの駅の表 (阪和線の 1・3・4・7・8 と直通の 15・18 がある)', ['1', '3', '4', '7', '8', '15', '18'].every(l => tnLabels.indexOf(l) >= 0), tnLabels.join(','));
     ok('「関西空港: 新大阪」の打ち切りが無い・白浜/新宮は和歌山で打ち切り',
        !BEYOND_LINE_END['関西空港'] && BEYOND_LINE_END['白浜'] === '和歌山' && BEYOND_LINE_END['新宮'] === '和歌山');
-    ok('はるかの道がつながる (京都 → 関西空港・関西空港 → 京都)',
+    ok('はるかの道がつながる (京都 → 関西空港・関西空港 → 京都。梅田貨物線経由)',
        lineReachable(tm.blocks, 'Down_Out', STATION_MAP['京都'], '関西空港') && lineReachable(tm.blocks, 'Kanku_Down', 86, '京都'));
 }
 
