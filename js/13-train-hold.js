@@ -41,8 +41,13 @@ Train.prototype.checkHold = function (isStarting) {
         
         if (nextIdx >= 0 && nextIdx < aheadBlks.length) {
             let nextBlk = aheadBlks[nextIdx];
-            // 線路の無い区間へは進めない (線区の端)
-            if (nextBlk.x === -1000) return true;
+            // 線路の無い区間へは進めない (線区の端)。ただし直通・駅の違う乗り移りで別の線路へ出られるときは、その先が空いているかを見る
+            if (nextBlk.x === -1000) {
+                const br = this.departBridge ? this.departBridge() : null;
+                if (!br) return true;
+                if (this.game.trackMgr.isSuspended(br.track, br.idx, this)) return true;
+                return br.block.lanes.every(l => l !== null && l !== this);
+            }
             /* ★指令の着発番線変更。指定の番線が空くまでは手前で待つ
                (待ちの上限を過ぎると reservedEntry が予約を取りやめる)。 */
             if (this.viaSwitchHold()) return true;

@@ -293,6 +293,20 @@ class Renderer {
                 const L = branchLineOfTrack(trk.id);
                 sX = 100 + (L.lo * UNITS_PER_STATION) * BLOCK_WIDTH;
                 eX = 100 + (L.hi * UNITS_PER_STATION) * BLOCK_WIDTH;
+                /* 端の駅を別の線区の段で描く線区 (木津の学研都市線・久宝寺のおおさか東線・西九条の桜島線。MERGED_STATIONS の drawOn) は、
+                   1つ手前の駅から斜めにその段の駅へ入れる (尼崎と同じ形) */
+                const pull = L.isNew || L.key === "tozai" ? mergedPullOf(L.key) : null;
+                const PL = pull && BRANCH_LINE_BY_KEY[pull.to];
+                if (PL) {
+                    const fx = 100 + (pull.from * UNITS_PER_STATION) * BLOCK_WIDTH + (pull.at > pull.from ? 60 : -60);
+                    const ax = 100 + (pull.at * UNITS_PER_STATION) * BLOCK_WIDTH;
+                    const ty = tY[PL.prefix + (/_Up$/.test(trk.id) ? "_Up" : "_Down")];
+                    const ex = ax + (pull.at > pull.from ? -70 : 70);
+                    if (pull.at > pull.from) eX = fx; else sX = fx;
+                    if (Math.max(fx, ex) >= xMin - 50 && Math.min(fx, ex) <= xMax + 50) {
+                        ctx.beginPath(); ctx.moveTo(fx, y); ctx.lineTo(ex, ty); ctx.lineTo(ax, ty); ctx.stroke();
+                    }
+                }
             } else if (trk.id.includes("In")) {
                 sX = 100 + (STATION_MAP["西明石"] * UNITS_PER_STATION) * BLOCK_WIDTH;
                 eX = 100 + (STATION_MAP["草津"] * UNITS_PER_STATION) * BLOCK_WIDTH;
@@ -400,6 +414,13 @@ class Renderer {
         const withMain = m.main && stName === "草津";
         if (withMain) top = Math.min(top, tY["Up_Out"]);
         const pad = 46, w = 150;
+        if (m.plain) {
+            // 1つの駅にしない駅 (京橋の環状線) は、ふつうの駅と同じに描く (枠なし。駅名札は段の真ん中)
+            this.drawMergedLanes(ctx, lay, x);
+            const r0 = lay.rows[0];
+            this.drawStationBox(ctx, stName, x, (r0.yUp + r0.yDown) / 2);
+            return;
+        }
         ctx.save();
         ctx.fillStyle = "rgba(255,255,255,0.10)";
         ctx.fillRect(x - w / 2, top - pad, w, (bottom - top) + pad * 2);
@@ -412,7 +433,13 @@ class Renderer {
             ctx.setLineDash([]);
         }
         ctx.restore();
-        // 番線 (線区の段ごと)
+        this.drawMergedLanes(ctx, lay, x);
+        // 駅名の札は1つ (枠の上の辺。番線・列車の札と重ならないように)
+        this.drawStationBox(ctx, stName, x, top - pad);
+    }
+
+    /** 1つの駅にした乗り換え駅の番線 (線区の段ごと。mergedLayout) */
+    drawMergedLanes(ctx, lay, x) {
         ctx.font = "bold 13px 'Meiryo UI', 'Yu Gothic', sans-serif";
         ctx.textAlign = "center"; ctx.textBaseline = "bottom";
         lay.rows.forEach(r => r.labels.forEach(e => {
@@ -422,8 +449,6 @@ class Renderer {
             ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.strokeText(e.label, x - 62, e.y + 6);
             ctx.fillStyle = "#000000"; ctx.fillText(e.label, x - 62, e.y + 6);
         }));
-        // 駅名の札は1つ (枠の上の辺。番線・列車の札と重ならないように)
-        this.drawStationBox(ctx, stName, x, top - pad);
     }
 
     /**
@@ -458,6 +483,18 @@ class Renderer {
             const key = u.at + "|" + [u.from, u.to].sort().join("|");
             if (drawn[key]) return;
             drawn[key] = true;
+            if (u.toAt !== undefined) {
+                /* 駅の違う半円 (寺田町[60] ⇔ 天王寺[59])。右 (線路の続かない側) へふくらませる。
+                   外回りどうし (いちばん上と下) は大きく、内回りどうしは小さく */
+                const xa = sx(u.at), xb = sx(u.toAt);
+                if (Math.max(xa, xb) < xMin - 400 || Math.min(xa, xb) > xMax + 400) return;
+                const r = Math.abs(yb - ya) / 2;
+                const xr = Math.max(xa, xb) + 60 + r * 0.6;
+                ctx.beginPath(); ctx.moveTo(xa + 60, ya);
+                ctx.bezierCurveTo(xr, ya, xr, yb, xb + 60, yb);
+                ctx.stroke();
+                return;
+            }
             const x = sx(u.at);
             if (x < xMin - 300 || x > xMax + 300) return;
             // 線路の続いている側の反対 (線区の端の外) へふくらませる
