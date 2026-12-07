@@ -720,8 +720,10 @@ class TidRenderer {
                 /* 本線と同じ名前の別の駅 (奈良線の京都[94]。番線の表は「京都 奈良線」) は、その表で描く。
                    ★以前はここで描かずに抜けていたので、京都 (奈良線) のホームと線路が描かれず、列車だけが
                    同じ横位置の本線の敦賀[94] の列に浮いて見えていた (利用者の指摘 2026-12) */
-                if (L.isNew && L.platKeys && L.platKeys[n] && STATION_PLATFORM_RULES[L.platKeys[n]]) {
-                    this.drawStationLanes(ctx, L.platKeys[n], x, tY[rowId], tidBranchKey(rowId));
+                const pk = L.isNew && L.platKeys && L.platKeys[n];
+                if (pk && STATION_PLATFORM_RULES[pk]) {
+                    this.drawJunctions(ctx, pk, x);
+                    this.drawStationLanes(ctx, pk, x, tY[rowId], tidBranchKey(rowId));
                     this.drawPredictions(ctx, n, x, L.tidGroup);
                     return;
                 }

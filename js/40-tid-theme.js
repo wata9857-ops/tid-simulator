@@ -569,6 +569,8 @@ function tidStationLayout(stName, refUpOutY, branch) {
             (sp.down || []).forEach(lb => { if (order.indexOf(lb) < 0) { order.push(lb); grp[lb] = gi; } });
             (sp.up || []).slice().reverse().forEach(lb => { if (order.indexOf(lb) < 0) { order.push(lb); grp[lb] = gi; } });
         });
+        /* 番線の並びを書いた駅 (MERGED_STATIONS の order。_Up の側 → _Down の側) は、上 (_Down の側) からその逆の順 (木津) */
+        if (m.order) order.sort((a, b) => (m.order.indexOf(b) + 1 || 0) - (m.order.indexOf(a) + 1 || 0));
         /* 番線が多い駅 (天王寺の12本) は帯の中に入りきらないので、番線どうしを laneMinGap ずつ離し、線区の変わり目は
            さらに半分あけて、帯の真ん中を中心に上下へ広げる (利用者の指摘「天王寺が重なって見える」。新大阪・大阪と同じくらいのゆとり) */
         const yTop = tidVirtualToY(K, refUpOutY, branch), yBot = refUpOutY, n = order.length;
@@ -847,7 +849,9 @@ function tidTrackRange(trackId) {
    旅客向けの線路図 (js/17-renderer.js) もそれに合わせてある。
    内部座標を変えると運行の処理まで影響するので、
    Super-TID を描くときだけ左右を入れ替える。 */
-const TID_WORLD_W = 100 + ((STATIONS.length - 1) * UNITS_PER_STATION) * BLOCK_WIDTH + 100;
+/* 左の端 (いちばん大きいインデックスの駅 = 奈良線の京都[94]) の駅の番線・のど・渡り線が画面の外に切れないように、
+   右の余白 100 のほかに左の余白を 300 足す (2026-12 奈良線の点検。以前は京都の奈良線ホームの半分が切れていた) */
+const TID_WORLD_W = 100 + ((STATIONS.length - 1) * UNITS_PER_STATION) * BLOCK_WIDTH + 100 + 300;
 
 /* 線路図を描く倍率。
    ■ なぜ入れたか
@@ -1658,13 +1662,27 @@ const TID_JUNCTIONS = {
     "JR三山木": { crossovers: [["Tozai_Up", "Tozai_Down", "r", "L"], ["Tozai_Up", "Tozai_Down", "l", "R"]] },
     "祝園":     { crossovers: [["Tozai_Up", "Tozai_Down", "r", "L"], ["Tozai_Up", "Tozai_Down", "x", "R"]],
                   stubs: [{ side: "R", from: "Tozai_Up", up: false, label: "祝園 側線" }] },
-    "木津":     { stubs: [{ side: "L", from: "Tozai_Up", up: false, label: "関西本線 加茂方・奈良線" }] },
+    /* 木津 (配線略図 (948)。docs/data/nara-haisen.md) … 平城山方 (画面の右) に 2番の線 ⇔ 3番の線 の両渡り。
+       加茂方・奈良線方 (画面の左) にも 2番の線 ⇔ 3番の線 の X 形があり、加茂方からも奈良線からも 2・3番の両方へ入れる。
+       関西本線の加茂方は線路図の外なので、大和路線の段の左に支線で出す */
+    "木津":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "R"]],
+                  stubs: [{ side: "L", from: "Tozai_Up", up: false, label: "関西本線 加茂方・奈良線" },
+                          { side: "L", from: "Yamatoji_Down", up: true, label: "関西本線 加茂方" }] },
     /* ---------------- 奈良線 (配線略図 スクリーンショット(948)・(949)。docs/data/nara-haisen.md)
        画面の左が京都方、右が木津方。宇治は京都方に片渡り。城陽〜山城多賀・玉水〜木津は単線で、
        行き違い駅 (長池・山城青谷・棚倉・上狛) は両端で1線にまとまる。城陽は木津方に引上線 (SIDINGS) */
-    "宇治":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"]] },
-    "城陽":     { crossovers: [["Nara_Up", "Nara_Down", "l", "R"]],
-                  stubs: [{ side: "L", from: "Nara_Down", up: false, label: "新田方 (複線)" }] },
+    /* 京都 (奈良線ホーム 8〜10番。番線の表「京都 奈良線」) … 東福寺方 (画面の右) に、上下線のあいだの片渡り。
+       配線略図 (949) で B から来る2本の線は、B のすぐ先の片渡りでつながる (東福寺方の側で下り線、京都方の側で上り線の点。
+       上りから入る列車は8・9番へ、そこからX形の渡り線で10番へ。下りへは8・9番から片渡りで渡る) */
+    "京都 奈良線": { crossovers: [["Nara_Up", "Nara_Down", "r", "R"]] },
+    /* 宇治 … 京都方 (画面の左) に片渡り。図 (948) は 線2 (上り本線) の木津方 → 線4 (下り本線) の京都方の向き。
+       画面では左上 (下り線・京都方) → 右下 (上り線・木津方) に下がる "l"。京都から来た下りが 1・2番へ入れる向き
+       (以前は "r" で向きが逆だった) */
+    "宇治":     { crossovers: [["Nara_Up", "Nara_Down", "l", "L"]] },
+    /* 城陽 … 木津方 (画面の右) で、2番の線 (下り線の行) から単線 (上り線の行) へ下りる片渡り。2番の線は木津方へ伸びて
+       引上線になり (SIDINGS の「引上線 (木津方)」が描く)、引上線からも単線へ下りる (図の Λ 形)。
+       以前あった「新田方 (複線)」の支線は図に無いので外した */
+    "城陽":     { crossovers: [["Nara_Up", "Nara_Down", "l", "R"]] },
     "長池":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
     "山城青谷": { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
     "山城多賀": { crossovers: [["Nara_Up", "Nara_Down", "r", "L"]] },
