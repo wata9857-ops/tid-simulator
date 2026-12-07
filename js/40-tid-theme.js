@@ -695,7 +695,10 @@ function tidStationLayout(stName, refUpOutY, branch) {
        足りないぶんは画面の拡大 (js/43-tid-zoom.js) で見てもらう。 */
     const room = tidStationRoom(refUpOutY, branch);
     let span = fixed[fixed.length - 1] - fixed[0];
-    if (span > room && span > 0) {
+    /* 1つの駅にした乗り換え駅 (天王寺の12本など) は縮めない (帯の外へ広げ、まわりの帯の間隔は tidGroupReserveAt が空ける。
+       利用者の指摘「新大阪・大阪と同じくらいの間隔で」) */
+    const noShrink = typeof MERGED_TABLES !== "undefined" && !!MERGED_TABLES[stName];
+    if (span > room && span > 0 && !noShrink) {
         const floor = TID_GEO.laneFloor;
         const gaps = [];
         for (let k = 1; k < fixed.length; k++) gaps.push(fixed[k] - fixed[k - 1]);
