@@ -254,6 +254,57 @@ function mergedSideCount(tableName) {
     if (t) t.labels.forEach(lb => { if (t.side[lb] === "down") down++; else up++; });
     return { up: up, down: down };
 }
+/**
+ * 1つの駅にした乗り換え駅の、線路図での番線の並び。
+ *   trackY … 線路IDごとの縦位置 (線路図の TrackManager.trackY・Super-TID の trackY)
+ * 番線はその番線を持つ線区 (MERGED_STATIONS の up / down) の段に描く。同じ段の線区 (大和路線と奈良線の木津) はまとめる。
+ * _Up の側の番線は _Up の線路から段の真ん中へ、_Down の側は _Down の線路から真ん中へ並べる。
+ * 戻り値 { rows: [{ keys, yUp, yDown, labels: [{label, y, table, platform}] }], labelY: {表名|番線: y}, top, bottom }
+ */
+function mergedLayout(stName, trackY) {
+    const m = MERGED_STATIONS[stName];
+    if (!m) return null;
+    const rows = [];
+    for (const key in m.lines) {
+        const L = BRANCH_LINE_BY_KEY[key];
+        if (!L) continue;
+        const yU = trackY[L.prefix + "_Up"], yD = trackY[L.prefix + "_Down"];
+        if (yU === undefined || yD === undefined) continue;
+        let r = rows.find(x => x.yUp === yU && x.yDown === yD);
+        if (!r) { r = { keys: [], yUp: yU, yDown: yD, up: [], down: [], labels: [] }; rows.push(r); }
+        r.keys.push(key);
+        const sp = m.lines[key], tn = sp.table || stName;
+        (sp.up || []).forEach(lb => r.up.push({ label: lb, table: tn }));
+        (sp.down || []).forEach(lb => r.down.push({ label: lb, table: tn }));
+    }
+    const labelY = {};
+    let top = Infinity, bottom = -Infinity;
+    rows.forEach(r => {
+        const mid = (r.yUp + r.yDown) / 2;
+        [[r.up, r.yUp], [r.down, r.yDown]].forEach(([arr, y0]) => {
+            const n = arr.length;
+            arr.forEach((e, j) => {
+                const y = y0 + (mid - y0) * (n > 1 ? j / n : 0) * 1.6;
+                const rule = STATION_PLATFORM_RULES[e.table];
+                const li = rule ? rule.labels.indexOf(e.label) : -1;
+                r.labels.push({ label: e.label, y: y, table: e.table, platform: li >= 0 ? !!rule.lanes[li] : true });
+                if (labelY[e.table + "|" + e.label] === undefined) labelY[e.table + "|" + e.label] = y;
+            });
+        });
+        top = Math.min(top, r.yUp, r.yDown); bottom = Math.max(bottom, r.yUp, r.yDown);
+    });
+    return { rows: rows, labelY: labelY, top: top, bottom: bottom };
+}
+/** 1つの駅にした乗り換え駅で、その線路・レーンの列車を描く縦位置 (番線を持つ線区の段の上)。当てはまらなければ null */
+function mergedLaneY(stName, trackId, lane, trackY) {
+    const L = branchLineOfTrack(trackId);
+    if (!L || !mergedTableOf(stName, L.key)) return null;
+    const e = stationLaneEntry(stName, trackId, lane);
+    if (!e) return null;
+    const lay = mergedLayout(stName, trackY);
+    const y = lay && lay.labelY[platKey(stName, trackId) + "|" + e.label];
+    return (y === undefined) ? null : y;
+}
 /** 1つの駅にした駅か (本線と同じ名前の駅も含む) */
 function isMergedStation(stName) { return !!MERGED_STATIONS[stName]; }
 /* 番線の表名 → { labels, owner: {番線: 線区}, side: {番線: "up"/"down"}, lines: [線区] } */
@@ -1130,7 +1181,12 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
        (レーンの数を数えるため。_Up の側の番線は上り外、_Down の側は下り外の位置。線路図・Super-TID は mergedLaneY で線区の段の上の位置を引く) */
     if (rule.merged) {
         const t = MERGED_TABLES[stationName];
-        yPositions = rule.labels.map(lb => (t && t.side[lb] === "down") ? downOutY : upOutY);
+        // 上り外・下り外から内側へ少しずつずらす (数えるときに上り外・下り外の線路に入る幅 … 全幅の 15% まで)
+        const span = downOutY - upOutY, nUp = mergedSideCount(stationName).up, nDn = rule.labels.length - nUp;
+        let ju = 0, jd = 0;
+        yPositions = rule.labels.map(lb => (t && t.side[lb] === "down")
+            ? downOutY - span * 0.15 * (nDn > 1 ? (jd++) / (nDn - 1) : 0)
+            : upOutY + span * 0.15 * (nUp > 1 ? (ju++) / (nUp - 1) : 0));
     }
     else if (stationName === "竜野" || stationName === "網干") {
         yPositions = [upOutY, downOutY, downOutY + 30];
