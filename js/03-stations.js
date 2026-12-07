@@ -110,8 +110,11 @@ Object.assign(STATION_PLATFORM_RULES, {
          環状線と1つの駅にしたので (MERGED_STATIONS)、ここは実物の 2・1 に直した。表は下の MERGED_STATIONS で作り直す。
        ★以前は4本の番線を持たせていて、実在しない番線が2本あった。 */
     "京橋": { labels:["2","1"], lanes:[true,true] },
-    "鴫野": { labels:["4","1"], lanes:[true,true] },
-    "放出": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
+    /* 鴫野・放出は おおさか東線と1つの駅にした (MERGED_STATIONS で表を作り直す)。番線は実物どおり
+       (鴫野: 学研 3 四条畷方面・4 京橋方面、放出: 学研 1 四条畷方面・4 京橋方面、2・3 はおおさか東線と共用。
+        以前は鴫野 4/1、放出の上下が逆だった。docs/research/osaka-higashi.md) */
+    "鴫野": { labels:["3","4"], lanes:[true,true] },
+    "放出": { labels:["1","2","3","4"], lanes:[true,true,true,true] },
     /* 学研都市線 放出〜木津 (配線略図 スクリーンショット(726)〜(728).png)
        松井山手〜京田辺・京田辺〜木津は単線。交換できるのは
        大住・京田辺・JR三山木・祝園だけで、同志社前・下狛・西木津・木津 (学研都市線ホーム) は
@@ -261,6 +264,57 @@ function mergedSideCount(tableName) {
     let up = 0, down = 0;
     if (t) t.labels.forEach(lb => { if (t.side[lb] === "down") down++; else up++; });
     return { up: up, down: down };
+}
+/**
+ * 1つの駅にした乗り換え駅の、線路図での番線の並び。
+ *   trackY … 線路IDごとの縦位置 (線路図の TrackManager.trackY・Super-TID の trackY)
+ * 番線はその番線を持つ線区 (MERGED_STATIONS の up / down) の段に描く。同じ段の線区 (大和路線と奈良線の木津) はまとめる。
+ * _Up の側の番線は _Up の線路から段の真ん中へ、_Down の側は _Down の線路から真ん中へ並べる。
+ * 戻り値 { rows: [{ keys, yUp, yDown, labels: [{label, y, table, platform}] }], labelY: {表名|番線: y}, top, bottom }
+ */
+function mergedLayout(stName, trackY) {
+    const m = MERGED_STATIONS[stName];
+    if (!m) return null;
+    const rows = [];
+    for (const key in m.lines) {
+        const L = BRANCH_LINE_BY_KEY[key];
+        if (!L) continue;
+        const yU = trackY[L.prefix + "_Up"], yD = trackY[L.prefix + "_Down"];
+        if (yU === undefined || yD === undefined) continue;
+        let r = rows.find(x => x.yUp === yU && x.yDown === yD);
+        if (!r) { r = { keys: [], yUp: yU, yDown: yD, up: [], down: [], labels: [] }; rows.push(r); }
+        r.keys.push(key);
+        const sp = m.lines[key], tn = sp.table || stName;
+        (sp.up || []).forEach(lb => r.up.push({ label: lb, table: tn }));
+        (sp.down || []).forEach(lb => r.down.push({ label: lb, table: tn }));
+    }
+    const labelY = {};
+    let top = Infinity, bottom = -Infinity;
+    rows.forEach(r => {
+        const mid = (r.yUp + r.yDown) / 2;
+        [[r.up, r.yUp], [r.down, r.yDown]].forEach(([arr, y0]) => {
+            const n = arr.length;
+            arr.forEach((e, j) => {
+                const y = y0 + (mid - y0) * (n > 1 ? j / n : 0) * 0.8;   // 線路から段の真ん中の手前 (8割) まで
+                const rule = STATION_PLATFORM_RULES[e.table];
+                const li = rule ? rule.labels.indexOf(e.label) : -1;
+                r.labels.push({ label: e.label, y: y, table: e.table, platform: li >= 0 ? !!rule.lanes[li] : true });
+                if (labelY[e.table + "|" + e.label] === undefined) labelY[e.table + "|" + e.label] = y;
+            });
+        });
+        top = Math.min(top, r.yUp, r.yDown); bottom = Math.max(bottom, r.yUp, r.yDown);
+    });
+    return { rows: rows, labelY: labelY, top: top, bottom: bottom };
+}
+/** 1つの駅にした乗り換え駅で、その線路・レーンの列車を描く縦位置 (番線を持つ線区の段の上)。当てはまらなければ null */
+function mergedLaneY(stName, trackId, lane, trackY) {
+    const L = branchLineOfTrack(trackId);
+    if (!L || !mergedTableOf(stName, L.key)) return null;
+    const e = stationLaneEntry(stName, trackId, lane);
+    if (!e) return null;
+    const lay = mergedLayout(stName, trackY);
+    const y = lay && lay.labelY[platKey(stName, trackId) + "|" + e.label];
+    return (y === undefined) ? null : y;
 }
 /** 1つの駅にした駅か (本線と同じ名前の駅も含む) */
 function isMergedStation(stName) { return !!MERGED_STATIONS[stName]; }
@@ -514,7 +568,7 @@ function singleUnitAt(trackId, blockIndex) {
     return null;
 }
 const TOTAL_WIDTH = (STATIONS.length * UNITS_PER_STATION * BLOCK_WIDTH) + 200;
-const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 2240 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
+const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 3000 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
 const INTERVALS = { "普通": 650, "快速": 1250, "新快速": 1100, "特急": 5400, "貨物": 1600, "回送": 7200 };
 /* ★回送は新快速と同じ格 (利用者の指摘 ⑤)。以前は 7 で何よりも先に通していたが、
      逆に新快速と同格にしておかないと「新快速が来るから回送が待避する」「回送が来るから新快速が待つ」の
@@ -1156,7 +1210,12 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
        (レーンの数を数えるため。_Up の側の番線は上り外、_Down の側は下り外の位置。線路図・Super-TID は mergedLaneY で線区の段の上の位置を引く) */
     if (rule.merged) {
         const t = MERGED_TABLES[stationName];
-        yPositions = rule.labels.map(lb => (t && t.side[lb] === "down") ? downOutY : upOutY);
+        // 上り外・下り外から内側へ少しずつずらす (数えるときに上り外・下り外の線路に入る幅 … 全幅の 15% まで)
+        const span = downOutY - upOutY, nUp = mergedSideCount(stationName).up, nDn = rule.labels.length - nUp;
+        let ju = 0, jd = 0;
+        yPositions = rule.labels.map(lb => (t && t.side[lb] === "down")
+            ? downOutY - span * 0.15 * (nDn > 1 ? (jd++) / (nDn - 1) : 0)
+            : upOutY + span * 0.15 * (nUp > 1 ? (ju++) / (nUp - 1) : 0));
     }
     else if (stationName === "竜野" || stationName === "網干") {
         yPositions = [upOutY, downOutY, downOutY + 30];

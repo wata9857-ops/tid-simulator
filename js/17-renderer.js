@@ -367,11 +367,63 @@ class Renderer {
                 let n = L.stations[i];
                 if (L.key === "sagano" && i === SAGANO_JUNCTION_IDX) n = SAGANO_KYOTO_KEY;
                 if (!n) return;
+                // 1つの駅にした乗り換え駅は、下の drawMergedStation でまとめて描く
+                if (MERGED_STATIONS[n] && MERGED_STATIONS[n].idx === i && MERGED_STATIONS[n].lines[L.key]) return;
                 const yU = tY[L.prefix + "_Up"], yD = tY[L.prefix + "_Down"];
                 this.drawStationBox(ctx, n === SAGANO_KYOTO_KEY ? "京都 (嵯峨野線)" : (L.isNew && L.platKeys && L.platKeys[n] ? n + " (" + L.name + ")" : n), x, (yU + yD) / 2);
                 this.drawStationTracksStatic(ctx, x, yU, yU, yD, yD, L.platKeys && L.platKeys[n] ? L.platKeys[n] : n);
             });
         });
+        // 1つの駅にした乗り換え駅 (線路・ほかの駅の上に重ねて描く)
+        for (const n in MERGED_STATIONS) {
+            const x = 100 + (MERGED_STATIONS[n].idx * UNITS_PER_STATION) * BLOCK_WIDTH;
+            if (x < xMin - 200 || x > xMax + 200) continue;
+            this.drawMergedStation(ctx, n, x);
+        }
+    }
+
+    /**
+     * 1つの駅にした乗り換え駅 (js/03-stations.js の MERGED_STATIONS)。
+     * 尼崎・京都 (嵯峨野線) と同じく、線区ごとに別の駅として描かず、1つの枠でまとめる。
+     *   ・番線は、その番線を持つ線区の段に、駅の番線の表 (実物の番号) どおりに描く (mergedLayout)
+     *   ・駅名の札は1つ。本線と同じ名前の駅 (大阪・新大阪) は、本線の駅から新線の段へ点線でつなぐ
+     *     (あいだの段にほかの駅がある … 大阪の横は JR東西線の御幣島)
+     */
+    drawMergedStation(ctx, stName, x) {
+        const tY = this.game.trackMgr.trackY;
+        const m = MERGED_STATIONS[stName];
+        const lay = mergedLayout(stName, tY);
+        if (!lay || !lay.rows.length) return;
+        // 学研都市線・東西線の駅 (京橋・鴫野・放出・木津) は、その段も枠に入れる
+        let top = lay.top, bottom = lay.bottom;
+        // 草津は草津線の段 (嵯峨野線の段) が本線のすぐ下で、あいだにほかの駅が無いので、本線の駅ごと枠に入れる
+        const withMain = m.main && stName === "草津";
+        if (withMain) top = Math.min(top, tY["Up_Out"]);
+        const pad = 46, w = 150;
+        ctx.save();
+        ctx.fillStyle = "rgba(255,255,255,0.10)";
+        ctx.fillRect(x - w / 2, top - pad, w, (bottom - top) + pad * 2);
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.setLineDash([]);
+        ctx.strokeRect(x - w / 2, top - pad, w, (bottom - top) + pad * 2);
+        if (m.main && !withMain) {
+            // 本線の駅の枠 (下り外の下) から新線の段の枠へ点線でつなぐ
+            ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(x + w / 2 - 8, tY["Down_Out"] + 40); ctx.lineTo(x + w / 2 - 8, top - pad); ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        ctx.restore();
+        // 番線 (線区の段ごと)
+        ctx.font = "bold 13px 'Meiryo UI', 'Yu Gothic', sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+        lay.rows.forEach(r => r.labels.forEach(e => {
+            ctx.strokeStyle = "#000"; ctx.lineWidth = 1;
+            ctx.fillStyle = e.platform ? "#ffee55" : "#bbbbbb";
+            ctx.fillRect(x - 50, e.y - 3, 100, 6); ctx.strokeRect(x - 50, e.y - 3, 100, 6);
+            ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.strokeText(e.label, x - 62, e.y + 6);
+            ctx.fillStyle = "#000000"; ctx.fillText(e.label, x - 62, e.y + 6);
+        }));
+        // 駅名の札は1つ (枠の上の辺。番線・列車の札と重ならないように)
+        this.drawStationBox(ctx, stName, x, top - pad);
     }
 
     /**
@@ -388,6 +440,21 @@ class Renderer {
         LINE_TURNS.forEach(u => {
             const ya = tY[u.from], yb = tY[u.to];
             if (ya === undefined || yb === undefined) return;
+            /* 半円は環状線の長円の両端 (福島・寺田町。arc) だけ。ほかの乗り移り (天王寺の外回り→大和路線、
+               うめきた、新大阪の北方貨物線) は尼崎と同じ斜めの線 (行った先の線路の進む向きへ) */
+            if (!u.arc) {
+                const x0 = sx(u.at);
+                if (x0 < xMin - 300 || x0 > xMax + 300 || ya === yb) return;
+                const d0 = trackDirOf(u.to) || 1;
+                if (Math.abs(yb - ya) > 500) {     // 遠く離れた線路どうし (新大阪の北方貨物線 → おおさか東線) は短い分かれ目だけ
+                    const sg = yb > ya ? 1 : -1;
+                    ctx.beginPath(); ctx.moveTo(x0 - d0 * 40, ya); ctx.lineTo(x0 + d0 * 10, ya + sg * 30); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(x0 + d0 * 40, yb - sg * 30); ctx.lineTo(x0 + d0 * 90, yb); ctx.stroke();
+                    return;
+                }
+                ctx.beginPath(); ctx.moveTo(x0 - d0 * 40, ya); ctx.lineTo(x0 + d0 * (BLOCK_WIDTH + 20), yb); ctx.stroke();
+                return;
+            }
             const key = u.at + "|" + [u.from, u.to].sort().join("|");
             if (drawn[key]) return;
             drawn[key] = true;
@@ -407,6 +474,14 @@ class Renderer {
             const x = sx(j.at);
             if (x < xMin - 300 || x > xMax + 300) return;
             const d = trackDirOf(j.to) || 1;
+            /* 本線と新線の段のように遠く離れた線路どうし (新大阪の本線 ⇔ 梅田貨物線) は、長い斜めの線にすると
+               あいだの線区を横切るので、両方の線路に短い分かれ目だけを描く (駅の枠の点線がつなぎ) */
+            if (Math.abs(yb - ya) > 500) {
+                const sg = yb > ya ? 1 : -1;
+                ctx.beginPath(); ctx.moveTo(x + d * 40, ya); ctx.lineTo(x + d * 90, ya + sg * 30); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(x + d * 40, yb - sg * 30); ctx.lineTo(x + d * 90, yb); ctx.stroke();
+                return;
+            }
             ctx.beginPath(); ctx.moveTo(x + d * 40, ya); ctx.lineTo(x + d * (BLOCK_WIDTH + 20), yb); ctx.stroke();
         });
     }
@@ -640,7 +715,11 @@ class Renderer {
                 const onBranch = (typeof stationBranchLine === "function")
                     ? !!stationBranchLine(stName) : false;
                 let laneY = null;
-                if (stName && STATION_PLATFORM_RULES[stName] &&
+                // 1つの駅にした乗り換え駅は、番線を持つ線区の段の、その番線の位置 (js/03-stations.js の mergedLaneY)
+                const mY = (stName && MERGED_STATIONS[stName] && (b.isStation || b.hoppoStationName))
+                    ? mergedLaneY(stName, t.trackId, t.lane, tY) : null;
+                if (mY !== null) laneY = mY;
+                else if (stName && STATION_PLATFORM_RULES[stName] &&
                     (b.isStation || b.hoppoStationName) && !onBranch && !isSaganoTrack(t.trackId) &&
                     !(branchLineOfTrack(t.trackId) && branchLineOfTrack(t.trackId).isNew)) {   // 新しい線区の列車はその線区の段に描く
                     laneY = stationLaneY(stName, t.trackId, t.lane,
