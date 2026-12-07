@@ -1577,7 +1577,19 @@ const TID_JUNCTIONS = {
     "JR三山木": { crossovers: [["Tozai_Up", "Tozai_Down", "r", "L"], ["Tozai_Up", "Tozai_Down", "l", "R"]] },
     "祝園":     { crossovers: [["Tozai_Up", "Tozai_Down", "r", "L"], ["Tozai_Up", "Tozai_Down", "x", "R"]],
                   stubs: [{ side: "R", from: "Tozai_Up", up: false, label: "祝園 側線" }] },
-    "木津":     { stubs: [{ side: "L", from: "Tozai_Up", up: false, label: "関西本線 加茂方・奈良線" }] }
+    "木津":     { stubs: [{ side: "L", from: "Tozai_Up", up: false, label: "関西本線 加茂方・奈良線" }] },
+    /* ---------------- 奈良線 (配線略図 スクリーンショット(948)・(949)。docs/data/nara-haisen.md)
+       画面の左が京都方、右が木津方。宇治は京都方に片渡り。城陽〜山城多賀・玉水〜木津は単線で、
+       行き違い駅 (長池・山城青谷・棚倉・上狛) は両端で1線にまとまる。城陽は木津方に引上線 (SIDINGS) */
+    "宇治":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"]] },
+    "城陽":     { crossovers: [["Nara_Up", "Nara_Down", "l", "R"]],
+                  stubs: [{ side: "L", from: "Nara_Down", up: false, label: "新田方 (複線)" }] },
+    "長池":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
+    "山城青谷": { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
+    "山城多賀": { crossovers: [["Nara_Up", "Nara_Down", "r", "L"]] },
+    "玉水":     { crossovers: [["Nara_Up", "Nara_Down", "l", "R"]] },
+    "棚倉":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
+    "上狛":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] }
 };
 
 /**
