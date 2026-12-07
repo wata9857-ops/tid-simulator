@@ -559,12 +559,15 @@ const BRANCH_LINES = [
       pass: "大和路線通過", upName: "上り", downName: "下り", row: "yamatoji", isNew: true, tidGroup: "大和路線・関西空港線" },
     { key: "kanku",   prefix: "Kanku",   name: "関西空港線", lo: 84, hi: 86, stations: KANKU_STATIONS_MAP, ends: {},
       pass: "関西空港線通過", upName: "下り", downName: "上り", row: "yamatoji", isNew: true, tidGroup: "大和路線・関西空港線" },
-    /* おおさか東線の上り・下りは要確認 (仮に新大阪→久宝寺を下りとしている) */
+    /* おおさか東線は新大阪→久宝寺 (画面の右・_Up) が下り (列車番号は偶数)。久宝寺→新大阪・大阪 が上り (奇数) */
     /* 放出は方向別 (1 学研上り / 2・3 おおさか東線 / 4 学研下り)、鴫野は線路別 (docs/research/osaka-higashi.md)。
        骨組みでは学研都市線とは別の段に1線ずつ置く */
     { key: "higashi", prefix: "Higashi", name: "おおさか東線", lo: 47, hi: 63, stations: HIGASHI_STATIONS_MAP, ends: {},
       pass: "おおさか東線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線",
-      platKeys: { "大阪": "大阪 うめきた" } },
+      /* 本線・学研都市線・大和路線と同じ名前の駅は、おおさか東線の線路のホームを別の番線の表で持つ
+         (番線・進路は js/38r-higashi.js。配線略図.net の書き起こし docs/data/higashi-haisen.md) */
+      platKeys: { "大阪": "大阪 うめきた", "新大阪": "新大阪 おおさか東線", "鴫野": "鴫野 おおさか東線",
+                  "放出": "放出 おおさか東線", "久宝寺": "久宝寺 おおさか東線" } },
     /* 奈良線は京都が起点なので、京都[94] へ向かう _Up (右) が上り */
     { key: "nara",    prefix: "Nara",    name: "奈良線",   lo: 76, hi: 94, stations: NARA_STATIONS_MAP, ends: {},
       pass: "奈良線通過", upName: "上り", downName: "下り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線",
