@@ -1,0 +1,1163 @@
+/* 阪和線 (天王寺〜和歌山)・関西空港線 (日根野〜関西空港)・羽衣線 (鳳〜東羽衣) の運転。
+   直通列車の 関空快速・紀州路快速・直通快速 (阪和線→大阪環状線)・特急はるか・くろしお もここで出す。
+
+   ■ 資料
+     docs/research/hanwa.md (Web の調査)・docs/data/hanwa-tt.md (JRおでかけネットの駅時刻表 平日 2026-10-03 改正)・
+     docs/data/hanwa-haisen.md (配線略図の書き起こし)。食い違いは README の阪和線の節に書いた。
+   ■ 番線
+     待避のできる駅 (鶴ケ丘・杉本町・上野芝・和泉府中・東岸和田・東貝塚・熊取・長滝・和泉砂川・紀伊) と、
+     終点の和歌山・関西空港・りんくうタウン・東羽衣の番線を配線略図と調査のとおりに書いた (HANWA_PLATFORMS)。
+     ★天王寺・日根野・鳳は「1つの駅」(環状線・大和路線・阪和線・関西空港線・羽衣線で番線を共通にする) に
+       作り直している最中なので、ここでは番線を書かない (天王寺の阪和線ホームだけ、試験のための仮の表を置く)。
+     2面2線の駅 (美章園・南田辺 …) は番線の番号が未確定なので、骨組みの仮の表 (下り1・上り2) のまま。
+   ■ 運転の形 (時刻表の「枠」。js/38l-sagano.js の京都の枠と同じ考え方)
+     天王寺発の下り … 天王寺の阪和線ホームに着いた上りが、次の空いた枠 (普通・区間快速・快速・R快速・関空快速) を受け持つ
+     関空快速・紀州路快速 (併結) … 上りは日根野で併結して環状線へ入り、外回りで京橋を通って天王寺 (環状線ホーム 12・13番) に着き、
+                                  そこで向きを変えて内回りを一周し、天王寺 15番から阪和線へ入る (docs/research/loop-sakurajima.md)。
+                                  下りは日根野で分割 (関西空港寄り4両が関空快速、大阪寄り4両が紀州路快速。関空快速が先に出る)
+     日根野発の上り … 日根野で折り返す列車・日根野支所からの出区が、日根野の時刻表の枠 (普通・快速・R快速・区間快速) を受け持つ
+     熊取・鳳・和泉府中・東岸和田・和泉砂川 で折り返す列車 … そのまま天王寺行き (日中の熊取は区間快速)
+     和歌山・関西空港 で折り返す列車 … 次の併結の枠の紀州路快速・関空快速になる (深夜は駅泊して朝の枠に充てる)
+     はるか … 京都 (嵯峨野線ホーム 30番) → 新大阪 → 大阪 (うめきた) → 西九条 → 天王寺 → 日根野 → 関西空港。
+              関西空港で折り返して上りのはるか (京都・野洲行き) になる
+     くろしお … 新大阪 (おおさか東線の段) から阪和線へ。和歌山より先 (白浜・新宮) は和歌山で線路図の外へ出る。
+                上りは和歌山 (線路図の外から入る) → 天王寺 → 大阪 → 新大阪
+     羽衣線 … 1本の編成が鳳 5番 ⇔ 東羽衣を往復 (日中15分・朝夕17分おき、ワンマン) */
+
+/* ------------------------------------------------------------------ 時刻表 (docs/data/hanwa-tt.md の書き起こしそのまま) */
+const HANWA_TENNOJI_TT = {
+    5:  "11和 25空関 39日 54空関 56和",
+    6:  "9熊 13空紀関・和 18和 26空紀関・海 30日 37特は関 40鳳 43空紀◎関・湯 48和 56空紀◎関・和 58鳳",
+    7:  "2区和 7特は関 12日 15空紀◎関・和 23快鳳 24日 29空紀◎関・和 32鳳 37特は関 39空紀関・和 40日 48快日 50岸 53空紀関・和 59特く新",
+    8:  "0熊 3快日 7鳳 10特は関 13空紀関・和 19鳳 23空紀関・和 28快日 31鳳 35区日 37鳳 40特は関 42空紀関・和 51区日 53鳳 57空紀関・和",
+    9:  "4特は関 6区日 8鳳 12空紀関・和 20特く白 21区日 23鳳 25空紀関・和 32特は関 35区熊 38鳳 40空紀関・和 49区熊 53鳳 55空紀関・和",
+    10: "4区熊 8鳳 10空紀関・和 17特は関 19区熊 23鳳 25空紀関・和 32特く白 34区熊 38鳳 40空紀関・和 47特は関 49区熊 53鳳 55空紀関・和",
+    11: "4区熊 8鳳 10空紀関・和 17特は関 19区熊 23鳳 25空紀関・和 32特く白 34区熊 38鳳 40空紀関・和 47特は関 49区熊 53鳳 55空紀関・和",
+    12: "4区熊 8鳳 10空紀関・和 17特は関 19区熊 23鳳 25空紀関・和 32特く新 34区熊 38鳳 40空紀関・和 47特は関 49区熊 53鳳 55空紀関・和",
+    13: "4区熊 8鳳 10空紀関・和 17特は関 19区熊 23鳳 25空紀関・和 32特く白 34区熊 38鳳 40空紀関・和 47特は関 49区熊 53鳳 55空紀関・和",
+    14: "4区熊 8鳳 10空紀関・和 17特は関 19区熊 23鳳 25空紀関・和 34区日 38鳳 40空紀関・和 47特は関 49区日 53鳳 55空紀関・和",
+    15: "4区日 8鳳 10空紀関・和 17特は関 19区日 23鳳 25空紀関・和 32特く新 34区日 38鳳 40空紀関・和 47特は関 49区日 53鳳 55空紀関・和",
+    16: "4区熊 8鳳 10空紀関・和 17特は関 19区熊 23鳳 27空紀関・和 32特く白 35区熊 38鳳 42空紀関・和 47特は関 51区熊 54熊 57空紀関・和",
+    17: "4区熊 10熊 14空紀関・和 20特は関 22区熊 25熊 29空紀関・和 35特く新 37快日 40熊 44空紀関・和 50特は関 52快日 55熊 59空紀関・和",
+    18: "7快日 10熊 14空紀関・和 20特は関 22快日 25熊 29空紀関・和 35特く白 37快日 40熊 44空紀関・和 50特は関 52快日 55熊 59空紀関・和",
+    19: "5特く和 7快日 10熊 14空紀関・和 20特は関 22R日 25熊 29空紀関・和 35特く新 37R和 40日 44空紀関・和 50特は関 52R日 55和 59空紀関・和",
+    20: "7R和 10熊 14空紀関・和 20特は関 22R日 25和 29空紀関・和 35特く白 37R和 40日 44空関 50特は関 52R日 55日 59空紀関・和",
+    21: "7快和 10日 14快日 21特は関 23快鳳 25日 29空紀関・和 40和 44空関 51快和 55府 59空紀関・御",
+    22: "6特く和 8和 13快岸 21快和 23砂 30空関 37日 45空紀関・和 49和",
+    23: "1快日 3和 10特く和 18日 22快日 33鳳 42快日 52日",
+    0:  "0快鳳 8鳳 24鳳"
+};
+/* 天王寺 在来線特急 (大阪 (地下)・新大阪・京都方面)。らくラクやまと (特ら) は大和路線の担当なので使わない */
+const HANWA_TENNOJI_LTD_UP_TT = {
+    6:  "2特く新大 59特く新大",
+    7:  "21特は京 45特く新大 57特ら新大",
+    8:  "9特は京 42特は京",
+    9:  "1特く新大 21特は京 35特く新大 50特は京",
+    10: "20特は京 35特く京 50特は京",
+    11: "20特は京 35特く新大 50特は京",
+    12: "20特は京 35特く新大 50特は京",
+    13: "20特は京 50特は京",
+    14: "20特は京 35特く新大 50特は京",
+    15: "20特は京 35特く新大 50特は京",
+    16: "20特は京 35特く新大 50特は京",
+    17: "20特は京 35特く新大 50特は京",
+    18: "20特は京 34特く新大 49特は京",
+    19: "19特は京 35特く新大 49特は野",
+    20: "19特は京 49特は野",
+    21: "19特は京 49特く新大 59特は京",
+    22: "50特は京"
+};
+/* 日根野 阪和線 (鳳・天王寺・大阪方面)。特急は天王寺の表で出すので、ここでは使わない */
+const HANWA_HINENO_UP_TT = {
+    4:  "35天",
+    5:  "3天 19天 28R天 31天 34特く新大 40天 47R天 52天 59区天",
+    6:  "1直大 8天 10R天 18天 21特く新大 23R天 30直大 35天 38直大 41特は京 45快天 49天 54直大 56天",
+    7:  "4直大 7天 11特く新大 17直大 20天 27直大 31天 36特は京 37快天 45直大 49天 51快天 59直大",
+    8:  "5特は京 6天 9快天 18空紀大 22区天 27快天 30特く新大 33空紀大 39区天 48空紀大 50特は京 56区天",
+    9:  "4特く新大 6空紀大 18空紀大 20特は京 27区天 33空紀大 41区天 47空紀大 51特は京 55区天",
+    10: "3空紀大 9特く京 10区天 18空紀大 34空紀大 48空紀大",
+    11: "3空紀大 8特く新大 18空紀大 33空紀大 48空紀大",
+    12: "3空紀大 8特く新大 18空紀大 35空紀大 48空紀大",
+    13: "3空紀大 18空紀大 35空紀大 48空紀大",
+    14: "3空紀大 8特く新大 18空紀大 35空紀大 48空紀大",
+    15: "3空紀大 8特く新大 18空紀大 26区天 33空紀大 41区天 48空紀大 51区天",
+    16: "2空紀大 6区天 8特く新大 18空紀大 25区天 33空紀大 40区天 47空紀大",
+    17: "2空紀大 6R天 8特く新大 17空紀大 21R天 32空紀大 35R天 47空紀大 49天",
+    18: "0空紀大 8特く新大 14空紀大 19快天 30空紀大 36快天 47空紀大 50快天",
+    19: "2空紀大 5快天 9特く新大 17空紀大 20快天 32空紀大 40快天 47空紀大 50快天",
+    20: "2空紀大 5快天 17空紀天 32空紀大 51空紀天",
+    21: "2空紀大 17空紀天 23特く新大 25天 38空紀大 54空紀大",
+    22: "2天 5空大 20天 27空紀天 43空紀大 48天",
+    23: "3空天 7天 24空紀大"
+};
+/* 日根野 和歌山方面・関西空港方面 (検査で本数を比べるだけに使う) */
+const HANWA_HINENO_WAKAYAMA_TT = {
+    5: "13和 32和", 6: "13和 52紀和", 7: "0和 8紀海 21紀◎湯 28和 39紀◎和 53紀◎和 58区和",
+    8: "7紀◎和 12和 21紀和 25特く新 38紀和 53紀和", 9: "12紀和 23紀和 39紀和 46特く白 54紀和",
+    10: "9紀和 22紀和 36紀和 51紀和 57特く白", 11: "8紀和 24紀和 36紀和 51紀和 57特く白",
+    12: "6紀和 21紀和 36紀和 51紀和 57特く新", 13: "6紀和 21紀和 36紀和 51紀和 57特く白",
+    14: "6紀和 21紀和 36紀和 51紀和", 15: "6紀和 21紀和 36紀和 51紀和 57特く新",
+    16: "6紀和 21紀和 35紀和 52紀和 58特く白", 17: "8紀和 24紀和 38紀和 56紀和",
+    18: "2特く新 13紀和 27紀和 41紀和 56紀和", 19: "3特く白 13紀和 28紀和 32特く和 41紀和 57紀和",
+    20: "2特く新 13紀和 19快和 28紀和 41紀和 49快和 57紀和", 21: "2特く白 13紀和 19快和 32和 41紀和 51快和 58和",
+    22: "13紀和 27快和 35特く和 43紀御 59快和", 23: "8和 26紀和 30和 38特く和 44砂", 0: "1和 18和"
+};
+const HANWA_HINENO_KANKU_TT = {
+    5: "34関", 6: "0空関 22関 32空関 50空関", 7: "6空関 19空関 36空関 51空関", 8: "5空関 19空関 37空関 51空関",
+    9: "10空関 21空関 37空関 52空関", 10: "7空関 20空関 35空関 49空関", 11: "6空関 21空関 34空関 49空関",
+    12: "4空関 19空関 34空関 49空関", 13: "4空関 19空関 34空関 49空関", 14: "4空関 19空関 34空関 49空関",
+    15: "4空関 19空関 34空関 49空関", 16: "4空関 19空関 34空関 50空関", 17: "6空関 22空関 36空関 48特は関 54空関",
+    18: "10空関 18特は関 25空関 40空関 47特は関 54空関", 19: "11空関 17特は関 25空関 39空関 47特は関 55空関",
+    20: "11空関 17特は関 25空関 39空関 47特は関 55空関", 21: "10空関 17特は関 26空関 39空関 49特は関",
+    22: "11空関 21空関 41空関", 23: "6空関 24空関"
+};
+/* 行先の記号。「大」(大阪方面) は環状線の京橋を通って天王寺 (環状線ホーム) まで一周する (下の hanwaLoopUp) */
+const HANWA_TT_DEST = { "鳳": "鳳", "府": "和泉府中", "岸": "東岸和田", "熊": "熊取", "日": "日根野", "砂": "和泉砂川",
+    "和": "和歌山", "海": "海南", "湯": "湯浅", "御": "御坊", "白": "白浜", "新": "新宮", "関": "関西空港",
+    "天": "天王寺", "大": "京橋", "新大": "新大阪", "京": "京都", "野": "野洲" };
+/* 種別の記号 → 種別 (type) と画面の呼び方 (kind) */
+const HANWA_TT_KIND = {
+    "":    { type: "普通", kind: "普通" },
+    "区":  { type: "快速", kind: "区間快速" },
+    "快":  { type: "快速", kind: "快速" },
+    "R":   { type: "快速", kind: "快速", ureshi: true },
+    "直":  { type: "快速", kind: "直通快速", join: true },
+    "空":  { type: "快速", kind: "関空快速" },
+    "紀":  { type: "快速", kind: "紀州路快速" },
+    "紀◎": { type: "快速", kind: "紀州路快速", south: "快速" },
+    "空紀": { type: "快速", kind: "関空快速・紀州路快速", join: true },
+    "空紀◎": { type: "快速", kind: "関空快速・紀州路快速", join: true, south: "快速" },
+    "特は": { type: "特急", exp: "はるか" },
+    "特く": { type: "特急", exp: "くろしお" },
+    "特ら": null
+};
+/** 時刻表の文字列を [{ h, m, code, dests: [行先…] }] にする (0時台は24時として持つ) */
+function hanwaParseTT(tt) {
+    const out = [];
+    Object.keys(tt).map(Number).forEach(h => {
+        tt[h].split(/\s+/).forEach(tok => {
+            const m = /^(\d+)(空紀◎|空紀|紀◎|特は|特く|特ら|区|快|R|直|空|紀)?(.+)$/.exec(tok);
+            if (!m) return;
+            out.push({ h: h < 4 ? h + 24 : h, m: Number(m[1]), code: m[2] || "",
+                       dests: m[3].split("・").map(d => HANWA_TT_DEST[d] || d) });
+        });
+    });
+    return out.sort((a, b) => (a.h * 60 + a.m) - (b.h * 60 + b.m));
+}
+
+/* ------------------------------------------------------------------ 番線 (配線略図と調査)
+
+   ラベルの並び = 下り線 (Hanwa_Up。天王寺→和歌山) の本線・待避線、上り線 (Hanwa_Down) の本線・待避線。
+   本線を先に書く (急行・快速は先頭の番線から、普通は待避のできる駅で後ろの番線 (待避線) から探すので)。
+   ys は縦位置 (上り線の位置 u・下り線の位置 d から。画面では Hanwa_Up が上)。 */
+const _hwIsland = (u, d) => [u + 15, u - 15, d - 15, d + 15];        // 上から 下り待避・下り本線・上り本線・上り待避
+const HANWA_PLATFORMS = {
+    /* 鶴ケ丘 … 島式2面4線 (高架)。1・2番 上り / 3・4番 下り。内側の 2・3番が本線、外側の 1・4番が待避線 (調査・略図 944) */
+    "鶴ケ丘":   { labels: ["3", "4", "2", "1"], lanes: [true, true, true, true], ys: _hwIsland },
+    /* 杉本町 … 島式2面4線。奇数番線 (1・3番) が本線で柵があり使わない (通過だけ)、停まる列車は 2番 (上り)・4番 (下り) */
+    "杉本町":   { labels: ["3", "4", "1", "2"], lanes: [false, true, false, true], ys: _hwIsland },
+    /* 上野芝 … 相対式2面2線 ＋ 中央に通過線 2本 (新幹線型)。1番 下り・2番 上り */
+    "上野芝":   { labels: ["下通", "1", "上通", "2"], lanes: [false, true, false, true], ys: _hwIsland },
+    /* 和泉府中・東岸和田・東貝塚・熊取・紀伊 … 島式2面4線。1・2番 下り / 3・4番 上り。2・3番が本線 */
+    "和泉府中": { labels: ["2", "1", "3", "4"], lanes: [true, true, true, true], ys: _hwIsland },
+    "東岸和田": { labels: ["2", "1", "3", "4"], lanes: [true, true, true, true], ys: _hwIsland },
+    "東貝塚":   { labels: ["2", "1", "3", "4"], lanes: [true, true, true, true], ys: _hwIsland },
+    "熊取":     { labels: ["2", "1", "3", "4"], lanes: [true, true, true, true], ys: _hwIsland },
+    "紀伊":     { labels: ["2", "1", "3", "4"], lanes: [true, true, true, true], ys: _hwIsland },
+    /* 長滝 … 1・2番 上り / 3・4番 下り。内側 2・3番が本線。
+       ★調査 (Wikipedia) は島式2面4線、配線略図 (945) は上野芝と同じ「ホームは外側の線のさらに外側・本線にホーム無し」。
+         添付の略図を採る (本線にホームを付けない)。停まる快速 (紀州路快速) は待避線のホームに入れる (STATION_PLATFORM_USE) */
+    "長滝":     { labels: ["3", "4", "2", "1"], lanes: [false, true, false, true], ys: _hwIsland },
+    /* 和泉砂川 … 島式2面4線。1・2番 上り / 3・4番 下り。2・3番が本線 */
+    "和泉砂川": { labels: ["3", "4", "2", "1"], lanes: [true, true, true, true], ys: _hwIsland },
+    /* 和歌山 … 阪和線の終点。1番 (くろしお上り)・2・3番 (阪和線上り)・4・5番 (阪和線上り・きのくに線。くろしお下りは4番)。
+       7・8番 (和歌山線・紀勢本線 和歌山市方) と 9番 (貴志川線) は阪和線の列車が使わないので持たない。
+       頭端の扱い (上下で番線を共有し、着いた番線のまま向きを変える) */
+    "和歌山":   { labels: ["1", "2", "3", "4", "5"], lanes: [true, true, true, true, true],
+                  ys: (u, d) => [0, 1, 2, 3, 4].map(k => u + (d - u) * k / 4) },
+    /* 関西空港線 りんくうタウン … JR は内側の 2番 (下り 関西空港方面)・3番 (上り)。外側の 1・4番は南海 */
+    "りんくうタウン": { labels: ["2", "3"], lanes: [true, true], ys: (u, d) => [u, d] },
+    /* 関西空港 … JR は島式1面2線の 3番 (天王寺・大阪方面)・4番 (はるか・関空快速)。行き止まりで、着いた番線のまま向きを変える */
+    "関西空港": { labels: ["3", "4"], lanes: [true, true], ys: (u, d) => [u, d] },
+    /* 東羽衣 … 1面1線の高架駅 (行き止まり) */
+    "東羽衣":   { labels: ["1"], lanes: [true], ys: (u, d) => [u] },
+    /* ★仮: 天王寺の阪和線ホーム (頭端式の線路5本 1・2/3番・4/5番・6/7番・8/9番 の乗車側の番号) と直通の 15番。
+         天王寺は環状線・大和路線・阪和線の1つの駅に作り直している最中なので、それまでの試験のための表 */
+    "天王寺 阪和線": { labels: ["1", "3", "4", "7", "8", "15"], lanes: [true, true, true, true, true, true],
+                       ys: (u, d) => [0, 1, 2, 3, 4, 5].map(k => u + (d - u) * k / 5) },
+    /* ★仮: 鳳の羽衣線ホーム (5番。西側の単式ホーム、行き止まりの扱いで着いた番線のまま向きを変える)。鳳を1つの駅に作り直すまで */
+    "鳳 羽衣線": { labels: ["5"], lanes: [true], ys: (u, d) => [u] }
+};
+/* ★仮: 鳳・日根野の渡り線 (略図 944・945。どちらも天王寺方・和歌山方の両方に上下の渡り線がある)。
+     1つの駅に作り直すまで、折り返しの試験のために置く */
+STATION_REVERSE_BY_CROSSOVER["鳳"] = STATION_REVERSE_BY_CROSSOVER["鳳"] || [["Hanwa_Up", "Hanwa_Down"], ["Hanwa_Up", "Hanwa_Down"]];
+STATION_REVERSE_BY_CROSSOVER["日根野"] = STATION_REVERSE_BY_CROSSOVER["日根野"] || [["Hanwa_Up", "Hanwa_Down"], ["Hanwa_Up", "Hanwa_Down"]];
+STATION_SHARED_LANES["鳳 羽衣線"] = "all";
+STATION_REVERSE_SINGLE_LINE["鳳 羽衣線"] = "羽衣線の鳳 5番 (仮)";
+Object.keys(HANWA_PLATFORMS).forEach(n => { STATION_PLATFORM_RULES[n] = HANWA_PLATFORMS[n]; });
+Object.assign(STATION_SHARED_LANES, { "和歌山": "all", "関西空港": "all", "東羽衣": "all", "天王寺 阪和線": "all" });
+Object.assign(STATION_REVERSE_SINGLE_LINE, {
+    "和歌山": "阪和線の終点。阪和線の 1〜5番は紀伊中ノ島方ののどで上下につながり、着いた番線のまま向きを変える (略図 946)",
+    "関西空港": "関西空港線の終点 (JR 3・4番)。日根野方に両渡り2組 (略図 947)。着いた番線のまま向きを変える",
+    "東羽衣": "羽衣線の終点 (1面1線の行き止まり)",
+    "天王寺 阪和線": "阪和線の頭端式ホーム。着いた番線のまま向きを変える (仮)"
+});
+/* 渡り線 (略図 944〜947。上下の本線をつなぐもの) */
+Object.assign(STATION_REVERSE_BY_CROSSOVER, {
+    "和泉府中": [["Hanwa_Up", "Hanwa_Down"]],                                // 天王寺方に片渡り
+    "東岸和田": [["Hanwa_Up", "Hanwa_Down"]],                                // 天王寺方に片渡り
+    "東貝塚":   [["Hanwa_Up", "Hanwa_Down"]],                                // 天王寺方に片渡り (2013年に折り返し設備)
+    "熊取":     [["Hanwa_Up", "Hanwa_Down"], ["Hanwa_Up", "Hanwa_Down"]],    // 天王寺方・和歌山方に片渡り
+    "和泉砂川": [["Hanwa_Up", "Hanwa_Down"], ["Hanwa_Up", "Hanwa_Down"]],    // 天王寺方・和歌山方に片渡り
+    "紀伊":     [["Hanwa_Up", "Hanwa_Down"]],                                // 天王寺方に片渡り
+    "りんくうタウン": [["Kanku_Up", "Kanku_Down"]]                           // 関西空港方に片渡り (強風で連絡橋が止まったときの折り返し)
+});
+/* 待避・転線のできる駅 (天王寺・日根野・鳳は「1つの駅」の作り直しで決める) */
+["鶴ケ丘", "杉本町", "上野芝", "和泉府中", "東岸和田", "東貝塚", "熊取", "長滝", "和泉砂川", "紀伊"].forEach(n => {
+    if (OVERTAKE_STATIONS.indexOf(n) < 0) OVERTAKE_STATIONS.push(n);
+    if (PASSING_STATIONS.indexOf(n) < 0) PASSING_STATIONS.push(n);
+});
+["和泉府中", "東岸和田", "東貝塚", "熊取", "和泉砂川", "紀伊", "和歌山", "関西空港", "りんくうタウン"].forEach(n => {
+    if (SWITCHABLE_STATIONS.indexOf(n) < 0) SWITCHABLE_STATIONS.push(n);
+});
+/* 番線の使い分け */
+Object.assign(STATION_PLATFORM_USE, {
+    // 長滝 … 本線にホームが無い (略図)。停まる快速 (紀州路快速) は待避線のホームへ
+    "長滝":   { "快速": { normal: ["4", "1", "3", "2"] } },
+    // 和歌山 … くろしお下りは4番、上りは1番。阪和線の普通・快速は 2・3番を先に
+    "和歌山": { "特急": { normal: ["4", "1", "5"] }, "快速": { normal: ["3", "2", "5", "4"] }, "普通": { normal: ["2", "3", "5", "4"] } },
+    // 関西空港 … 4番 はるか (京都方面)・3番 関空快速 (天王寺・大阪方面)
+    "関西空港": { "特急": { normal: ["4", "3"] }, "快速": { normal: ["3", "4"] }, "普通": { normal: ["3", "4"] } },
+    // 天王寺 (阪和線ホーム。仮) … 3・4番 快速系、7・8番 普通、1番 早朝の関空快速など
+    "天王寺 阪和線": { "快速": { normal: ["3", "4", "1", "7", "8"] }, "普通": { normal: ["7", "8", "3", "4", "1"] },
+                       "特急": { normal: ["1", "3"] }, "回送": { normal: ["8", "7", "1"] } }
+});
+/* 天王寺の阪和線ホームの進路 (仮)。15番は環状線から入る直通だけ (下の findFreeLane)。頭端の 1〜8番に着くのは阪和線の上り */
+STATION_ROUTES["天王寺 阪和線"] = { arrive: { Hanwa_Down: ["7", "8", "3", "4", "1"] } };
+
+/* 営業の時間・在線の目安 (js/10-timetable.js の表に阪和線の行を足す) */
+Object.assign(TT_SERVICE_END, { hanwa: 24.6, kanku: 24.2, hagoromo: 23.9 });
+Object.assign(TT_ACTIVE_BUDGET, { hanwa: { "普通": 40, "快速": 60, "特急": 20, "回送": 20 },
+                                  kanku: { "普通": 6, "快速": 20, "特急": 8, "回送": 6 },
+                                  hagoromo: { "普通": 2, "回送": 2 } });
+
+/* ------------------------------------------------------------------ 線区・駅の判定 */
+function hanwaOnLine(trackId) { return /^(Hanwa|Kanku|Hagoromo)_/.test(trackId || ""); }
+const HANWA_LOCAL_PLACES = _stationsOf(HANWA_STATIONS_MAP, KANKU_STATIONS_MAP, HAGOROMO_STATIONS_MAP);
+function hanwaIdx(name) { const i = lineStationIdx("hanwa", name); return i === undefined ? lineStationIdx("kanku", name) : i; }
+/** 列車がいる駅の名前 (駅のブロックでなければ "") */
+function hanwaHere(t) {
+    const b = t && (t.game.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
+    return b && isRealStationBlock(b) ? blockStationName(b) : "";
+}
+function hanwaIsExpress(t, name) { return !!t && t.type === "特急" && (t.trainNo || "").indexOf(name) >= 0; }
+const HANWA_EXPRESS_RE = /はるか|くろしお/;
+
+/* ------------------------------------------------------------------ 停車駅 (docs/research/hanwa.md の 2章) */
+const HANWA_RAPID_STOPS = ["天王寺", "堺市", "三国ケ丘", "鳳", "和泉府中", "東岸和田", "熊取", "日根野", "和泉砂川", "紀伊", "六十谷", "和歌山"];
+const HANWA_KANKU_STOPS_N = ["天王寺", "堺市", "三国ケ丘", "鳳", "和泉府中", "東岸和田", "熊取", "日根野"];
+const HANWA_SECTION_STOPS_N = ["天王寺", "堺市", "三国ケ丘", "鳳"];
+function hanwaStopsAt(t, name, trackId) {
+    if (["貨物", "回送", "臨時"].indexOf(t.type) >= 0) return false;
+    if (/^Hagoromo_/.test(trackId)) return true;
+    if (t.type === "特急") {
+        if (hanwaIsExpress(t, "はるか")) return ["天王寺", "日根野", "関西空港"].indexOf(name) >= 0;
+        return ["天王寺", "日根野", "和歌山"].indexOf(name) >= 0;
+    }
+    if (/^Kanku_/.test(trackId) || t.type === "普通" || !t.hanwaKind) {
+        if (t.type === "快速" && !t.hanwaKind && !/^Kanku_/.test(trackId)) return HANWA_RAPID_STOPS.indexOf(name) >= 0;
+        return true;
+    }
+    const idx = hanwaIdx(name);
+    const north = idx === undefined || idx <= 84;
+    switch (t.hanwaKind) {
+        case "区間快速": return (idx !== undefined && idx > 72) || HANWA_SECTION_STOPS_N.indexOf(name) >= 0;
+        case "快速": case "直通快速": return HANWA_RAPID_STOPS.indexOf(name) >= 0;
+        default:   // 関空快速・紀州路快速 (併結を含む)
+            if (north) return HANWA_KANKU_STOPS_N.indexOf(name) >= 0;
+            return t.hanwaSouth === "快速" ? HANWA_RAPID_STOPS.indexOf(name) >= 0 : true;
+    }
+}
+(function () {
+    const prev = Train.prototype.shouldStop;
+    Train.prototype.shouldStop = function (st) {
+        if (!st || !st.name) return prev.call(this, st);
+        const tid = this.trackId || "";
+        if (hanwaOnLine(tid)) {
+            if (st.name.indexOf("通過") >= 0) return false;
+            if (this.serviceChange && this.serviceChange.at === st.name) return true;
+            return hanwaStopsAt(this, st.name, tid);
+        }
+        /* 環状線・おおさか東線を走る阪和線の直通列車 */
+        if (/^(Loop[EW]|Higashi)_/.test(tid)) {
+            if (this.type === "特急" && HANWA_EXPRESS_RE.test(this.trainNo || ""))
+                return ["新大阪", "大阪", "天王寺"].indexOf(st.name) >= 0;
+            if (this.hanwaKind && this.type === "快速") {
+                // 関空快速・紀州路快速は環状線の 野田・芦原橋・今宮 を通過 (直通快速は各駅)
+                if (this.hanwaKind === "直通快速") return true;
+                return ["野田", "芦原橋", "今宮"].indexOf(st.name) < 0;
+            }
+        }
+        return prev.call(this, st);
+    };
+})();
+
+/* 画面に出す種別 (区間快速・関空快速・紀州路快速・R快速 …) */
+(function () {
+    const prev = trainServiceName;
+    trainServiceName = function (t) {
+        if (t && t.hanwaKind && t.type === "快速") return (t.ureshi && t.hanwaKind === "快速" ? "R" : "") + t.hanwaKind;
+        return prev(t);
+    };
+})();
+
+/* ------------------------------------------------------------------ 番線の選び方
+   天王寺の阪和線ホーム (仮の表): 環状線から入る直通 (関空快速・はるか・くろしお) は 15番だけ。
+   頭端の 1〜8番は 15番に入れない列車が使う */
+(function () {
+    const prev = Train.prototype.findFreeLane;
+    Train.prototype.findFreeLane = function (block, toTrack) {
+        if (block && /^Hanwa_/.test(block.trackId || "") && isRealStationBlock(block) && blockStationName(block) === "天王寺" &&
+            STATION_PLATFORM_RULES["天王寺 阪和線"]) {
+            const l15 = stationLaneIndexOf("天王寺", "Hanwa_Up", "15");
+            if (!/^Hanwa_/.test(this.trackId || "")) return (l15 >= 0 && block.lanes[l15] === null) ? l15 : -1;
+            const l = prev.call(this, block, toTrack);
+            return l === l15 ? -1 : l;
+        }
+        return prev.call(this, block, toTrack);
+    };
+    /* 生成のときの番線の希望 (hanwaLane) */
+    const prevPick = pickRouteLane;
+    pickRouteLane = function (block, stName, trackId, mode, type, hour, outer) {
+        const want = globalThis.__hanwaLaneWant;
+        if (want && hanwaOnLine(trackId)) {
+            for (const lb of want) {
+                const l = stationLaneIndexOf(stName, trackId, lb);
+                if (l >= 0 && block.lanes[l] === null) return l;
+            }
+        }
+        const l = prevPick(block, stName, trackId, mode, type, hour, outer);
+        // 天王寺の阪和線ホームから出す列車は 15番 (直通の番線) を使わない
+        if (l >= 0 && stName === "天王寺" && /^Hanwa_/.test(trackId) && platformLabelOf(stName, trackId, l) === "15") {
+            for (let k = 0; k < block.lanes.length; k++)
+                if (block.lanes[k] === null && platformLabelOf(stName, trackId, k) !== "15") return k;
+            return -1;
+        }
+        return l;
+    };
+})();
+
+/* ------------------------------------------------------------------ 所要時間 (枠の時刻を逆算するための見込み)
+
+   はるかは京都を、関空快速は天王寺 (環状線ホーム) を、上りの部分列車は和歌山・関西空港を、時刻表の駅の時刻より
+   この時間だけ前に出す。実際にかかった時間で少しずつ直す (hanwaLearn)。単位は秒 */
+const HANWA_LEAD = {
+    kyoto: 60 * 60,     // 京都 → 天王寺 (はるか)
+    shin:  35 * 60,     // 新大阪 → 天王寺 (くろしお)
+    loop:  45 * 60,     // 天王寺 (環状線 12番) → 内回り一周 → 天王寺 15番 (関空快速)
+    kt:    50 * 60,     // 関西空港 → 天王寺 (はるか上り)
+    wt:    70 * 60,     // 和歌山 → 天王寺 (くろしお上り)
+    wk:    40 * 60,     // 和歌山 → 日根野 (紀州路快速の部分列車。日根野で 3分待つぶんを含む)
+    kh:    12 * 60      // 関西空港 → 日根野 (関空快速の部分列車)
+};
+const HANWA_LEAD_REF = { kyoto: "天王寺", shin: "天王寺", loop: "天王寺", kt: "天王寺", wt: "天王寺", wk: "日根野", kh: "日根野" };
+const HANWA_LEAD_MARGIN = { wk: 180, kh: 120 };
+function hanwaLearn(t, refName) {
+    const k = t.hanwaLeadKey;
+    if (!k || t.hanwaLeadDone || !(t.hanwaDepAt > 0) || HANWA_LEAD_REF[k] !== refName) return;
+    t.hanwaLeadDone = true;
+    const obs = t.game.currentTime - t.hanwaDepAt + (HANWA_LEAD_MARGIN[k] || 0);
+    if (obs < 300 || obs > 3 * 3600) return;
+    HANWA_LEAD[k] = Math.round(HANWA_LEAD[k] * 0.6 + obs * 0.4);
+    (t.game.hanwaLeadLog = t.game.hanwaLeadLog || []).push({ k: k, obs: obs, lead: HANWA_LEAD[k] });
+}
+
+/* ------------------------------------------------------------------ 時刻表の枠
+
+   1日ぶんの枠を日ごとに作る。kind:
+     tn       … 天王寺 (阪和線ホーム) 発の下り。普通・区間快速・快速・R快速・関空快速 (単独)
+     loop     … 関空快速・紀州路快速 (併結)。天王寺の環状線ホームを出て内回りを一周し、天王寺 15番 (ref) から阪和線へ
+     haruka   … 京都発の下りのはるか (ref は天王寺の時刻)
+     kuro     … 新大阪発の下りのくろしお (ref は天王寺の時刻)
+     hn       … 日根野発の上り (普通・快速・R快速・区間快速。天王寺行き)
+     join     … 日根野で併結して出る上り (関空快速・紀州路快速・直通快速)。部分列車は和歌山・関西空港から
+     kankuUp  … 関西空港発の関空快速 (単独。ref は日根野の時刻)
+     harukaUp … 関西空港発の上りのはるか (ref は天王寺の時刻)
+     kuroUp   … 和歌山 (線路図の外) から入る上りのくろしお (ref は天王寺の時刻)
+   枠 = { kind, ref (時刻表の時刻・秒), leadKey, type, hanwaKind, dest, kishuDest, south, ureshi, name, holder, done } */
+function hanwaSlotAt(s) { return s.leadKey ? s.ref - HANWA_LEAD[s.leadKey] : s.ref; }
+Spawner.prototype.hanwaSlotsOf = function (day) {
+    this.hanwaDays = this.hanwaDays || {};
+    if (this.hanwaDays[day]) return this.hanwaDays[day];
+    for (const k in this.hanwaDays) if (Number(k) < day - 1) delete this.hanwaDays[k];
+    const base = day * 86400, list = [];
+    const at = (e) => base + e.h * 3600 + e.m * 60;
+    const mk = (kind, e, extra) => Object.assign({ kind: kind, ref: at(e), holder: null, done: false, nextTry: 0, day: day }, extra);
+    hanwaParseTT(HANWA_TENNOJI_TT).forEach(e => {
+        const K = HANWA_TT_KIND[e.code];
+        if (!K) return;
+        if (K.exp === "はるか") list.push(mk("haruka", e, { leadKey: "kyoto", type: "特急", exp: "はるか", dest: "関西空港" }));
+        else if (K.exp === "くろしお") list.push(mk("kuro", e, { leadKey: "shin", type: "特急", exp: "くろしお", dest: e.dests[0] }));
+        else if (e.dests.length > 1) list.push(mk("loop", e, { leadKey: "loop", type: K.type, hanwaKind: K.kind, dest: e.dests[0],
+                                                              kishuDest: e.dests[1], south: K.south || null }));
+        else list.push(mk("tn", e, { type: K.type, hanwaKind: K.kind, dest: e.dests[0], ureshi: !!K.ureshi }));
+    });
+    hanwaParseTT(HANWA_TENNOJI_LTD_UP_TT).forEach(e => {
+        const K = HANWA_TT_KIND[e.code];
+        if (!K || !K.exp) return;
+        if (K.exp === "はるか") list.push(mk("harukaUp", e, { leadKey: "kt", type: "特急", exp: "はるか", dest: e.dests[0] }));
+        else list.push(mk("kuroUp", e, { leadKey: "wt", type: "特急", exp: "くろしお", dest: e.dests[0] }));
+    });
+    hanwaParseTT(HANWA_HINENO_UP_TT).forEach(e => {
+        const K = HANWA_TT_KIND[e.code];
+        if (!K || K.exp) return;
+        if (K.join) list.push(mk("join", e, { type: K.type, hanwaKind: K.kind, dest: e.dests[0] }));
+        else if (K.kind === "関空快速") list.push(mk("kankuUp", e, { leadKey: "kh", type: K.type, hanwaKind: K.kind, dest: e.dests[0] }));
+        else list.push(mk("hn", e, { type: K.type, hanwaKind: K.kind, dest: e.dests[0], ureshi: !!K.ureshi }));
+    });
+    // 特急の号 (下りは奇数・上りは偶数。時刻順に振る)
+    const no = { "はるか": [1, 2], "くろしお": [1, 2] };
+    list.sort((a, b) => a.ref - b.ref).forEach(s => {
+        if (!s.exp) return;
+        const up = /Up$/.test(s.kind);
+        s.name = s.exp + no[s.exp][up ? 1 : 0] + "号";
+        no[s.exp][up ? 1 : 0] += 2;
+    });
+    return (this.hanwaDays[day] = list);
+};
+function hanwaHolder(s) {
+    const t = s.holder;
+    return (t && t.state !== "finished" && t.hanwaSlot === s) ? t : null;
+}
+/** 受け持てる次の枠 (kinds のどれか。出る時刻が now+minLead 〜 now+maxLead) */
+Spawner.prototype.hanwaNextSlot = function (kinds, minLead, maxLead, filter) {
+    const now = this.game.currentTime, day = Math.floor(now / 86400);
+    let best = null;
+    for (const d of [day - 1, day, day + 1]) {
+        if (d < 0) continue;
+        for (const s of this.hanwaSlotsOf(d)) {
+            if (s.done || kinds.indexOf(s.kind) < 0 || hanwaHolder(s) || (filter && !filter(s))) continue;
+            const lead = hanwaSlotAt(s) - now;
+            if (lead < minLead || lead > maxLead) continue;
+            if (!best || hanwaSlotAt(s) < hanwaSlotAt(best)) best = s;
+        }
+    }
+    return best;
+};
+function hanwaAllSlots(sp) {
+    const now = sp.game.currentTime, day = Math.floor(now / 86400);
+    const out = [];
+    for (const d of [day - 1, day]) if (d >= 0) out.push(...sp.hanwaSlotsOf(d));
+    return out;
+}
+/** 列車の印を消す (別の枠・別の役目に移るとき) */
+function hanwaClear(t) {
+    t.hanwaSlot = null; t.hanwaJoin = null; t.hanwaRole = null; t.hanwaSplit = null; t.hanwaLoopUp = false;
+    t.hanwaLeadKey = null; t.hanwaLeadDone = false; t.hanwaDepAt = 0; t.hanwaStable = false; t.hanwaNext = null;
+}
+/** 着いた列車を発車の準備に戻す */
+function hanwaReady(t, stName, timer) {
+    t.startName = stName;
+    t.state = "waiting_start"; t.timer = Math.max(30, timer);
+    t.hasDeparted = false; t.hasStoppedAtCurrent = false; t.isFinalStop = false; t.stuckTime = 0;
+    t.serviceChange = null;
+}
+/** 列車番号・種別・行先を付け直す */
+function hanwaRename(t, type, dest, name, stName) {
+    const sp = t.game.spawner;
+    sp.activeTrainNos.delete(t.trainNo);
+    t.type = type; t.dest = dest;
+    t.trainNo = name || sp.generateTrainNumber(type, t.dir, stName, t.trackId, dest);
+    t.dutyName = t.trainNo;
+    sp.activeTrainNos.add(t.trainNo);
+}
+/** 枠を受け持たせる (列車はもう発車の向きを向いていること) */
+function hanwaTake(t, s, stName, extra) {
+    const now = t.game.currentTime;
+    hanwaClear(t);
+    hanwaRename(t, s.type, s.dest, s.name || null, stName);
+    t.hanwaKind = s.type === "特急" ? null : (s.hanwaKind || null);
+    t.ureshi = !!s.ureshi;
+    t.hanwaSouth = s.south || null;
+    t.nextAction = "hanwa_turn";
+    t.hanwaSlot = s; s.holder = t;
+    if (s.kind === "loop" || s.kind === "haruka" || s.kind === "kuro" || s.kind === "harukaUp" || s.kind === "kuroUp" || s.kind === "kankuUp")
+        t.hanwaLeadKey = s.leadKey;
+    if (s.kishuDest) t.hanwaSplit = { kishuDest: s.kishuDest, south: s.south || null };
+    if (s.dest === "京橋") t.hanwaLoopUp = true;
+    if (extra) Object.assign(t, extra);
+    hanwaReady(t, stName, hanwaSlotAt(s) - now);
+    hanwaNote(t.game, "take", s, t);
+}
+function hanwaNote(g, ev, s, t) {
+    const log = (g.hanwaLog = g.hanwaLog || []);
+    log.push({ at: g.currentTime, ev: ev, kind: s ? s.kind : null, ref: s ? s.ref : null, train: t ? t.trainNo : null,
+               here: t ? hanwaHere(t) : null });
+    if (log.length > 6000) log.splice(0, 1000);
+}
+/** その駅で向きを変える (着いた番線のまま、または渡り線で)。変えられなければ false */
+function hanwaTurn(t, stName) {
+    if (t.game.ops.moveToOppositeTrack(t, stName, -t.dir)) return true;
+    /* 上下で番線を共有する頭端の番線 (別の番線の表を持つ天王寺の阪和線ホームなど。方転の表は駅名で引くので
+       canReverseAt("天王寺") が通らない) は、着いた番線のまま向きだけ変える */
+    const g = t.game;
+    const blk = (g.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
+    const opp = lineTrackId(t.trackId, -t.dir);
+    const nb = blk && opp && (g.trackMgr.blocks[opp] || []).find(b => b.x !== -1000 && Math.abs(b.x - blk.x) < 5);
+    if (!nb || nb.lanes !== blk.lanes || blk.lanes.indexOf(t) < 0 || !STATION_REVERSE_SINGLE_LINE[platKey(stName, t.trackId)]) return false;
+    t.trackId = opp; t.dir = -t.dir; t.currBlockIndex = nb.index; t.lane = blk.lanes.indexOf(t);
+    t.turnbackTrack = null;
+    return true;
+}
+/* 環状線の天王寺 (12・13番は1本の線路の両側) で向きを変える。環状線の配線を取り込むまでは、
+   向きを変えられる配線が無ければ同じ駅の反対向きの線路へ移す (12・13番が1本の線路なので、実物では同じ線路の上の折り返し) */
+function hanwaTurnLoop(t, stName) {
+    if (hanwaTurn(t, stName)) return true;
+    const g = t.game;
+    const blks = g.trackMgr.blocks[t.trackId];
+    const blk = blks && blks[t.currBlockIndex];
+    const opp = lineTrackId(t.trackId, -t.dir);
+    const ob = opp && g.trackMgr.blocks[opp];
+    const nb = ob && ob.find(b => b.x !== -1000 && Math.abs(b.x - blk.x) < 5);
+    if (!nb) return false;
+    const l = nb.lanes.indexOf(null);
+    if (l < 0) return false;
+    freeOwnLane(blk.lanes, t);
+    t.trackId = opp; t.dir = -t.dir; t.currBlockIndex = nb.index; t.lane = l; nb.lanes[l] = t;
+    t.turnbackTrack = null;
+    return true;
+}
+
+/* ------------------------------------------------------------------ 編成 */
+/** 編成を用意する。その駅の留置場 → 日根野・鳳 (日根野支所) の順に探し、無ければ借りる (編成担当の日根野支所が入るまでの受け皿) */
+function hanwaVehicles(g, start, type, trackId, dest, name, cars) {
+    let vs = null;
+    for (const at of [start, "日根野", "鳳"]) {
+        vs = g.fleet.assign(at, type, trackId, dest, name, { noBorrow: true });
+        if (vs && vs.length) break;
+    }
+    if (!vs || !vs.length) vs = g.fleet.assign(start, type, trackId, dest, name, null);
+    if (!vs || !vs.length) return null;
+    // 8両 (4両＋4両) にする
+    if (cars === 8 && type !== "特急" && vs.reduce((a, v) => a + v.cars, 0) === 4) {
+        try {
+            const prof = g.fleet.profileFor(start, type, trackId, dest, name);
+            const add = g.fleet.findOne(fleetHomeOf(start), prof, 4, vs, true, false);
+            if (add) vs.push(add[0]);
+        } catch (e) { /* 足せなければ 4両のまま */ }
+    }
+    return vs;
+}
+/** 列車を出す。出せたらその列車 (留置場で出区を待つ列車を含む) */
+function hanwaSpawn(g, cfg, cars) {
+    cfg.hanwaOwned = true;
+    if (!cfg.name) cfg.name = g.spawner.generateTrainNumber(cfg.type, cfg.dir, cfg.startName, cfg.trackId, cfg.dest);
+    if (!cfg.vehicles) cfg.vehicles = hanwaVehicles(g, cfg.startName, cfg.type, cfg.trackId, cfg.dest, cfg.dutyName || cfg.name, cars);
+    if (!cfg.vehicles) return null;
+    const saved = globalThis.__hanwaLaneWant;
+    globalThis.__hanwaLaneWant = cfg.hanwaLane || null;
+    let ok;
+    try { ok = g.addTrain(cfg); } finally { globalThis.__hanwaLaneWant = saved; }
+    if (ok === false) return null;
+    return g.trains.find(o => o.state !== "finished" && (o.trainNo === cfg.name ||
+                              (o.depotOutConfig && o.depotOutConfig.trainNo === cfg.name))) || null;
+}
+
+/* ------------------------------------------------------------------ はるか (08-spawner の乱数の はるか は出さない)
+
+   はるかの運転はここ (時刻表の枠) で決める。js/08-spawner-mainline.js の spawnTokkyu が出す
+   新大阪発・京都発のはるかは出さない (時刻表に無い時刻のはるかになり、新大阪から湧いて出ていた) */
+(function () {
+    const prev = GameSystem.prototype.addTrain;
+    GameSystem.prototype.addTrain = function (config) {
+        if (config && !config.hanwaOwned && config.type === "特急" && /^はるか/.test(config.name || "")) return false;
+        const r = prev.call(this, config);
+        if (r !== false && config && config.hanwaOwned && config.name) {
+            for (const t of this.trains) {
+                if (!t || t.state === "finished") continue;
+                if (t.trainNo !== config.name && !(t.depotOutConfig && t.depotOutConfig.trainNo === config.name)) continue;
+                if (config.hanwaKind) t.hanwaKind = config.hanwaKind;
+                if (config.hanwaNext) t.hanwaNext = config.hanwaNext;
+                if (config.hanwaSouth) t.hanwaSouth = config.hanwaSouth;
+                if (config.ureshi) t.ureshi = true;
+            }
+        }
+        return r;
+    };
+})();
+
+/* ------------------------------------------------------------------ 着いた列車の折り返し */
+(function () {
+    const prev = Train.prototype.executeTurnBack;
+    Train.prototype.executeTurnBack = function () {
+        try {
+            const r = hanwaTurnBack(this);
+            if (r) return;
+        } catch (e) { console.error("阪和線の折り返し: " + e + " " + (e.stack || "")); }
+        if (this.nextAction === "hanwa_turn") this.nextAction = "turnback";
+        return prev.call(this);
+    };
+})();
+function hanwaNight(h) { return h >= 22.5 || h < 4.5; }
+/** 回送で車両所 (日根野支所・鳳派出所) へ。いま向いている向きのまま、または向きを変えて */
+function hanwaToDepot(t, stName, depot) {
+    const g = t.game;
+    const want = hanwaIdx(depot), here = hanwaIdx(stName);
+    const dirTo = (want !== undefined && here !== undefined && want !== here) ? (want > here ? 1 : -1) : t.dir;
+    if (/^Kanku_/.test(t.trackId) && depot === "日根野" && t.dir !== -1 && !hanwaTurn(t, stName)) return false;
+    if (!/^Kanku_/.test(t.trackId) && dirTo !== t.dir && !hanwaTurn(t, stName)) return false;
+    hanwaClear(t);
+    hanwaRename(t, "回送", depot, null, stName);
+    t.hanwaKind = null;
+    t.nextAction = "depot";
+    hanwaReady(t, stName, 240);
+    hanwaNote(g, "depot", null, t);
+    return true;
+}
+/** 着いた列車の行き先を決める。扱ったら true (扱わなければ既定の折り返しへ) */
+function hanwaTurnBack(t) {
+    const g = t.game, sp = g.spawner, now = g.currentTime, h = (now / 3600) % 24;
+    const st = hanwaHere(t);
+    if (!st) return false;
+    const tid = t.trackId || "";
+
+    /* はるか (上り) が京都の嵯峨野線ホームに着いた … 次の下りのはるかの枠 (25分以内) を受け持つ。
+       無ければ渡り線から向日町操へ回送 (30番をふさがない) */
+    if (st === "京都" && isSaganoTrack(tid) && (t.hanwaNext || (t.saganoNext && t.saganoNext.haruka))) {
+        const nx = t.hanwaNext;
+        if (!saganoShiftLane(t, saganoLinkLabelsFor(t))) { t.timer = 30; return true; }
+        if (!saganoTurnAtKyoto(t)) { t.timer = 30; return true; }
+        t.saganoNext = null;
+        const s = (nx && nx.slot && !hanwaHolder(nx.slot) && !nx.slot.done) ? nx.slot
+                : sp.hanwaNextSlot(["haruka"], 6 * 60, 25 * 60);
+        if (s) {
+            hanwaTake(t, s, "京都", { toMainline: true });
+            t.saganoLinkUsed = 0;
+            return true;
+        }
+        hanwaClear(t);
+        const old = t.trainNo;
+        hanwaRename(t, "回送", "向日町操", null, "京都");
+        t.dutyName = old; t.nextAction = "depot"; t.toMainline = true;
+        hanwaReady(t, "京都", 300);
+        return true;
+    }
+    if (!hanwaOnLine(tid) && !(/^Loop/.test(tid) && (t.hanwaLoopUp || t.hanwaKind))) return false;
+
+    /* 天王寺の環状線ホームに着いた関空快速・紀州路快速・直通快速 (外回りで一周してきた) …
+       向きを変えて次の「内回り一周 → 阪和線」の枠を受け持つ (20分以内)。無ければ回送で日根野支所へ (内回り・阪和線経由) */
+    if (/^Loop/.test(tid)) {
+        if (st !== "天王寺") return false;
+        if (!hanwaTurnLoop(t, st)) { t.timer = 30; return true; }
+        const s = sp.hanwaNextSlot(["loop"], 2 * 60, 20 * 60);
+        if (s) { hanwaTake(t, s, st); return true; }
+        hanwaClear(t);
+        hanwaRename(t, "回送", "日根野", null, st);
+        t.hanwaKind = null; t.nextAction = "depot";
+        hanwaReady(t, st, 180);
+        return true;
+    }
+
+    /* 羽衣線 */
+    if (/^Hagoromo_/.test(tid)) return hagoromoTurn(t, st);
+
+    /* はるか・くろしお */
+    if (t.type === "特急" || (t.type === "回送" && t.hanwaNext)) {
+        if (st === "関西空港" && (hanwaIsExpress(t, "はるか") || (t.hanwaNext && t.hanwaNext.slot))) {
+            if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+            const nx = t.hanwaNext;
+            const s = (nx && nx.slot && !hanwaHolder(nx.slot) && !nx.slot.done) ? nx.slot
+                    : sp.hanwaNextSlot(["harukaUp"], 5 * 60, 30 * 60);
+            if (s) { hanwaTake(t, s, st); return true; }
+            const old = t.trainNo;
+            hanwaClear(t);
+            hanwaRename(t, "回送", "日根野", null, st);
+            t.dutyName = old; t.nextAction = "depot";
+            hanwaReady(t, st, 300);
+            return true;
+        }
+        if (st === "和歌山" && hanwaIsExpress(t, "くろしお")) {
+            if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+            const s = sp.hanwaNextSlot(["kuroUp"], 10 * 60, 90 * 60);
+            if (s) { hanwaTake(t, s, st); return true; }
+            t.remove();      // 和歌山の留置線・新在家派出所 (線路図の外) へ
+            return true;
+        }
+        return false;
+    }
+
+    /* 駅泊の列車 (朝の枠を待つ) は、枠の見張り (hanwaSlotStep) が扱う */
+    if (t.hanwaStable) { t.timer = 600; return true; }
+
+    /* 天王寺の阪和線ホーム (頭端) … 次の天王寺発の枠 (45分以内)。深夜は駅泊。どちらも無ければ鳳派出所へ回送 */
+    if (st === "天王寺") {
+        if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+        const s = sp.hanwaNextSlot(["tn"], 4 * 60, 45 * 60);
+        if (s) { hanwaTake(t, s, st); return true; }
+        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "天王寺").length < 3) {
+            const m = sp.hanwaNextSlot(["tn"], 4 * 60, 9 * 3600);
+            if (m) return hanwaStable(t, m, st);
+        }
+        return hanwaToDepot(t, st, "鳳");
+    }
+    /* 関西空港 … 次の併結の枠の関空快速 (部分列車) か、関空快速 (単独) の枠。深夜は駅泊 */
+    if (st === "関西空港") {
+        if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+        const j = sp.hanwaNextSlot(["join"], 6 * 60, 30 * 60, s => !s.kanku && hanwaPartAt(s, "kanku") >= now + 4 * 60);
+        const k = sp.hanwaNextSlot(["kankuUp"], 4 * 60, 30 * 60);
+        if (j && (!k || hanwaPartAt(j, "kanku") <= hanwaSlotAt(k))) return hanwaTakePart(t, j, "kanku", st);
+        if (k) { hanwaTake(t, k, st); return true; }
+        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "関西空港").length < 1) {
+            const m = sp.hanwaNextSlot(["join"], 30 * 60, 9 * 3600, s => !s.kanku);
+            if (m) return hanwaStable(t, m, st, "kanku");
+        }
+        return hanwaToDepot(t, st, "日根野");
+    }
+    /* 和歌山 … 次の併結の枠の紀州路快速 (部分列車)。深夜は駅泊。無ければ普通 日根野行き */
+    if (st === "和歌山") {
+        if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+        const j = sp.hanwaNextSlot(["join"], 0, 60 * 60, s => !s.kishu && hanwaPartAt(s, "kishu") >= now + 4 * 60);
+        if (j) return hanwaTakePart(t, j, "kishu", st);
+        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "和歌山").length < 3) {
+            const m = sp.hanwaNextSlot(["join"], 30 * 60, 9 * 3600, s => !s.kishu);
+            if (m) return hanwaStable(t, m, st, "kishu");
+        }
+        if (!ttInService("hanwa", h, t)) return hanwaToDepot(t, st, "日根野");
+        hanwaClear(t);
+        hanwaRename(t, "普通", "日根野", null, st);
+        t.hanwaKind = null; t.nextAction = "hanwa_turn";
+        hanwaReady(t, st, 300 + Math.random() * 300);
+        return true;
+    }
+    /* 日根野で終わる列車 … 日根野発の上りの枠 (40分以内)。無ければ日根野支所へ */
+    if (st === "日根野" && /^Hanwa_/.test(tid)) {
+        const s = sp.hanwaNextSlot(["hn"], 3 * 60, 40 * 60);
+        if (s) {
+            if (t.dir !== -1 && !hanwaTurn(t, st)) { t.timer = 30; return true; }
+            hanwaTake(t, s, st); return true;
+        }
+        if (DEPOTS["日根野"]) {
+            if (t.type !== "回送") { hanwaClear(t); hanwaRename(t, "回送", "日根野", null, st); t.hanwaKind = null; }
+            t.nextAction = "depot"; t.enterDepot("日根野"); return true;
+        }
+        if (t.dir !== -1 && !hanwaTurn(t, st)) { t.timer = 30; return true; }
+        hanwaClear(t);
+        hanwaRename(t, "普通", "天王寺", null, st);
+        t.hanwaKind = null; t.nextAction = "hanwa_turn";
+        hanwaReady(t, st, 300);
+        return true;
+    }
+    /* 途中の折り返し (熊取・鳳・和泉府中・東岸和田・東貝塚・和泉砂川 …) … 天王寺行き。日中の熊取は区間快速 */
+    if (/^Hanwa_/.test(tid) && t.dir === 1) {
+        if (!ttInService("hanwa", h, t)) {
+            const dep = DEPOTS[st] ? st : (hanwaIdx(st) >= 79 ? "日根野" : "鳳");
+            if (DEPOTS[st]) { t.nextAction = "depot"; t.enterDepot(st); return true; }
+            return hanwaToDepot(t, st, dep);
+        }
+        if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+        hanwaClear(t);
+        const sect = st === "熊取" && t.hanwaKind === "区間快速";
+        hanwaRename(t, sect ? "快速" : "普通", "天王寺", null, st);
+        t.hanwaKind = sect ? "区間快速" : null;
+        t.nextAction = "hanwa_turn";
+        hanwaReady(t, st, 240 + Math.random() * 240);
+        return true;
+    }
+    return false;
+}
+/** 深夜に駅泊させる (枠 s の 15分前に列車番号を付けて発車を待たせる) */
+function hanwaStable(t, s, stName, role) {
+    const g = t.game;
+    g.spawner.activeTrainNos.delete(t.trainNo);
+    hanwaClear(t);
+    t.type = "留置"; t.trainNo = ""; t.dutyName = ""; t.hanwaKind = null;
+    t.dest = s.dest;
+    t.hanwaStable = true; t.hanwaStableSlot = s; t.hanwaStableRole = role || null;
+    if (role) s[role] = t; else s.holder = t;
+    t.nextAction = "hanwa_turn";
+    hanwaReady(t, stName, 3600);
+    t.hanwaStable = true;
+    hanwaNote(g, "stable", s, t);
+    return true;
+}
+
+/* ------------------------------------------------------------------ 日根野の分割・併結
+
+   上り: 和歌山から紀州路快速 (4両)、関西空港から関空快速 (4両) が日根野に着き、紀州路快速の後ろ (和歌山寄り) に
+         関空快速を連結して 8両で出る (先に着いた方が待つ)。片方が来なければ来た方だけで出る。
+   下り: 8両で日根野に着いた列車の関西空港寄り4両が関空快速、大阪寄り4両が紀州路快速。関空快速が先に出て、
+         紀州路快速は2分あとに和歌山方へ出る */
+function hanwaPartAt(s, role) {
+    return s.ref - HANWA_LEAD[role === "kishu" ? "wk" : "kh"];
+}
+function hanwaTakePart(t, s, role, stName) {
+    const now = t.game.currentTime;
+    hanwaClear(t);
+    hanwaRename(t, "快速", s.dest, null, stName);
+    t.hanwaKind = role === "kishu" ? (s.hanwaKind === "直通快速" ? "直通快速" : "紀州路快速") : (s.hanwaKind === "直通快速" ? "直通快速" : "関空快速");
+    t.hanwaSouth = null;
+    t.hanwaJoin = s; t.hanwaRole = role; s[role] = t;
+    t.hanwaLeadKey = role === "kishu" ? "wk" : "kh";
+    if (s.dest === "京橋") t.hanwaLoopUp = true;
+    t.nextAction = "hanwa_turn";
+    hanwaReady(t, stName, hanwaPartAt(s, role) - now);
+    hanwaNote(t.game, "part-" + role, s, t);
+    return true;
+}
+/** 日根野の上り線のブロック (併結はここで) */
+function hanwaHinenoBlock(g, trackId) { return stationBlockOn(g, trackId, "日根野"); }
+function hanwaJoinStep(t) {
+    const s = t.hanwaJoin;
+    if (!s || t.state !== "stopped" || hanwaHere(t) !== "日根野" || t.dir !== -1) return;
+    const g = t.game, now = g.currentTime;
+    hanwaLearn(t, "日根野");
+    const other = s[t.hanwaRole === "kishu" ? "kanku" : "kishu"];
+    const blk = g.trackMgr.blocks[t.trackId][t.currBlockIndex];
+    const near = other && other.state !== "finished" && other.hanwaJoin === s && other.state === "stopped" &&
+                 hanwaHere(other) === "日根野" && other.dir === -1;
+    if (near) {
+        // 紀州路快速 (大阪寄り) に関空快速 (和歌山寄り) をつなぐ。残るのは紀州路快速の列車
+        const keep = t.hanwaRole === "kishu" ? t : other, drop = keep === t ? other : t;
+        const dropBlk = g.trackMgr.blocks[drop.trackId][drop.currBlockIndex];
+        freeOwnLane(dropBlk.lanes, drop);
+        keep.vehicles = keep.vehicles.concat(drop.vehicles || []);
+        drop.vehicles = [];
+        g.spawner.activeTrainNos.delete(drop.trainNo);
+        drop.state = "finished";
+        hanwaClear(keep);
+        hanwaRename(keep, "快速", s.dest, null, "日根野");
+        keep.hanwaKind = s.hanwaKind;
+        keep.hanwaSlot = s; s.holder = keep;
+        if (s.dest === "京橋") keep.hanwaLoopUp = true;
+        keep.nextAction = "hanwa_turn";
+        keep.timer = Math.max(keep.timer, s.ref - now, 60);
+        g.hanwaJoins = (g.hanwaJoins || 0) + 1;
+        hanwaNote(g, "join", s, keep);
+        if (blk) {/* 位置はそのまま */ }
+        return;
+    }
+    if (now < s.ref - 30) { t.timer = Math.max(t.timer, s.ref - now); return; }
+    // 時刻になっても相手が来ない … 来た方だけで出る
+    t.hanwaJoin = null;
+    if (!hanwaHolder(s)) { t.hanwaSlot = s; s.holder = t; }
+    g.hanwaJoinAlone = (g.hanwaJoinAlone || 0) + 1;
+    hanwaNote(g, "alone", s, t);
+}
+function hanwaSplitStep(t) {
+    const sp = t.hanwaSplit;
+    if (!sp || t.state !== "stopped" || hanwaHere(t) !== "日根野" || t.dir !== 1) return;
+    const g = t.game;
+    t.hanwaSplit = null;
+    if (!t.vehicles || t.vehicles.length < 2) { hanwaNote(g, "nosplit", null, t); return; }
+    const hb = hanwaHinenoBlock(g, "Hanwa_Up");
+    if (!hb) return;
+    let lane = -1;
+    for (const lb of ["2", "1"]) {
+        const l = stationLaneIndexOf("日根野", "Hanwa_Up", lb);
+        if (l >= 0 && hb.lanes[l] === null) { lane = l; break; }
+    }
+    if (lane < 0) lane = hb.lanes.indexOf(null);
+    if (lane < 0) { hanwaNote(g, "nosplit", null, t); return; }
+    // 関西空港寄り (前) 4両が関空快速、大阪寄り (後ろ) 4両が紀州路快速
+    const kishuVeh = [t.vehicles.pop()];
+    const no = g.spawner.generateTrainNumber("快速", 1, "日根野", "Hanwa_Up", sp.kishuDest);
+    const k = new Train({ type: "快速", dir: 1, trackId: "__hanwa__", startName: "日根野", dest: sp.kishuDest, name: no,
+                          nextAction: "hanwa_turn", vehicles: kishuVeh }, g);
+    k.vehicles = kishuVeh;
+    k.trackId = "Hanwa_Up"; k.dir = 1; k.currBlockIndex = hb.index; k.lane = lane; hb.lanes[lane] = k;
+    k.trainNo = no; k.dutyName = no; k.dest = sp.kishuDest; k.type = "快速";
+    g.spawner.activeTrainNos.add(no);
+    k.hanwaKind = "紀州路快速"; k.hanwaSouth = sp.south;
+    hanwaReady(k, "日根野", Math.max(t.timer, 60) + 120);
+    g.trains.push(k);
+    t.hanwaKind = "関空快速";
+    g.hanwaSplits = (g.hanwaSplits || 0) + 1;
+    hanwaNote(g, "split", t.hanwaSlot, k);
+}
+
+/* ------------------------------------------------------------------ 走っている列車の見張り */
+(function () {
+    const prev = Train.prototype.checkLogicUpdates;
+    Train.prototype.checkLogicUpdates = function () {
+        prev.call(this);
+        if (this.state === "finished" || this.state === "in_depot") return;
+        if (this.hanwaJoin) hanwaJoinStep(this);
+        if (this.hanwaSplit) hanwaSplitStep(this);
+        // 外回りで大阪を過ぎたら、行先を天王寺 (環状線ホーム) にする (京橋を通って天王寺で向きを変える)
+        if (this.hanwaLoopUp && this.trackId === "LoopE_Up" && this.dest === "京橋") {
+            this.dest = "天王寺";
+            this.isFinalStop = false;
+        }
+        if (this.hanwaLeadKey && !this.hanwaLeadDone && this.state === "stopped") {
+            const here = hanwaHere(this);
+            if (here) hanwaLearn(this, here);
+        }
+    };
+})();
+/* 枠を受け持つ列車は、枠の時刻になったら前が空いていれば出す (発車の間隔の調整は通さない。js/38l-sagano.js と同じ) */
+(function () {
+    const prev = Train.prototype.checkHold;
+    Train.prototype.checkHold = function (isStarting) {
+        if (isStarting && this.hanwaSlot && this.state === "waiting_start") return prev.call(this, false);
+        return prev.call(this, isStarting);
+    };
+})();
+/* 行先の見張り: 和歌山より先 (きのくに線) の行先は和歌山で、駅泊・枠待ちの列車はそのまま */
+(function () {
+    const prev = OperationsManager.prototype.canReach;
+    OperationsManager.prototype.canReach = function (train) {
+        if (train && (train.hanwaStable || (train.hanwaLoopUp && /^Loop/.test(train.trackId || "")))) return true;
+        return prev.call(this, train);
+    };
+})();
+
+/* ------------------------------------------------------------------ 行先の受け皿 (運転整理などで行先を決め直すとき)
+
+   本線向けの決め方のままだと、阪和線の列車に尼崎・近江塩津のような本線の行先が付いていた。
+   阪和線・関西空港線・羽衣線の上では、その線区で折り返せる駅を行先にする */
+const HANWA_TURN_DOWN = ["鳳", "和泉府中", "東岸和田", "東貝塚", "熊取", "日根野", "和泉砂川", "紀伊", "和歌山"];
+function hanwaContext(startName, trackId) { return hanwaOnLine(trackId) || (!trackId && HANWA_LOCAL_PLACES.indexOf(startName) >= 0 && startName !== "天王寺"); }
+function hanwaFallbackDest(dir, startName, trackId) {
+    if (/^Hagoromo_/.test(trackId || "")) return dir === 1 ? "東羽衣" : "鳳";
+    if (/^Kanku_/.test(trackId || "")) return dir === 1 ? "関西空港" : "天王寺";
+    if (dir === -1) return "天王寺";
+    const here = hanwaIdx(startName);
+    const c = HANWA_TURN_DOWN.filter(n => here === undefined || hanwaIdx(n) > here);
+    return c.length ? c[0] : "和歌山";
+}
+/** その線路・向きで startName から dest へ行けるか (直通・乗り移りもたどる) */
+function hanwaAheadOk(startName, dest, dir, trackId) {
+    if (!dest || dest === startName) return false;
+    const g = globalThis.game;
+    const idx = hanwaIdx(startName) !== undefined ? hanwaIdx(startName) : lineStationIdx("hagoromo", startName);
+    if (!g || !g.trackMgr || idx === undefined || !trackId) return true;
+    const tid = lineTrackId(trackId, dir) || trackId;
+    return lineReachable(g.trackMgr.blocks, tid, idx, lineEndForBeyond(dest, tid) || dest);
+}
+(function () {
+    const prevFb = Spawner.prototype.fallbackTerminal;
+    Spawner.prototype.fallbackTerminal = function (dir, startName, trackId) {
+        if (!hanwaContext(startName, trackId)) return prevFb.call(this, dir, startName, trackId);
+        return hanwaFallbackDest(dir, startName, trackId);
+    };
+    const prevDest = Spawner.prototype.getDestination;
+    Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
+        if (!hanwaContext(startName, trackId)) return prevDest.call(this, type, dir, startName, trackId);
+        let opts;
+        if (/^Hagoromo_/.test(trackId || "") || /^Kanku_/.test(trackId || "")) opts = [{ d: hanwaFallbackDest(dir, startName, trackId), w: 1 }];
+        else if (dir === -1) opts = [{ d: "天王寺", w: 1 }];
+        else opts = [{ d: "鳳", w: 35 }, { d: "熊取", w: 30 }, { d: "日根野", w: 20 }, { d: "和歌山", w: 15 }];
+        return this.sanitizeDestination(this.weightedRandom(opts), dir, startName, type, trackId);
+    };
+    const prevSan = Spawner.prototype.sanitizeDestination;
+    Spawner.prototype.sanitizeDestination = function (dest, dir, startName, type, trackId) {
+        if (!hanwaContext(startName, trackId)) return prevSan.call(this, dest, dir, startName, type, trackId);
+        if (hanwaAheadOk(startName, dest, dir, trackId)) return dest;
+        return hanwaFallbackDest(dir, startName, trackId);
+    };
+    /* 回送の行き先の車両所: 日根野支所 (日根野)・鳳派出所 (鳳)。まだ無ければ線区の端 */
+    const prevNear = OperationsManager.prototype.nearestDepotAhead;
+    OperationsManager.prototype.nearestDepotAhead = function (train, hereName) {
+        if (!train || !hanwaOnLine(train.trackId)) return prevNear.call(this, train, hereName);
+        const here = hanwaIdx(hereName);
+        const cands = ["鳳", "日根野"].filter(n => DEPOTS[n]).map(n => ({ name: n, idx: hanwaIdx(n) }));
+        if (!cands.length || here === undefined) return null;
+        cands.forEach(c => { c.dist = (c.idx - here) * train.dir; c.ahead = c.dist >= 0; });
+        cands.sort((a, b) => (b.ahead - a.ahead) || (Math.abs(a.dist) - Math.abs(b.dist)));
+        return cands[0];
+    };
+    /* ★編成担当の日根野支所がまだ無いあいだは、借りた編成 (ほかの車両所の編成) で走るので、
+         編成の運用範囲による行先の短縮 (途中駅止まり。折り返せない駅で立ち往生していた) を阪和線の上ではしない */
+    const prevIll = OperationsManager.prototype.fixIllegalStock;
+    OperationsManager.prototype.fixIllegalStock = function (train) {
+        if (train && hanwaOnLine(train.trackId) && !DEPOTS["日根野"]) return false;
+        return prevIll.call(this, train);
+    };
+})();
+
+/* ------------------------------------------------------------------ 羽衣線 (1本の編成が鳳 5番 ⇔ 東羽衣を往復) */
+function hagoromoHeadway(h) { return (h >= 9.5 && h < 16.5) ? 15 * 60 : 17 * 60; }
+function hagoromoTurn(t, st) {
+    const g = t.game, now = g.currentTime, h = (now / 3600) % 24;
+    if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
+    if (st === "東羽衣") {
+        hanwaRename(t, "普通", "鳳", null, st);
+        t.nextAction = "hanwa_turn";
+        hanwaReady(t, st, 120);
+        return true;
+    }
+    // 鳳: 次の発車 (前の発車から間隔をあける)。終電 (23:40 ごろ) のあとは鳳派出所へ
+    if (h >= 23.6 || h < 4.5) {
+        hanwaRename(t, "回送", "鳳", null, st);
+        t.remove();
+        g.hagoromoEnd = (g.hagoromoEnd || 0) + 1;
+        return true;
+    }
+    const next = Math.max(now + 90, (g.hagoromoLastDep || 0) + hagoromoHeadway(h));
+    hanwaRename(t, "普通", "東羽衣", null, st);
+    t.nextAction = "hanwa_turn";
+    hanwaReady(t, st, next - now);
+    g.hagoromoLastDep = next;
+    return true;
+}
+Spawner.prototype.hagoromoStep = function (ct) {
+    const g = this.game, h = (ct / 3600) % 24;
+    if (h < 5.3 || h >= 23.0) return;
+    if (g.trains.some(t => t.state !== "finished" && /^Hagoromo_/.test(t.trackId || ""))) return;
+    if (ct < (this.hagoromoNextTry || 0)) return;
+    this.hagoromoNextTry = ct + 600;
+    const t = hanwaSpawn(g, { type: "普通", dir: 1, trackId: "Hagoromo_Up", startName: "鳳", dest: "東羽衣", nextAction: "hanwa_turn" });
+    if (t) { g.hagoromoLastDep = ct + 120; g.hagoromoSpawns = (g.hagoromoSpawns || 0) + 1; }
+};
+
+/* ------------------------------------------------------------------ 枠の見張りと生成 */
+Spawner.prototype.hanwaSlotStep = function (ct) {
+    const g = this.game;
+    if (ct < (this.hanwaStepNext || 0)) return;
+    this.hanwaStepNext = ct + 20;
+    for (const s of hanwaAllSlots(this)) {
+        if (s.done) continue;
+        const t = hanwaHolder(s);
+        const at = hanwaSlotAt(s);
+        if (t) {
+            if (t.hasDeparted && t.state === "running") {
+                s.done = true; s.departedAt = ct;
+                if (!t.hanwaDepAt) t.hanwaDepAt = ct;
+                hanwaNote(g, "dep", s, t);
+            }
+            continue;
+        }
+        // 駅泊の列車 … 15分前に列車番号を付ける
+        const stab = s.holder && s.holder.state !== "finished" && s.holder.hanwaStable && s.holder.hanwaStableSlot === s ? s.holder : null;
+        if (stab && ct >= at - 900) { stab.hanwaStable = false; hanwaTake(stab, s, hanwaHere(stab)); continue; }
+        if (stab) continue;
+        if (ct > at + 1800) { s.done = true; s.missed = true; hanwaNote(g, "missed", s, null); continue; }
+        if (ct < s.nextTry) continue;
+        switch (s.kind) {
+            case "tn":   if (ct >= at - 180) this.hanwaFill(s, "天王寺", "Hanwa_Up", 1, s.ureshi ? 8 : 0); break;
+            case "hn":   if (ct >= at - 240) this.hanwaFill(s, "日根野", "Hanwa_Down", -1, 0); break;
+            case "kankuUp": if (ct >= at - 120) this.hanwaFill(s, "関西空港", "Kanku_Down", -1, 4); break;
+            case "loop":
+                // 環状線を回ってくる列車が居なければ、天王寺の阪和線ホームから出す (早朝・深夜の天王寺発の関空快速と同じ形)
+                if (ct >= s.ref - 180) this.hanwaFill(s, "天王寺", "Hanwa_Up", 1, 8, true);
+                break;
+            case "haruka":
+                if (!s.feeder && ct >= at - 40 * 60 && ct < at - 15 * 60 && !g.trains.some(o => o.state !== "finished" &&
+                    o.hanwaNext && o.hanwaNext.slot === s)) {
+                    s.nextTry = ct + 120;
+                    const no = this.generateTrainNumber("回送", 1, "向日町操", "Up_Out", "京都");
+                    const f = hanwaSpawn(g, { type: "回送", dir: 1, trackId: "Up_Out", dest: "京都", startName: "向日町操",
+                                              nextAction: "sagano_turn", name: no, dutyName: s.name,
+                                              saganoVia: true, hanwaNext: { slot: s } });
+                    if (f) { s.feeder = no; f.hanwaNext = { slot: s }; }
+                }
+                if (ct >= at - 120) this.hanwaFillExpress(s, "京都", "Sagano_Down", -1, { toMainline: true });
+                break;
+            case "kuro":  if (ct >= at - 120) this.hanwaFillExpress(s, "新大阪", "Higashi_Down", -1, {}); break;
+            case "harukaUp": if (ct >= at - 120) this.hanwaFillExpress(s, "関西空港", "Kanku_Down", -1, {}); break;
+            case "kuroUp": if (ct >= at - 120) this.hanwaFillExpress(s, "和歌山", "Hanwa_Down", -1, {}); break;
+            case "join": {
+                // 部分列車が1本も来ていなければ、日根野支所から 8両で出す
+                const parts = ["kishu", "kanku"].map(r => s[r]).filter(p => p && p.state !== "finished" && p.hanwaJoin === s);
+                if (!parts.length && ct >= s.ref - 240) this.hanwaFill(s, "日根野", "Hanwa_Down", -1, 8);
+                break;
+            }
+        }
+    }
+};
+/** 受け持つ列車の居ない枠の列車を、始発の駅で出す */
+Spawner.prototype.hanwaFill = function (s, start, trackId, dir, cars, asTennoji) {
+    const g = this.game;
+    s.nextTry = g.currentTime + 60;
+    const t = hanwaSpawn(g, { type: s.type, dir: dir, trackId: trackId, startName: start, dest: s.dest,
+                              nextAction: "hanwa_turn", hanwaKind: s.hanwaKind, hanwaLane: asTennoji ? ["1", "3", "4"] : null }, cars);
+    if (!t) return false;
+    if (t.state === "in_depot") { t.hanwaSlot = s; s.holder = t; t.hanwaKind = s.hanwaKind; return true; }
+    hanwaTake(t, s, start);
+    if (asTennoji) { t.hanwaLeadKey = null; t.timer = Math.max(60, s.ref - g.currentTime); }
+    s.spawned = true;
+    hanwaNote(g, "spawn", s, t);
+    return true;
+};
+Spawner.prototype.hanwaFillExpress = function (s, start, trackId, dir, extra) {
+    const g = this.game;
+    s.nextTry = g.currentTime + 60;
+    const cfg = Object.assign({ type: "特急", dir: dir, trackId: trackId, startName: start, dest: s.dest, name: s.name,
+                                nextAction: "hanwa_turn" }, extra);
+    if (s.exp === "くろしお" && KINOKUNI_BEYOND.indexOf(s.dest) >= 0) cfg.nextAction = "remove";
+    if (/Up$/.test(s.kind)) cfg.nextAction = (s.exp === "くろしお" && s.dest === "新大阪") ? "remove" : "depot";
+    if (s.kind === "harukaUp" && s.dest === "京都") { cfg.saganoVia = true; cfg.saganoNext = { haruka: true }; cfg.nextAction = "depot"; }
+    const t = hanwaSpawn(g, cfg);
+    if (!t) return false;
+    hanwaTake(t, s, start);
+    t.nextAction = cfg.nextAction;
+    if (cfg.toMainline) t.toMainline = true;
+    if (cfg.saganoVia) { t.saganoVia = true; t.saganoNext = cfg.saganoNext; }
+    s.spawned = true;
+    hanwaNote(g, "spawn", s, t);
+    return true;
+};
+/* 枠を受け持った特急の行先の扱い (くろしおの白浜・新宮行きは和歌山で線路図の外へ、上りのはるかは京都の 30番で折り返す) */
+(function () {
+    const prevTake = hanwaTake;
+    hanwaTake = function (t, s, stName, extra) {
+        prevTake(t, s, stName, extra);
+        if (s.exp === "くろしお" && !/Up$/.test(s.kind) && KINOKUNI_BEYOND.indexOf(s.dest) >= 0) t.nextAction = "remove";
+        if (s.kind === "kuroUp") t.nextAction = s.dest === "新大阪" ? "remove" : "depot";
+        if (s.kind === "harukaUp") {
+            if (s.dest === "京都") { t.saganoVia = true; t.saganoNext = { haruka: true }; t.nextAction = "depot"; }
+            else t.nextAction = "depot";
+        }
+        if (s.kind === "haruka") t.toMainline = isSaganoTrack(t.trackId);
+    };
+})();
+
+/** 起動の朝 (1日目の4時): 和歌山・関西空港・天王寺に夜を明かした編成を置き、けさの枠に充てる */
+Spawner.prototype.hanwaPlaceInitial = function (ct) {
+    const g = this.game, h = (ct / 3600) % 24;
+    if (h < 3.5 || h >= 4.6 || globalThis.__NO_STATION_STABLING || globalThis.__NO_DAY1_STABLING) return;
+    const place = (stName, trackId, slot, role) => {
+        const b = stationBlockOn(g, trackId, stName);
+        if (!b) return false;
+        const lane = b.lanes.indexOf(null);
+        if (lane < 0) return false;
+        const vs = hanwaVehicles(g, stName, "快速", trackId, slot.dest, "", 4);
+        if (!vs) return false;
+        const t = new Train({ type: "回送", dir: trackDirOf(trackId), trackId: "__hanwa__", startName: stName, dest: slot.dest, name: "留置" }, g);
+        t.vehicles = vs;
+        t.trackId = trackId; t.dir = trackDirOf(trackId); t.currBlockIndex = b.index; t.lane = lane; b.lanes[lane] = t;
+        g.spawner.activeTrainNos.delete(t.trainNo);
+        g.trains.push(t);
+        hanwaStable(t, slot, stName, role);
+        return true;
+    };
+    const joins = this.hanwaSlotsOf(Math.floor(ct / 86400)).filter(s => s.kind === "join").slice(0, 3);
+    joins.forEach(s => { place("和歌山", "Hanwa_Down", s, "kishu"); });
+    if (joins[0]) place("関西空港", "Kanku_Down", joins[0], "kanku");
+};
+/* 駅泊の部分列車 … 出る時刻 (部分列車の時刻) の15分前に列車番号を付ける */
+Spawner.prototype.hanwaStableStep = function (ct) {
+    for (const t of this.game.trains) {
+        if (t.state === "finished" || !t.hanwaStable || !t.hanwaStableRole) continue;
+        const s = t.hanwaStableSlot;
+        if (!s || s.done) { t.hanwaStable = false; continue; }
+        if (ct >= hanwaPartAt(s, t.hanwaStableRole) - 900) {
+            t.hanwaStable = false;
+            hanwaTakePart(t, s, t.hanwaStableRole, hanwaHere(t));
+        }
+    }
+};
+
+(function () {
+    const prev = Spawner.prototype.update;
+    Spawner.prototype.update = function (currentTime) {
+        const r = prev.call(this, currentTime);
+        try {
+            if (!this.hanwaDay1) { this.hanwaDay1 = true; this.hanwaPlaceInitial(currentTime); }
+            this.hanwaSlotStep(currentTime);
+            this.hanwaStableStep(currentTime);
+            this.hagoromoStep(currentTime);
+        } catch (e) { console.error("阪和線の生成: " + e + " " + (e.stack || "")); }
+        return r;
+    };
+})();

@@ -1425,6 +1425,17 @@ const TID_JUNCTIONS = {
     "園部":     { crossovers: [["Sagano_Down", "Sagano_Up", "x", "L"], ["Sagano_Down", "Sagano_Up", "x", "R"]],
                   stubs: [{ side: "R", from: "Sagano_Up", up: false, label: "山陰本線 船岡・福知山方 (単線)" },
                           { side: "R", from: "Sagano_Down", up: true, label: "園部 電留線" }] },
+    /* ---------------- 阪和線 (配線略図.net 阪和線 944〜946。js/38o-hanwa.js)。画面の左が和歌山方、右が天王寺方、
+       上が上り線 (Hanwa_Down)。略図 (左が天王寺方・上が下り線) を 180度回した向きになる。
+       天王寺・鳳・日根野は「1つの駅」の作り直しで描く */
+    "和泉府中": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
+    "東岸和田": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
+    "東貝塚":   { crossovers: [["Hanwa_Down", "Hanwa_Up", "l", "R"]] },
+    "熊取":     { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"], ["Hanwa_Down", "Hanwa_Up", "r", "L"]] },
+    "和泉砂川": { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"], ["Hanwa_Down", "Hanwa_Up", "r", "L"]] },
+    "紀伊":     { crossovers: [["Hanwa_Down", "Hanwa_Up", "r", "R"]] },
+    "和歌山":   { stubs: [{ side: "L", from: "Hanwa_Down", up: true, label: "紀勢本線 (きのくに線) 宮前・海南方" },
+                          { side: "L", from: "Hanwa_Up", up: false, label: "和歌山線・紀勢本線 和歌山市方" }] },
     // 山科 — 湖西線との分岐
     /* ★山科 — 湖西線は駅の草津 (画面左) 側で分かれ、上り線は東海道本線を
        乗り越して外側線につながる (スクリーンショット(692).png / (703).png)。
