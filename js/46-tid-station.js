@@ -315,9 +315,10 @@ TidUI.prototype.renderStation = function () {
     });
 
     /* 引上線・留置線・電留線の在線 (ホームの無い線も、列車が居られる線はすべて出す) */
-    const sidings = (typeof SIDINGS !== "undefined" && SIDINGS[name]) ? sidingOccupancy(this.game, name) : [];
+    const sdKey = (typeof SIDINGS !== "undefined") ? (SIDINGS[name] ? name : sidingKeyOf(name)) : null;
+    const sidings = sdKey ? sidingOccupancy(this.game, sdKey) : [];
     if (sidings.length) {
-        html += `<div class="tid-station-sub">引上線 <small>(${esc(SIDINGS[name].name)} ・配線略図 ${esc(SIDINGS[name].ref)})</small></div>`;
+        html += `<div class="tid-station-sub">引上線 <small>(${esc(SIDINGS[sdKey].name)} ・配線略図 ${esc(SIDINGS[sdKey].ref || "")})</small></div>`;
         sidings.forEach((occ, i) => {
             html += `<div class="tid-plat${occ ? " is-busy" : ""}"><div class="tid-plat-h"><b class="tid-plat-no">引上${sidings.length > 1 ? i + 1 : ""}</b>` +
                 `<span class="tid-plat-line">引上線 (ホームなし)</span><span class="tid-plat-occ">` +

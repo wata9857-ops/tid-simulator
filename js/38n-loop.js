@@ -343,6 +343,40 @@ function loopRunOn(t, cfg) {
    西九条 (ゆめ咲線の中線) … 次のシャトルの枠を受け持つ。無ければ大阪の枠 (外回りで大阪へ)、それも無ければ森ノ宮支所へ回送
    桜島   … 大阪の外回りの枠 (14分先) が空いていれば直通で大阪・京橋・天王寺方へ。無ければ西九条行きのシャトル。夜は駅で夜を明かす */
 const LOOP_STABLE_SAKURAJIMA_MAX = 2;
+
+/* ------------------------------------------------------------------ 環状線の引上線 (2026-12 総点検。描くだけでなく列車が入る線路)
+   キーは本線・東西線の引上線とぶつからないよう「大阪 環状線」のように駅名と別にし、駅名を station に持つ (sidingKeyOf)。
+     大阪 環状線   … 環状線ホーム (1・2番) の福島方、上下線のあいだに引上線 2本 (X 字でどちらの線からも入れる。942)
+     京橋 環状線   … 大阪城公園方の上下本線のあいだの中の線 1本 (引上線・森ノ宮支所の入出区線。941)
+     天王寺 環状線 … 環状線ホーム (12・13番・14番) の新今宮方に引上線 2本 (940)
+   天王寺・大阪で向きを変えて反対回りの枠を受け持つ列車は、ここへ入ってから発車の 2分前にホームへ戻る (js/35-sidings.js) */
+const LOOP_SIDINGS = {
+    "大阪 環状線":   { station: "大阪",   line: "loop_e", id: "OsakaLoop",   name: "引上線 (福島方)",   side: "R", off: -1, from: ["LoopE_Up", "LoopE_Down"], labels: ["1", "2"],       lanes: 2, ref: "スクリーンショット (942)" },
+    "京橋 環状線":   { station: "京橋",   line: "loop_e", id: "KyobashiLoop", name: "引上線 (天王寺方)", side: "L", off: 1,  from: ["LoopE_Up", "LoopE_Down"], labels: ["3", "4"],       lanes: 1, ref: "スクリーンショット (941)" },
+    "天王寺 環状線": { station: "天王寺", line: "loop_w", id: "TennojiLoop", name: "引上線 (新今宮方)", side: "R", off: -1, from: ["LoopW_Up", "LoopW_Down"], labels: ["12・13", "14"], lanes: 2, ref: "スクリーンショット (940)" }
+};
+(function () {
+    for (const k in LOOP_SIDINGS) {
+        const d = LOOP_SIDINGS[k], idx = lineStationIdx(d.line, d.station);
+        if (idx === undefined || SIDINGS[k]) continue;
+        const P = BRANCH_LINE_BY_KEY[d.line].prefix;
+        SIDINGS[k] = { id: d.id, station: d.station, idx: idx, name: d.name, pos: idx * UNITS_PER_STATION + d.off, side: d.side,
+                       from: d.from, labels: d.labels, lanes: d.lanes, mustUse: true, rows: [P + "_Up", P + "_Down"], ref: d.ref };
+        TRACKS.push({ id: "Sid_" + d.id, label: k + " " + d.name, dir: 0, type: "siding", siding: k });
+    }
+    const prevLayout = TrackManager.prototype.initLayout;
+    TrackManager.prototype.initLayout = function () {
+        prevLayout.call(this);
+        for (const k in LOOP_SIDINGS) {
+            const P = BRANCH_LINE_BY_KEY[LOOP_SIDINGS[k].line].prefix;
+            if (this.trackY[P + "_Up"] !== undefined) this.trackY["Sid_" + LOOP_SIDINGS[k].id] = this.trackY[P + "_Up"];
+        }
+    };
+})();
+/** 向きを変えて反対回りの枠を受け持った列車を、その駅の環状線の引上線へ入れる (空いていなければホームで待つ) */
+function loopUseSiding(t, here, arrivedTrack) {
+    if (t.trackId !== arrivedTrack && sidingKeyOf(here, t.trackId)) t.turnbackAt = here;
+}
 function loopToDepot(t, here) {
     const g = t.game, sp = g.spawner;
     const dep = loopDepotName();
@@ -378,16 +412,18 @@ function loopToDepot(t, here) {
             if (this.type !== "回送" || this.loopFeeder) {
                 const same = this.trackId === "LoopW_Up" ? "uchi" : "soto";
                 const other = same === "uchi" ? "soto" : "uchi";
+                const arrived = this.trackId;
                 const s = sp.loopNextSlot("天王寺", [same], -10 * 60, 7 * 60) || sp.loopNextSlot("天王寺", [other], -5 * 60, 5 * 60);
-                if (s && loopTakeSlot(this, s)) return;
+                if (s && loopTakeSlot(this, s)) { loopUseSiding(this, here, arrived); return; }
             }
             if (loopToDepot(this, here)) return;
             this.timer = 30; return;
         }
         if (here === "大阪") {
             if (this.type !== "回送" || this.loopFeeder) {
+                const arrived = this.trackId;
                 const s = sp.loopNextSlot("大阪", ["soto", "uchi"], -5 * 60, 5 * 60);
-                if (s && loopTakeSlot(this, s)) return;
+                if (s && loopTakeSlot(this, s)) { loopUseSiding(this, here, arrived); return; }
             }
             if (loopToDepot(this, here)) return;
             this.timer = 30; return;

@@ -1342,7 +1342,9 @@ class TidRenderer {
             if (this.trackY["Tozai_Down"] === undefined) return null;
             y = this.trackY["Tozai_Down"];                                     // 上の線の延長 (727)
         }
-        const cx = tidStationX(STATION_MAP[stName]);
+        const stIdx = STATION_MAP[sd.station || stName] !== undefined ? STATION_MAP[sd.station || stName] : sd.idx;
+        if (stIdx === undefined) return null;
+        const cx = tidStationX(stIdx);
         const x0 = tidThroatX(cx, sd.side);
         const sgn = sd.side === "R" ? 1 : -1;
         return { x0: x0, x1: x0 + sgn * tidW(BLOCK_WIDTH) * 0.75, y: y, sgn: sgn, cx: cx };

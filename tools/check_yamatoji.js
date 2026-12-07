@@ -20,8 +20,8 @@ function head(s) { console.log('\n=== ' + s + ' ==='); }
 const tm = game.trackMgr, U = UNITS_PER_STATION;
 
 head('番線');
-const WANT = { 'JR難波': ['1', '2', '3', '4'], '平野': ['2', '3', '下通', '1'], '久宝寺': ['1', '2', '4', '3'],
-               '柏原': ['4', '3', '下通', '2'], '王寺': ['1', '2', '3'], '奈良': ['5', '4', '3', '2', '1'] };
+const WANT = { 'JR難波': ['1', '2', '3', '4'], '平野': ['3', '2', '下通', '1'], '久宝寺': ['1', '2', '4', '3'],
+               '柏原': ['4', '3', '下通', '2'], '王寺': ['1', '2', '3', '4', '5'], '奈良': ['5', '4', '3', '2', '1'] };
 for (const st in WANT) {
     const idx = lineStationIdx('yamatoji', st);
     const bu = tm.blocks.Yamatoji_Up[idx * U], bd = tm.blocks.Yamatoji_Down[idx * U];

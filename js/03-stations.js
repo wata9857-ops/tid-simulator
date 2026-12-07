@@ -204,7 +204,9 @@ Object.assign(STATION_PLATFORM_RULES, {
     "柏原": { labels:["4","3","下通","2"], lanes:[true,true,false,true] },
     "高井田": { labels:["1","2"], lanes:[true,true] }, "河内堅上": { labels:["1","2"], lanes:[true,true] },
     "三郷": { labels:["1","2"], lanes:[true,true] },
-    "王寺": { labels:["1","2","3"], lanes:[true,true,true] },
+    /* 王寺 (配線略図 953): Super-TID の上から 1番 (単式・上り本線) / 中線2本 (電留線) / 2番 (下り本線)・島式・3番 (上下副本線) /
+       4番 (和歌山線副本線)・島式・5番 (和歌山線着発線)。中線と王寺派出所の電留線は引上線・電留線 (SIDINGS["王寺"]) で持つ */
+    "王寺": { labels:["1","2","3","4","5"], lanes:[true,true,true,true,true] },
     "法隆寺": { labels:["2","1"], lanes:[true,true] }, "大和小泉": { labels:["1","2"], lanes:[true,true] },
     "郡山": { labels:["1","2"], lanes:[true,true] },
     "奈良": { labels:["5","4","3","2","1"], lanes:[true,true,true,true,true] },
@@ -613,6 +615,21 @@ function sidingOfTrack(trackId) {
     return trk && trk.siding ? trk.siding : null;
 }
 function sidingTrackId(stName) { return SIDINGS[stName] ? "Sid_" + SIDINGS[stName].id : null; }
+/**
+ * 駅 stName で、線路 trackId の列車が使う引上線の SIDINGS のキー (無ければ null)。
+ * ★2026-12: 本線と同じ名前の駅にある新線の引上線 (大阪・京橋・天王寺の環状線ホームの引上線) は、
+ *   キーを「大阪 環状線」のように別の名前にして、駅名を定義の station に持つ (番線の表の「京都 嵯峨野線」と同じやり方)。
+ *   trackId を渡すと、その線路から入れる引上線 (from に trackId がある) だけを返す。
+ */
+function sidingKeyOf(stName, trackId) {
+    if (!stName || typeof SIDINGS === "undefined") return null;
+    const fits = (sd) => !trackId || sd.from.indexOf(trackId) >= 0;
+    if (SIDINGS[stName] && fits(SIDINGS[stName])) return stName;
+    for (const k in SIDINGS) if (SIDINGS[k].station === stName && fits(SIDINGS[k])) return k;
+    return null;
+}
+/** 引上線のキーから、それがある駅の名前 */
+function sidingStationOf(key) { return (SIDINGS[key] && SIDINGS[key].station) || key; }
 
 /* ------------------------------------------------------------------ 単線区間
 
@@ -1368,7 +1385,7 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
     /* ---- 大和路線 (docs/data/yamatoji-haisen.md)。番線の並びは STATION_PLATFORM_RULES の大和路線の表と同じ */
     else if (stationBranchLine(stationName) === "yamatoji" && !STATION_PLATFORM_RULES[stationName].provisional) {
         const n = rule.labels.length;
-        if (stationName === "王寺") yPositions = [upOutY, downOutY - 15, downOutY + 15];
+        if (stationName === "王寺") yPositions = [upOutY, downOutY - 15, downOutY + 15, downOutY + 40, downOutY + 65];
         else if (stationName === "奈良") yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15, downOutY + 40];
         else if (stationName === "平野" || stationName === "柏原") yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15];
         else if (n === 4) yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15];
@@ -2241,12 +2258,13 @@ const STATION_ROUTES = {
         arrive: { Down_Out: ["1", "2"], Up_Out: ["2", "3", "上待"] },   // 京都方から来た上りは中線 (2番) を先に (野洲止まりはそこで折り返す)
         depart: { Down_Out: ["1", "2"], Up_Out: ["3", "2", "上待"] }
     },
-    /* 大和路線 王寺 (docs/research/yamatoji.md)。1番 上り本線・2番 下り本線・3番 上下副本線。
-         JR難波から来た普通は 3番に着いて折り返す (上り本線から下り本線を横切って入る)。
-         4・5番 (和歌山線) は線路図の外なので持たない */
+    /* 大和路線 王寺 (docs/research/yamatoji.md・配線略図 953)。1番 上り本線・2番 下り本線・3番 上下副本線・
+         4番 和歌山線副本線・5番 和歌山線着発線。JR難波から来た普通は 3番に着いて折り返す (上り本線から下り本線を横切って入る)。
+         大和路線の下りは一部 4番から出る (Wikipedia 王寺駅)。5番は和歌山線の列車だけ (和歌山線は線路図の外なので使わない)。
+         ★2026-12 総点検: 以前は 1〜3番だけだった。中線2本と王寺派出所の電留線は SIDINGS["王寺"] (列車が入って留置・折り返しに使う) */
     "王寺": {
-        arrive: { Yamatoji_Up: ["1", "3"], Yamatoji_Down: ["2", "3"] },
-        depart: { Yamatoji_Up: ["1", "3"], Yamatoji_Down: ["2", "3"] }
+        arrive: { Yamatoji_Up: ["1", "3"], Yamatoji_Down: ["2", "3", "4"] },
+        depart: { Yamatoji_Up: ["1", "3"], Yamatoji_Down: ["2", "3", "4"] }
     },
     /* 大和路線 奈良。3・4番は3方向 (木津方・王寺方・桜井線) すべてに入って出られる。
          1・2番は木津方からの入線と王寺方への発車だけ、5番は王寺方からの入線と木津方への発車だけ */
@@ -2849,7 +2867,7 @@ function mustCrossOnArrival(stName, dir) {
     const own = dir === 1 ? "Up_In" : "Down_In";
     if (!STATION_CROSSOVER_THROAT[stName] || crossoverThroatAllows(stName, own, "depart")) return false;
     if (!crossoverThroatAllows(stName, own, "arrive")) return false;
-    if (typeof SIDINGS !== "undefined" && SIDINGS[stName]) return false;
+    if (typeof SIDINGS !== "undefined" && sidingKeyOf(stName)) return false;
     if (typeof stationDrawUpTracks === "function" && stationDrawUpTracks(stName).length) return false;
     return true;
 }
@@ -2935,7 +2953,7 @@ function canReverseAtDir(stName, dir) {
     if (STATION_REVERSE_SINGLE_LINE[stName] || STATION_REVERSE_BY_DRAWUP[stName]) return true;
     if (typeof stationDrawUpTracks === "function" && stationDrawUpTracks(stName).length) return true;
     if (typeof DEPOTS !== "undefined" && DEPOTS[stName]) return true;
-    if (typeof SIDINGS !== "undefined" && SIDINGS[stName]) return true;
+    if (typeof SIDINGS !== "undefined" && sidingKeyOf(stName)) return true;
     // ★のどの渡り線が、着いても (反対側のホームへ入る) 発車でも (ホームで向きを変える) 渡れない形なら折り返せない
     const own = dir === 1 ? "Up_In" : "Down_In";
     if (STATION_CROSSOVER_THROAT[stName] && !crossoverThroatAllows(stName, own, "arrive") &&

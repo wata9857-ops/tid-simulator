@@ -17,7 +17,8 @@ Train.prototype.sidingStep = function () {
     if (isSidingTrack(this.trackId)) { this.sidingReturn(false); return; }
     const st = this.turnbackAt;
     this.turnbackAt = null;                                     // 1回だけ見る
-    const sd = st && SIDINGS[st];
+    const sk = st ? sidingKeyOf(st, this.trackId) : null;      // 駅名 → その線路の引上線のキー (大阪 環状線 など)
+    const sd = sk && SIDINGS[sk];
     if (!sd) return;
     /* ★必ず使う引上線 (sd.mustUse。京橋・大阪・京都・尼崎・吹田) は、待ちが短くてもいったん引上線に入って向きを変える
          (入換の時間を足す)。以前の引上線 (神戸・松井山手) は待ちが長いときだけ入る */
@@ -30,21 +31,21 @@ Train.prototype.sidingStep = function () {
         if (!pb || blockStationName(pb) !== st || this.state === "finished" || this.state === "in_depot") { this.sidingTurnPending = null; return; }
     } else {
         if (this.state !== "waiting_start" || (this.timer || 0) < minWait) return;
-        if (["普通", "快速", "新快速", "回送"].indexOf(this.type) < 0) return;
+        if (["普通", "快速", "新快速", "回送"].indexOf(this.type) < 0 && !(sd.stable && this.type === "留置")) return;   // stable … 夜の留置にも使う留置線 (柘植)
     }
     if (sd.from.indexOf(this.trackId) < 0) { if (pend) this.sidingTurnPending = null; return; }
     if (sd.labels && sd.labels.indexOf(platformLabelOf(st, this.trackId, this.lane)) < 0) { if (pend) this.sidingTurnPending = null; return; }
     const blks = g.trackMgr.blocks[this.trackId];
     const blk = blks ? blks[this.currBlockIndex] : null;
     if (!blk || blockStationName(blk) !== st) return;
-    const sb = (g.trackMgr.blocks[sidingTrackId(st)] || [])[sd.pos];
+    const sb = (g.trackMgr.blocks[sidingTrackId(sk)] || [])[sd.pos];
     if (!sb) return;
     const lane = sb.lanes.indexOf(null);
     if (lane < 0) return;                                       // 引上線がふさがっていればホームで待つ
     this.sidingBack = { trackId: this.trackId, index: this.currBlockIndex, turnbackTrack: this.turnbackTrack || null,
                         lane: this.lane, at: g.currentTime };
     freeOwnLane(blk.lanes, this);
-    this.trackId = sidingTrackId(st);
+    this.trackId = sidingTrackId(sk);
     this.currBlockIndex = sd.pos;
     this.lane = lane;
     sb.lanes[lane] = this;
@@ -63,7 +64,8 @@ Train.prototype.sidingStep = function () {
 Train.prototype.sidingReturn = function (force) {
     const g = this.game;
     const back = this.sidingBack;
-    const st = sidingOfTrack(this.trackId);
+    const sk = sidingOfTrack(this.trackId);
+    const st = sk ? sidingStationOf(sk) : null;
     if (!back || !st) return false;
     const moved = this.state !== "waiting_start";
     if (!force && !moved && (this.timer || 0) > SIDING_RETURN_SEC) return false;
@@ -78,8 +80,8 @@ Train.prototype.sidingReturn = function (force) {
         if (!blk) continue;
         const hour = (g.currentTime / 3600) % 24;
         let lane = pickRouteLane(blk, st, tid, "depart", this.type, hour, false);
-        // 引上線につながる番線 (labels) だけに戻る
-        const sdL = SIDINGS[st] && SIDINGS[st].labels;
+        // 引上線につながる番線 (labels) だけに戻る (returnLabels … 入る番線と戻る番線が違う引上線。久宝寺: 2番 → 引上線 → 3番)
+        const sdL = SIDINGS[sk] && (SIDINGS[sk].returnLabels || SIDINGS[sk].labels);
         if (turned && sdL && lane >= 0 && sdL.indexOf(platformLabelOf(st, tid, lane)) < 0) {
             lane = -1;
             for (let l = 0; l < blk.lanes.length; l++) {
@@ -118,8 +120,9 @@ Train.prototype.sidingReturn = function (force) {
 
 /** 引上線の在線 (画面表示用) */
 function sidingOccupancy(game, stName) {
-    const sd = SIDINGS[stName];
+    const sk = SIDINGS[stName] ? stName : sidingKeyOf(stName);
+    const sd = SIDINGS[sk];
     if (!sd) return [];
-    const b = (game.trackMgr.blocks[sidingTrackId(stName)] || [])[sd.pos];
+    const b = (game.trackMgr.blocks[sidingTrackId(sk)] || [])[sd.pos];
     return b ? b.lanes.slice() : [];
 }
