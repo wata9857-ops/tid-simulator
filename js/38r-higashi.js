@@ -5,17 +5,12 @@
      配線略図   … docs/data/higashi-haisen.md (スクリーンショット (938)・(939) の書き起こし)
      時刻表     … docs/data/higashi-tt.md (おおさか東線大阪.pdf・おおさか東線放出.pdf。平日 2026年10月3日改正)
    ■ 線路と駅 (js/03-stations.js の HIGASHI_STATIONS_MAP・Higashi_Up / Higashi_Down)
-     Higashi_Up (画面の右・dir 1) が 大阪・新大阪 → 久宝寺 (下り・列車番号は偶数)、Higashi_Down が 久宝寺 → 大阪 (上り・奇数)。
-     ほかの線区と同じ名前の駅は、おおさか東線の線路のホームを別の番線の表で持つ (BRANCH_LINES の platKeys)。
-       大阪 うめきた     … 地下ホーム 島式2面4線。上 (新大阪方面) から 24・23・22・21番。
-                            21番 (西九条方面)・24番 (新大阪方面) が梅田貨物線の本線 (はるか・くろしお・貨物が通る)。
-                            22・23番がおおさか東線の折り返し (普通はおもに23番、直通快速・まほろばは22番)。
-                            新大阪方の渡り線の形は資料に無い [未確定]。22・23番から上下どちらへも出られるとした
-       新大阪 おおさか東線 … 1番 (久宝寺方面)・2番 (どちらも。くろしおの南紀方面と共用)・3番 (大阪方面。はるかの関空方面と共用)
-       鴫野 おおさか東線   … 1番 (久宝寺方面)・2番 (大阪方面)。学研都市線とは線路別で、渡り線は無い
-       放出 おおさか東線   … 2番 (久宝寺方面)・3番 (大阪方面)。両端ののどにおおさか東線どうしの渡り線があり、
-                            どちら向きにも折り返せる (不通のときは大阪行きを2番から・久宝寺行きを3番から出す)
-       久宝寺 おおさか東線 … 2番 (着)・3番 (発)。久宝寺止まりは 2番に着き、八尾方の引上線を通って 3番から出る
+     Higashi_Up (画面の右・dir 1) が 新大阪 → 久宝寺 (下り・列車番号は偶数)、Higashi_Down が 久宝寺 → 新大阪 (上り・奇数)。
+     大阪 (うめきた地下ホーム 21〜24番) へは、新大阪から梅田貨物線 (UmedaN) を走る。
+     乗り換えの駅 (新大阪・鴫野・放出・久宝寺・大阪 (うめきた)) は1つの駅の共通の番線の表 (MERGED_STATIONS)。
+       大阪 (うめきた) … 22・23番がおおさか東線の折り返し (普通はおもに23番、直通快速は22番)。新大阪方の渡り線の形は [未確定]
+       放出 … 2番 (久宝寺方面)・3番 (大阪方面)。両端ののどにおおさか東線どうしの渡り線があり、どちら向きにも折り返せる
+       久宝寺 … 久宝寺止まりは 2番に着き、八尾方の引上線を通って 3番から出る
      途中の駅 (南吹田〜JR野江・高井田中央〜新加美) は 1番 = 大阪方面・2番 = 久宝寺方面。渡り線は無い (折り返せない)。
    ■ 運転の形
      大阪発の下りは時刻表 (HIGASHI_OSAKA_TT) の時刻・種別・行先どおりに出す (枠 = slot)。
@@ -367,8 +362,24 @@ function higashiToNara(t, why) {
     t.startName = higashiHere(t) || t.startName;
     t.higashi = true; t.higashiRapid = false; t.higashiSlot = null; t.higashiStable = false;
     higashiReady(t, 120);
+    higashiOntoYamatoji(t);
     g.ops.stats.higashiToNara = (g.ops.stats.higashiToNara || 0) + 1;
+    const w = g.ops.stats.higashiToNaraWhy = g.ops.stats.higashiToNaraWhy || {};
+    const wk = (t.startName || "") + " " + (why || "");
+    w[wk] = (w[wk] || 0) + 1;
     g.ui.updateBanner(`【おおさか東線】${old} は${t.startName}で運用を終え、${t.trainNo} (回送) として奈良支所へ帰ります${why ? " (" + why + ")" : ""}。`, "banner-blue");
+}
+/** 久宝寺の 2番に居る列車を、同じ番線のまま大和路線の線路 (Yamatoji_Up) に載せる (1つの駅で番線を共有)。
+    おおさか東線の線路は久宝寺で終わるので、そのまま発車を待つと「線区の端」として折り返しの処理に戻ってしまう */
+function higashiOntoYamatoji(t) {
+    if (t.trackId !== "Higashi_Up" || higashiHere(t) !== "久宝寺") return false;
+    const tm = t.game.trackMgr;
+    const cur = tm.blocks[t.trackId][t.currBlockIndex];
+    const yb = (tm.blocks["Yamatoji_Up"] || [])[t.currBlockIndex];
+    if (!cur || !yb || yb.lanes !== cur.lanes || yb.x === -1000) return false;
+    t.trackId = "Yamatoji_Up";
+    t.turnbackTrack = null;
+    return true;
 }
 /** 駅で朝まで夜を明かす (枠 s の15分前に列車番号を付ける) */
 function higashiStable(t, s) {
@@ -406,6 +417,12 @@ function higashiOwnsTurn(t, st) {
         const g = this.game;
         const st = higashiHere(this);
         if (!higashiOwnsTurn(this, st)) return prev.call(this);
+        // 奈良支所へ帰る回送が久宝寺で止まった … 大和路線へ載せ直して発車を待つ (行き来を繰り返さない)
+        if (this.type === "回送" && st === "久宝寺" && this.dest === (higashiDepot() || "奈良")) {
+            higashiOntoYamatoji(this);
+            higashiReady(this, 60);
+            return;
+        }
         const sp = g.spawner;
         const now = g.currentTime, h = (now / 3600) % 24;
         this.higashi = true;
@@ -516,6 +533,11 @@ function higashiOwnsTurn(t, st) {
             this.timer = 15;
             return true;
         }
+        /* 奈良支所へ帰ったおおさか東線の編成 (回送・直通快速) が車両所に入れない (満線) ときは、
+           折り返させずに運用を終える (編成は在庫へ)。以前は既定の処理で折り返して大阪へ向かい、
+           大阪で再び奈良へ回送される行き来を夜じゅう繰り返して、久宝寺の 2番をふさいでいた */
+        if ((this.higashi || HIGASHI_NOS.has(this.trainNo)) && !isHigashiTrack(this.trackId) &&
+            (stName === higashiDepot() || stName === "奈良")) return false;
         return prevConv.call(this, stName);
     };
     /* 故障・運転整理で回送になった列車の向かう先。おおさか東線に車両所は無いので、
@@ -642,7 +664,8 @@ Spawner.prototype.higashiSlotStep = function (ct) {
                 continue;
             }
             if (ct > s.at + 1800) { s.done = true; s.missed = true; continue; }
-            if (s.rapid && !s.feed && ct >= s.at - 4200 && ct < s.at - 1200) {
+            /* 送り込みは100分前 (奈良→大阪は 普通のあとを続いて走るので 60〜70分かかる) */
+            if (s.rapid && !s.feed && ct >= s.at - 6000 && ct < s.at - 1800) {
                 // 直通快速 (大阪発 奈良行き) … 奈良から送り込みの回送 (大和路線 → 久宝寺 → おおさか東線 → 大阪)
                 s.nextTry = Math.max(s.nextTry, ct + 120);
                 const no = higashiDeadNo(g, -1);
@@ -650,7 +673,7 @@ Spawner.prototype.higashiSlotStep = function (ct) {
                 const vs = higashiTakeStock(g, dep, "快速", "Yamatoji_Down", "大阪", no);
                 if (vs) {
                     const f = higashiPlace(g, { type: "回送", dir: -1, trackId: "Yamatoji_Down", st: dep, dest: "大阪", name: no,
-                                                vehicles: vs, timer: 60, nextAction: "turnback" });
+                                                vehicles: vs, timer: Math.max(60, s.at - 4800 - ct), nextAction: "turnback" });   // 80分前に出る
                     if (f) { f.higashiFeed = s; s.feed = no; }
                     else g.fleet.release(dep, vs);
                 }

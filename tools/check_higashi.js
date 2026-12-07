@@ -36,7 +36,8 @@ const HOURS = Number((__argv.find(a => a.indexOf('--h=') === 0) || '--h=25').sli
 const day0 = Math.floor(G.currentTime / 86400);
 const stops = {};          // 直通快速の列車番号 → 停まった駅
 const stuck = {};          // 列車番号 → いちばん長く動けなかった秒
-const stuckWhere = {};     // 列車番号 → 20分動けなくなったときの場所
+const stuckWhere = {};
+const feedWhere = {};     // 直通快速の枠 → 送り込みの回送の最後の居場所     // 列車番号 → 20分動けなくなったときの場所
 const badStock = new Set(), inTozaiDepot = new Set();
 let night = null;
 const seenRapid = new Set(), rapidNara = new Set(), rapidOsaka = new Set();
@@ -54,7 +55,7 @@ for (let k = 0; k < HOURS * 3600 / CONFIG.TICK_SEC; k++) {
             const n = higashiHere(t);
             if (n && t.state === 'stopped') (stops[t.trainNo] = stops[t.trainNo] || new Set()).add(n);
             if (n === '奈良' && t.dest === '奈良') rapidNara.add(t.trainNo);
-            if (n === '大阪' && t.dest === '大阪' && isHigashiTrack(t.trackId)) rapidOsaka.add(t.trainNo);
+            if (n === '大阪' && t.dest === '大阪' && higashiOnLine(t)) rapidOsaka.add(t.trainNo);
         }
         if (t.state !== 'waiting_start' && t.state !== 'turning_back' && !t.higashiStable) {
             const key = t.trainNo || '(番号なし)';
@@ -67,6 +68,12 @@ for (let k = 0; k < HOURS * 3600 / CONFIG.TICK_SEC; k++) {
             }
         }
     }
+    // 直通快速 (大阪発) の送り込みの回送の居場所 (出せなかったときの手がかり)
+    if (k % 40 === 0) (G.spawner.higashiSlotDays && G.spawner.higashiSlotDays[day0] || []).forEach(s => {
+        if (!s.rapid || s.done || !s.feed) return;
+        const f = G.trains.find(o => o.trainNo === s.feed && o.state !== 'finished');
+        feedWhere[s.name] = stabledClock(h) + ' ' + (f ? f.state + ' ' + f.trackId + '@' + f.currBlockIndex + '(' + (higashiHere(f) || '駅間') + ') 行先 ' + f.dest + ' stuck ' + Math.round(f.stuckTime || 0) : '(居ない)');
+    });
     if (!night && h >= 1.0 && h < 1.1 && Math.floor(G.currentTime / 86400) > day0) {
         night = { 大阪: higashiStabledAt(G, '大阪').length, 放出: higashiStabledAt(G, '放出').length };
     }
@@ -97,7 +104,7 @@ ok('発車の遅れ 中央値 2分以内・9割が 6分以内', med <= 120 && p9
 const spawned = slots.filter(s => s.spawned);
 console.log('  その駅で新しく出した枠 ' + spawned.length + '本 (大阪 ' + spawned.filter(s => s.st === '大阪').length +
             '・久宝寺 ' + spawned.filter(s => s.st === '久宝寺').length + '・放出 ' + spawned.filter(s => s.st === '放出').length + ')' +
-            '  奈良へ回送 ' + (G.ops.stats.higashiToNara || 0) + '本  久宝寺の引上線 ' + (G.ops.stats.higashiPullout || 0) + '回');
+            '  奈良へ回送 ' + (G.ops.stats.higashiToNara || 0) + '本 ' + JSON.stringify(G.ops.stats.higashiToNaraWhy || {}) + '  久宝寺の引上線 ' + (G.ops.stats.higashiPullout || 0) + '回');
 ok('昼 (9〜17時) は大阪・久宝寺に着いた列車の折り返しで回る (その駅で新しく出す枠が昼に 4本以下)',
    spawned.filter(s => { const h = (s.at / 3600) % 24; return h >= 9 && h < 17; }).length <= 4);
 ok('久宝寺止まりは 2番 → 引上線 → 3番 で折り返す', (G.ops.stats.higashiPullout || 0) >= 30, (G.ops.stats.higashiPullout || 0) + '回');
@@ -107,6 +114,7 @@ head('直通快速');
 const rapidSlots = slots.filter(s => s.rapid);
 ok('大阪発 奈良行きの直通快速 4本が出る', rapidSlots.filter(s => s.done && !s.missed).length === 4,
    rapidSlots.map(s => stabledClock((s.at / 3600) % 24) + (s.done && !s.missed ? '○' : '×')).join(' '));
+rapidSlots.filter(s => s.missed).forEach(s => console.log('      ' + s.name + ' 送り込み ' + (s.feed || 'なし') + ' ' + (feedWhere[s.name] || '')));
 const downs = HIGASHI_RAPID.weekday.down.map(r => r[2]);
 ok('奈良発 大阪行きの直通快速 4本が大阪に着く', downs.every(n => rapidOsaka.has(n)), downs.map(n => n + (rapidOsaka.has(n) ? '○' : '×')).join(' '));
 ok('大阪発の直通快速が奈良に着く', HIGASHI_RAPID.weekday.up.map(r => r[2]).filter(n => rapidNara.has(n)).length >= 3,
