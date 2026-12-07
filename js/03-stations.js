@@ -229,8 +229,8 @@ const MERGED_STATIONS = NEW_LINES_ON ? {
        ホームの無い 4番線 (14と15のあいだ) は略した。docs/research/loop-sakurajima.md・hanwa.md・yamatoji.md */
     /* place: 環状線 (西九条方) の段の中の割合 (0 = 内回り LoopW_Up、1 = 外回り LoopW_Down)。大和路線 15〜18 は外回りの外側
        (関西本線が環状線を立体交差で越えて入る。TRACK_OVERLAYS)、阪和線の頭端の 1〜8 はさらにその外側 */
-    "天王寺": { idx: 59, place: { "11": 0, "12・13": 0.5, "14": 1, "18": 1.22, "17": 1.4, "16": 1.58, "15": 1.76,
-                                  "1": 2.08, "3": 2.26, "4": 2.44, "7": 2.62, "8": 2.8 }, lines: {
+    "天王寺": { idx: 59, place: { "11": 0, "12・13": 0.5, "14": 1, "18": 1.25, "17": 1.45, "16": 1.65, "15": 1.85,
+                                  "1": 2.2, "3": 2.4, "4": 2.6, "7": 2.8, "8": 3.0 }, lines: {
         loop_w:   { up: ["11", "12・13"], down: ["14"], arrDown: ["14", "12・13"] },
         yamatoji: { up: ["15", "16"], down: ["17", "18"], arrUp: ["15", "16", "14"] },
         hanwa:    { up: ["1", "3", "4"], down: ["7", "8"], arrUp: ["15", "1", "3", "4", "7", "8"], arrDown: ["7", "8", "1", "3", "4", "18"] } } },
@@ -336,7 +336,7 @@ const TRACK_OVERLAYS = NEW_LINES_ON ? [
     { line: "higashi",  host: "main",   lead: [null, 49], at: { 48: [-0.2, -0.1] } },
     { line: "umeda_n",  host: "main",   lead: [47, null], at: { 48: [-0.2, -0.1] } },
     { line: "higashi",  host: "tozai",  lead: [52, 56],   at: { 54: [-0.9, -0.45], 55: [0.33, 0.67] } },
-    { line: "yamatoji", host: "loop_w", lead: [56, 60],   at: { 57: [0.67, 0.33], 58: [0.67, 0.33], 59: [1.6, 1.3] } }
+    { line: "yamatoji", host: "loop_w", lead: [56, 60],   at: { 57: [0.67, 0.33], 58: [0.67, 0.33], 59: [1.75, 1.35] } }
 ] : [];
 /** host の段の _Up 側・_Down 側の線路ID ("main" は本線の上り外・下り外) */
 function overlayHostTracks(host) {
@@ -738,7 +738,7 @@ function singleUnitAt(trackId, blockIndex) {
     return null;
 }
 const TOTAL_WIDTH = (STATIONS.length * UNITS_PER_STATION * BLOCK_WIDTH) + 200;
-const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 1800 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
+const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 1900 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
 const INTERVALS = { "普通": 650, "快速": 1250, "新快速": 1100, "特急": 5400, "貨物": 1600, "回送": 7200 };
 /* ★回送は新快速と同じ格 (利用者の指摘 ⑤)。以前は 7 で何よりも先に通していたが、
      逆に新快速と同格にしておかないと「新快速が来るから回送が待避する」「回送が来るから新快速が待つ」の
