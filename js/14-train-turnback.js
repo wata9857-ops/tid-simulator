@@ -736,7 +736,7 @@ Train.prototype.executeTurnBack = function () {
              それ以外は、引上線 (js/35-sidings.js) で向きを変えるか、つながる番線が空くのを待つ。
              待っても変わらなければ、番線を空ける処置 (resolveStall) に切り替える。 */
         if (newB && !sameSpot && !yardHere) {
-            if (SIDINGS[stName] && !isSidingTrack(this.trackId)) this.turnbackAt = stName;
+            if (sidingKeyOf(stName, this.trackId) && !isSidingTrack(this.trackId)) this.turnbackAt = stName;
             this.timer = 30;
             this.turnbackStall = (this.turnbackStall || 0) + 2;
             this.noLinkTurnback = (this.noLinkTurnback || 0) + 1;

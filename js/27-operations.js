@@ -1089,7 +1089,7 @@ class OperationsManager {
 
 /** その番線から引上線で向きを変えられるか (SIDINGS の from / labels) */
 function sidingTurnAllowed(stName, trackId, lane) {
-    const sd = SIDINGS[stName];
+    const sd = SIDINGS[sidingKeyOf(stName, trackId)];
     if (!sd || sd.from.indexOf(trackId) < 0) return false;
     if (sd.labels && sd.labels.indexOf(platformLabelOf(stName, trackId, lane)) < 0) return false;
     return true;
@@ -1318,7 +1318,7 @@ OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDi
                     return this.moveToOppositeTrack(train, stName, newDir, true);
                 }
             }
-            if (SIDINGS[stName] && !isSidingTrack(train.trackId)) train.turnbackAt = stName;
+            if (sidingKeyOf(stName, train.trackId) && !isSidingTrack(train.trackId)) train.turnbackAt = stName;
             return false;
         }
         train.dir = newDir;
@@ -1942,8 +1942,8 @@ OperationsManager.prototype.tryStableOvernight = function (t, stName, initial) {
          (利用者の指摘 2026-12。渡り線のルールを厳しくしてから、宝塚の下り 1番 (下りの1線だけ) で駅泊した編成が
           下りの後続を朝まで止めていた)。引上線へ入れるとき・上下で番線を共有する駅は、着いた線路をふさがない */
     if (!initial && t.dir !== cfg.dir && !this.stablingSafe(t, stName, { dir: t.dir }, t.trackId)) {
-        const sd = SIDINGS[stName];
-        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(stName)] || [])[sd.pos] : null;
+        const sk = sidingKeyOf(stName, t.trackId), sd = SIDINGS[sk];
+        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(sk)] || [])[sd.pos] : null;
         const toSiding = !!(sb && sb.lanes.indexOf(null) >= 0 && sd.from.indexOf(t.trackId) >= 0 &&
             (!sd.labels || sd.labels.indexOf(platformLabelOf(stName, t.trackId, t.lane)) >= 0));
         const cb = stationBlockOn(g, t.trackId, stName), ob = stationBlockOn(g, morningTrack, stName);
@@ -1988,15 +1988,15 @@ OperationsManager.prototype.tryStableOvernight = function (t, stName, initial) {
     /* ★その駅に引上線があって空いていれば、引上線で夜を明かす (ホームを空けておく。2026-10)。
          朝は発車の少し前にホームへ戻る (js/35-sidings.js の sidingReturn) */
     {
-        const sd = SIDINGS[stName];
+        const sk = sidingKeyOf(stName, t.trackId), sd = SIDINGS[sk];
         const blk = (g.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
-        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(stName)] || [])[sd.pos] : null;
+        const sb = sd ? (g.trackMgr.blocks[sidingTrackId(sk)] || [])[sd.pos] : null;
         const sl = sb ? sb.lanes.indexOf(null) : -1;
         if (sd && blk && sl >= 0 && sd.from.indexOf(t.trackId) >= 0 &&
             (!sd.labels || sd.labels.indexOf(platformLabelOf(stName, t.trackId, t.lane)) >= 0)) {
             t.sidingBack = { trackId: t.trackId, index: t.currBlockIndex, turnbackTrack: t.turnbackTrack || null, lane: t.lane, at: now };
             freeOwnLane(blk.lanes, t);
-            t.trackId = sidingTrackId(stName); t.currBlockIndex = sd.pos; t.lane = sl; sb.lanes[sl] = t;
+            t.trackId = sidingTrackId(sk); t.currBlockIndex = sd.pos; t.lane = sl; sb.lanes[sl] = t;
             t.turnbackTrack = null;
             this.stats.stabledSiding = (this.stats.stabledSiding || 0) + 1;
         }

@@ -296,6 +296,37 @@ function higashiFlipShared(t) {
     t.turnbackTrack = null;
     return true;
 }
+/* 久宝寺の八尾方の引上線 (3番の延長。配線略図 939・953)。2番に着いた久宝寺止まりが入り、向きを変えて 3番へ戻る */
+(function () {
+    const idx = lineStationIdx("higashi", "久宝寺");
+    if (idx === undefined || SIDINGS["久宝寺"]) return;
+    SIDINGS["久宝寺"] = { id: "Kyuhoji", name: "引上線 (八尾方)", pos: idx * UNITS_PER_STATION + 1, side: "L",
+                         from: ["Higashi_Up"], labels: ["2"], returnLabels: ["3"], lanes: 1, mustUse: true,
+                         rows: ["Yamatoji_Up", "Yamatoji_Down"], ref: "スクリーンショット (939)・(953)" };
+    TRACKS.push({ id: "Sid_Kyuhoji", label: "久宝寺 引上線", dir: 0, type: "siding", siding: "久宝寺" });
+    const prevLayout = TrackManager.prototype.initLayout;
+    TrackManager.prototype.initLayout = function () {
+        prevLayout.call(this);
+        if (this.trackY["Yamatoji_Down"] !== undefined) this.trackY["Sid_Kyuhoji"] = this.trackY["Yamatoji_Down"];
+    };
+    /* 引上線から 3番へ戻るのは、直通快速 (大阪行き) が八尾方から 3番へ近づいていないときだけ */
+    const prevRet = Train.prototype.sidingReturn;
+    Train.prototype.sidingReturn = function (force) {
+        if (!force && sidingOfTrack(this.trackId) === "久宝寺" && higashiRapidApproachingKyuhoji(this.game)) {
+            this.state = "waiting_start"; this.timer = Math.max(this.timer || 0, SIDING_RETURN_SEC + 15);
+            return false;
+        }
+        return prevRet.call(this, force);
+    };
+})();
+/** 大和路線の下り (八尾方) を、おおさか東線へ入る直通快速が久宝寺へ近づいているか (久宝寺の手前 3駅ぶん) */
+function higashiRapidApproachingKyuhoji(g) {
+    const idx = lineStationIdx("yamatoji", "久宝寺");
+    if (idx === undefined) return false;
+    const at = idx * UNITS_PER_STATION, U = UNITS_PER_STATION;
+    return g.trains.some(o => o.state !== "finished" && o.higashiRapid && o.trackId === "Yamatoji_Down" &&
+                              o.currBlockIndex > at && o.currBlockIndex <= at + 3 * U);
+}
 /** 久宝寺: 2番 (Higashi_Up) から八尾方の引上線を通って 3番 (Higashi_Down) へ (1つの駅の共通の番線の表。上下で同じレーンの配列) */
 function higashiPulloutKyuhoji(t) {
     const g = t.game;
@@ -408,6 +439,30 @@ function higashiStabledAt(g, st) {
     return g.trains.filter(o => o.state !== "finished" && o.higashiStable && higashiOnLine(o) && higashiHere(o) === st);
 }
 const HIGASHI_STABLE_MAX = { "大阪": 1, "放出": 2 };
+/* ★2026-12 (利用者の指示): 学研都市線の放出の電留線 (DEPOTS["放出"]) に、おおさか東線の 221系を夜に少しだけ置いてよい
+   (学研都市線の 207系/321系の留置の邪魔にならない範囲)。放出で夜を明かす編成は、電留線に空きがあれば入区し、
+   翌朝の放出始発 (higashiSpawnSlot) は放出の在庫から 221系を引く (higashiTakeStock)。 */
+const HIGASHI_HANATEN_DEPOT_MAX = 2;
+function higashiHanatenDepotRoom(g) {
+    const dep = DEPOTS["放出"];
+    if (!dep) return false;
+    if ((dep.trains || []).length >= (dep.capacity || 0) - 1) return false;          // 学研都市線のぶんを1本は空けておく
+    return higashiHanatenNaraCount(g.fleet) < HIGASHI_HANATEN_DEPOT_MAX;
+}
+function higashiHanatenNaraCount(fleet) {
+    return ((fleet && fleet.pools && fleet.pools["放出"]) || []).filter(v => v && v.group === "NARA").length;
+}
+/* 放出の電留線は学研都市線の車両所グループ (AKASHI) しか置かない決まり (js/06-fleet.js の homeForVehicle)。
+   おおさか東線の 221系 (NARA) を放出で入区させたときだけ、2本まで放出の在庫に置く */
+(function () {
+    if (typeof FleetManager === "undefined" || !FleetManager.prototype.homeForVehicle) return;
+    const prev = FleetManager.prototype.homeForVehicle;
+    FleetManager.prototype.homeForVehicle = function (veh, nearName) {
+        if (nearName === "放出" && veh && veh.group === "NARA" && this.pools && this.pools["放出"] &&
+            higashiHanatenNaraCount(this) < HIGASHI_HANATEN_DEPOT_MAX) return "放出";
+        return prev.call(this, veh, nearName);
+    };
+})();
 
 /* ------------------------------------------------------------------ 終着駅での折り返し
 
@@ -482,6 +537,22 @@ function higashiOwnsTurn(t, st) {
             if (!s) { this.higashiClaim = null; this.higashiSlot = null; higashiToNara(this, "受け持つ列車が無い"); return; }
             // (時計が戻ったとき (検査で時刻を付け直したとき) に何時間も待たない)
             if (now < (this.higashiPullAt || 0) && this.higashiPullAt - now <= 600) { this.timer = Math.max(15, this.higashiPullAt - now); return; }
+            /* ★2026-12 総点検: 3番 (下り副本線) は、大和路線から来る直通快速 (大阪行き) がおおさか東線へ入る唯一の番線
+                 (配線略図 939・953。八尾方の下り本線 → 3番 の片渡りだけ)。枠の 40分前から 3番をふさぐと、
+                 直通快速が八尾方で止まり、後ろの大和路線の下りが 20分以上動けなくなった (種 20260922 の 8:50)。
+                 実物は引上線で待つので、3番へ据え付けるのは枠の 5分前から (それまでは 2番で待つ) */
+            if (s.at - now > 300) { this.timer = Math.min(60, Math.max(15, s.at - now - 300)); return; }
+            /* 直通快速 (大阪行き) が八尾方から 3番へ近づいているときは先に通す (3番を取らない) */
+            if (higashiRapidApproachingKyuhoji(g)) { this.timer = 30; return; }
+            /* ★2026-12: 八尾方の引上線 (SIDINGS["久宝寺"]・Sid_Kyuhoji) へ実際に入り、向きを変えて 3番へ戻る (js/35-sidings.js)。
+                 以前は 2番から 3番へその場で移していた (引上線は描くだけ) */
+            if (SIDINGS["久宝寺"]) {
+                this.higashiClaim = null;
+                higashiTakeSlot(this, s);
+                this.dir = -1; this.turnbackTrack = "Higashi_Down";
+                this.sidingTurnPending = "久宝寺"; this.turnbackAt = "久宝寺";
+                return;
+            }
             if (!higashiPulloutKyuhoji(this)) {
                 this.timer = 30;
                 // 3番が空かないまま枠の時刻を過ぎた … 枠を手放して奈良へ
@@ -503,6 +574,15 @@ function higashiOwnsTurn(t, st) {
             const here = higashiStabledAt(g, "放出").length;
             const passing = g.trains.some(o => o !== this && o.state !== "finished" && higashiOnLine(o) &&
                                                !o.higashiStable && ["普通", "快速", "回送"].indexOf(o.type) >= 0);
+            /* 翌朝の放出始発がある夜は、電留線に空きがあれば入区する (編成は放出の在庫。朝の始発はそこから引く) */
+            if (m && night && higashiHanatenDepotRoom(g)) {
+                const old = this.trainNo;
+                this.higashiHanatenDepot = true;
+                g.ops.stats.higashiHanatenDepot = (g.ops.stats.higashiHanatenDepot || 0) + 1;
+                g.ui.updateBanner(`【おおさか東線】${old} は放出で運用を終え、放出の電留線に入って夜を明かします。`, "banner-blue");
+                this.enterDepot("放出");
+                return;
+            }
             if (m && night && here < HIGASHI_STABLE_MAX["放出"] && (here === 0 || !passing)) {
                 /* おおさか東線の列車は 2番 (久宝寺方面)・3番 (大阪方面) にしか着けないので、夜を明かす編成は渡り線で
                    1番 (学研都市線の上り。実物も放出止まりの1本が1番で夜を明かす) へ移す。1番が埋まっていれば 2番 */
@@ -536,6 +616,7 @@ function higashiOwnsTurn(t, st) {
 (function () {
     const prev = Train.prototype.enterDepot;
     Train.prototype.enterDepot = function (stName) {
+        if (stName === "放出" && this.higashiHanatenDepot) { this.higashiHanatenDepot = false; return prev.call(this, stName); }
         if (higashiOwnsTurn(this, stName)) {
             this.nextAction = "depot";
             this.state = "turning_back";
@@ -603,6 +684,11 @@ function higashiOwnsTurn(t, st) {
     const prevHold = Train.prototype.checkHold;
     Train.prototype.checkHold = function (isStarting) {
         if (isStarting && this.higashiSlot && higashiOnLine(this)) return prevHold.call(this, false);
+        /* ★2026-12 総点検: 久宝寺の 3番 (下り副本線) に居る大和路線の下りは、後ろから来る直通快速 (大阪行き) を待避して待たない。
+             直通快速がおおさか東線へ入れるのは 3番だけ (八尾方の下り本線 → 3番 の片渡り。配線略図 939・953) なので、
+             3番で待つと直通快速も後ろの列車も動けなくなった (種 20260922 の 8:05〜8:24。1761K が 3番で 18分待ち)。 */
+        if (this.trackId === "Yamatoji_Down" && !this.higashiRapid && platformLabelOf("久宝寺", this.trackId, this.lane) === "3" &&
+            yjBlockName(this.game, this) === "久宝寺" && higashiRapidApproachingKyuhoji(this.game)) return false;
         return prevHold.call(this, isStarting);
     };
     /* おおさか東線の中に居る列車に、おおさか東線で着けない行先 (本線の駅など) が付いたら直す */

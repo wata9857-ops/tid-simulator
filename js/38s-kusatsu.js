@@ -67,8 +67,22 @@ const KUSATSU_TT_UP = [
 const KUSATSU_KYOTO_AT_KUSATSU = { "16:23": "16:53", "16:50": "17:20", "17:33": "18:10", "18:03": "18:33", "19:33": "20:05" };
 /* 網干の 8両が受け持つ列車 (始発駅 発時刻) */
 const KUSATSU_ABOSHI_RUNS = ["草津 23:09", "柘植 6:37", "柘植 6:49"];
-/* 夜に駅のホームで泊まれる本数 (柘植は北側の留置線3本を持っていないのでホーム2線まで) */
+/* 夜に駅のホームで泊まれる本数。★2026-12: 柘植は北側の留置線3本 (配線略図 951。SIDINGS["柘植"]) を本物の線路にした。
+   ホームで留置を始めた編成は空いていれば留置線へ入るので、柘植はホーム2線 + 留置線3本まで夜を明かせる */
 const KUSATSU_STABLE_MAX = { "柘植": 2, "貴生川": 2, "草津": 1 };
+(function () {
+    const idx = lineStationIdx("kusatsu", "柘植");
+    if (idx === undefined || SIDINGS["柘植"]) return;
+    SIDINGS["柘植"] = { id: "Tsuge", name: "留置線 (北側)", pos: idx * UNITS_PER_STATION + 1, side: "L",
+                       from: ["Kusatsu_Up", "Kusatsu_Down"], labels: ["3", "2"], lanes: 3, stable: true,
+                       rows: ["Kusatsu_Up", "Kusatsu_Down"], ref: "スクリーンショット (951)" };
+    TRACKS.push({ id: "Sid_Tsuge", label: "柘植 留置線", dir: 0, type: "siding", siding: "柘植" });
+    const prevLayout = TrackManager.prototype.initLayout;
+    TrackManager.prototype.initLayout = function () {
+        prevLayout.call(this);
+        if (this.trackY["Kusatsu_Down"] !== undefined) this.trackY["Sid_Tsuge"] = this.trackY["Kusatsu_Down"];
+    };
+})();
 const KUSATSU_TERMINALS = ["草津", "貴生川", "柘植"];
 
 const _kusMin = (s) => { if (!s || s === "-") return null; const [h, m] = s.split(":").map(Number); return h * 60 + m; };
@@ -236,6 +250,7 @@ function kusatsuStable(t, s, stName, initial) {
     t.serviceChange = null; t.nextAction = "turnback";
     t.state = "waiting_start"; t.timer = Math.max(60, s.at - g.currentTime);
     t.hasDeparted = false; t.hasStoppedAtCurrent = false; t.isFinalStop = false; t.stuckTime = 0; t.delayTime = 0;
+    if (SIDINGS[stName] && SIDINGS[stName].stable && !isSidingTrack(t.trackId)) t.turnbackAt = stName;   // 柘植: 北側の留置線へ
     g.ops.stats.stabled = (g.ops.stats.stabled || 0) + 1;
     if (!initial) g.ui.updateBanner(`【夜間留置】${oldNo} は ${stName}駅 (草津線) で運用を終え、編成 ${t.vehicles.map(v => v.fullId).join("+")} は` +
                                     `${stabledPlatformLabel(t)}で朝まで留置します (翌朝 ${stabledClock((s.at / 3600) % 24)} 発 ${s.no} に充当)。`, "banner-blue");

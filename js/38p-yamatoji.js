@@ -204,7 +204,10 @@ Object.assign(STATION_PLATFORM_USE, {
     "柏原":   { "普通": { normal: ["2", "4", "3"], evening: ["2", "3", "4"] },
                 "快速": { normal: ["下通", "4", "2", "3"] }, "回送": { normal: ["下通", "4", "2", "3"] } },
     "王寺":   { "普通": { normal: ["3", "1", "2"] }, "快速": { normal: ["1", "2", "3"] }, "回送": { normal: ["3", "1", "2"] } },
-    "奈良":   { "普通": { normal: ["5", "2", "3", "4", "1"] }, "快速": { normal: ["5", "2", "4", "3", "1"] } }
+    /* ★2026-12: 奈良の下り (木津方から来て王寺方へ出る列車。奈良支所からの出区も) は 2番・1番を先に使い、
+         3・4番 (3方向に出られる中線) を折り返す列車に空けておく。以前は 2番の次が 4・3番で、奈良始発の発車待ちが
+         3・4番をふさぎ、木津方から来た奈良止まり (奈良線など) が奈良の手前で 10分以上止まっていた */
+    "奈良":   { "普通": { normal: ["5", "2", "1", "3", "4"] }, "快速": { normal: ["5", "2", "1", "4", "3"] } }
 });
 /* 奈良止まり・王寺止まり・柏原止まり (そこで折り返す列車) は、折り返して出られる番線に入れる
    (奈良は 3・4番、王寺は 3番、柏原は 3番)。奈良線・学研都市線から奈良へ来る列車も同じ */
@@ -212,6 +215,45 @@ Object.assign(STATION_PLATFORM_USE, {
    JR難波・柏原は王寺へ回送する (着発線を長くふさがない) */
 const YJ_TURN_WAIT = { "JR難波": 25 * 60, "王寺": 14 * 60, "奈良": 22 * 60, "柏原": 22 * 60 };
 const YJ_TURN_LANES = { "奈良": ["4", "3"], "王寺": ["3", "2"], "柏原": ["3"] };
+
+/* ------------------------------------------------------------------ 引上線・電留線 (2026-12 総点検。配線略図.net 関西本線 952・953・955)
+   描くだけの印 (TID_JUNCTIONS の stubs) ではなく、列車が実際に入る線路 (js/03-stations.js の SIDINGS・Sid_<id>。js/35-sidings.js)。
+   折り返しの待ちが長い列車・その駅で運用を終えて次の始発を待つ列車が入り、発車の 2分前にホームへ戻る。
+     JR難波 … 1番・4番の奥の引上線 2本 (955)
+     王寺   … 中線 2本 (1番と 2番のあいだ) と王寺派出所の電留線 (8〜14番・区1〜9)・上引・下引 (953)。
+              線路図では 10本ぶんの1つの線として描く (派出所の構内図は無い)
+     奈良   … 郡山方の上下本線のあいだの引上線 1本 (952)。3・4番 (中線) で折り返す列車が入る */
+const YJ_SIDINGS = {
+    "JR難波": { id: "JRNamba", name: "引上線 (1・4番の奥)", side: "R", off: -1, labels: ["1", "4"], lanes: 2, ref: "スクリーンショット (955)" },
+    "王寺":   { id: "Oji", name: "電留線・中線 (王寺派出所)", side: "L", off: 1, labels: ["1", "2", "3"], lanes: 10, ref: "スクリーンショット (953)" },
+    "奈良":   { id: "NaraPull", name: "引上線 (郡山方)", side: "R", off: -1, labels: ["3", "4"], lanes: 1, ref: "スクリーンショット (952)" }
+};
+for (const st in YJ_SIDINGS) {
+    const d = YJ_SIDINGS[st], idx = lineStationIdx("yamatoji", st);
+    if (idx === undefined || SIDINGS[st]) continue;
+    SIDINGS[st] = { id: d.id, name: d.name, pos: idx * UNITS_PER_STATION + d.off, side: d.side,
+                    from: ["Yamatoji_Up", "Yamatoji_Down"], labels: d.labels, lanes: d.lanes,
+                    rows: ["Yamatoji_Up", "Yamatoji_Down"], ref: d.ref };
+    TRACKS.push({ id: "Sid_" + d.id, label: st + " " + d.name, dir: 0, type: "siding", siding: st });
+}
+(function () {
+    const prevLayout = TrackManager.prototype.initLayout;
+    TrackManager.prototype.initLayout = function () {
+        prevLayout.call(this);
+        for (const st in YJ_SIDINGS) {
+            if (this.trackY["Yamatoji_Up"] !== undefined) this.trackY["Sid_" + YJ_SIDINGS[st].id] = this.trackY["Yamatoji_Up"];
+        }
+    };
+})();
+/** 駅の引上線・電留線に空きがあるか */
+function yjSidingFree(g, st) {
+    const sd = SIDINGS[st];
+    if (!sd || !YJ_SIDINGS[st]) return false;
+    const b = (g.trackMgr.blocks[sidingTrackId(st)] || [])[sd.pos];
+    return !!(b && b.lanes.some(x => x === null));
+}
+/* 引上線・電留線で待てる長さ (秒)。これより先の枠しか無ければ、これまでどおり (JR難波は王寺へ回送・王寺は線路図の外の電留線) */
+const YJ_SIDING_WAIT = { "JR難波": 90 * 60, "王寺": 6 * 3600, "奈良": 40 * 60 };
 (function () {
     const prev = Train.prototype.findFreeLane;
     Train.prototype.findFreeLane = function (block, toTrack) {
@@ -221,6 +263,13 @@ const YJ_TURN_LANES = { "奈良": ["4", "3"], "王寺": ["3", "2"], "柏原": ["
             !(st === "柏原" && this.dir !== 1)) {
             for (const lb of YJ_TURN_LANES[st]) {
                 const l = stationLaneIndexOf(st, tid, lb);
+                if (l >= 0 && l < block.lanes.length && block.lanes[l] === null) return l;
+            }
+            /* ★2026-12: 奈良の 3・4番がふさがっているときは、郡山方から来た奈良止まりは 5番 (上り本線) に入る
+                 (5番は郡山方からの入線と木津方への発車だけができる。折り返さずに佐保 (奈良支所) へ入る。executeTurnBack)。
+                 以前は 5番が空いていても 3・4番が空くまで奈良の手前で待ち、後ろの列車が郡山方で詰まっていた */
+            if (st === "奈良" && tid === "Yamatoji_Up") {
+                const l = stationLaneIndexOf(st, tid, "5");
                 if (l >= 0 && l < block.lanes.length && block.lanes[l] === null) return l;
             }
             return -1;
@@ -380,6 +429,22 @@ function yjHide(t, poolName, readyAt) {
         if (!st) return prev.call(this);
         // 天王寺の環状線ホーム
         if (/^Loop/.test(this.trackId) && st === "天王寺") {
+            /* ★2026-12: 環状線ホームの新今宮方の引上線 (SIDINGS["天王寺 環状線"]。js/38n-loop.js) が空いていれば、
+                 次の環状線ホーム発の枠を受け持ち、本当に引上線へ入ってから 11番へ戻る (14番着 → 引上線 → 11番発)。
+                 空いていないときだけ、これまでどおり線路図の外で待つ (yjHide) */
+            const upTrack = yjLoopUpTrack();
+            const sk = sidingKeyOf("天王寺", this.trackId);
+            const sb = sk ? (g.trackMgr.blocks[sidingTrackId(sk)] || [])[SIDINGS[sk].pos] : null;
+            if (sb && sb.lanes.indexOf(null) >= 0 && typeof loopSwitchTrack === "function") {
+                const s = sp.yjNextSlot("天王寺", 1, 6 * 60, 50 * 60);
+                if (s && s.track === upTrack && loopSwitchTrack(this, upTrack)) {
+                    const old = this.trainNo;
+                    yjTakeSlot(this, s, "天王寺");
+                    this.turnbackAt = "天王寺";
+                    g.ui.updateBanner(`【大和路線】${old} は天王寺 (環状線ホーム) に着き、引上線に入って ${this.trainNo} になります。`, "banner-blue");
+                    return;
+                }
+            }
             const pool = (sp.yjPools && sp.yjPools["天王寺"]) || [];
             if (pool.length < YJ_TENNOJI_SIDING_MAX) {
                 g.ui.updateBanner(`【大和路線】${this.trainNo} は天王寺 (環状線ホーム) に着き、引上線に入ります。`, "banner-blue");
@@ -391,6 +456,10 @@ function yjHide(t, poolName, readyAt) {
             return;
         }
         if (!isYamatojiTrack(this.trackId)) return prev.call(this);
+        // 奈良の 5番 (上り本線) に着いた奈良止まりは王寺方へ折り返せない (5番からは木津方へしか出られない) … 佐保 (奈良支所) へ
+        if (st === "奈良" && this.dir === 1 && DEPOTS["平城山"] && platformLabelOf("奈良", this.trackId, this.lane) === "5") {
+            this.yjToKaiso("平城山", st); return;
+        }
         if (st === "JR難波" || st === "王寺" || st === "奈良" || st === "柏原") {
             const dir = -this.dir;
             let s = null, departAt = null;
@@ -402,11 +471,17 @@ function yjHide(t, poolName, readyAt) {
                 const max = YJ_TURN_WAIT[st];
                 const local = this.yjKind === "local";
                 s = sp.yjNextSlot(st, dir, 240, max, x => (x.kind === "local") === local) || sp.yjNextSlot(st, dir, 240, max);
+                /* 引上線・電留線に空きがあれば、もっと先の枠まで待てる (ホームは引上線へ入って空ける。js/35-sidings.js) */
+                if (!s && YJ_SIDING_WAIT[st] && yjSidingFree(g, st)) {
+                    s = sp.yjNextSlot(st, dir, 240, YJ_SIDING_WAIT[st], x => (x.kind === "local") === local) ||
+                        sp.yjNextSlot(st, dir, 240, YJ_SIDING_WAIT[st]);
+                }
             }
             if (s) {
                 if (!g.ops.moveToOppositeTrack(this, st, dir)) { this.timer = 30; return; }
                 const old = this.trainNo;
                 yjTakeSlot(this, s, st, departAt);
+                if (SIDINGS[st] && YJ_SIDINGS[st] && !isSidingTrack(this.trackId)) this.turnbackAt = st;   // 待ちが長ければ引上線・電留線へ
                 g.ui.updateBanner(`【大和路線】${old} は${st}で折り返し、${this.trainNo} (${YJ_KIND_NAME[s.kind]} ${s.dest === "京橋" ? "大阪環状線" : s.dest}行き) になります。`, "banner-blue");
                 return;
             }

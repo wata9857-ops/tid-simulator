@@ -179,11 +179,18 @@ Object.assign(STATION_PLATFORM_RULES, {
    docs/data/yamatoji-haisen.md (配線略図の書き起こし) から。Yamatoji_Up (画面の右・dir 1) が上り (王寺・奈良方面)。
    番線は 上り側 (Yamatoji_Up) を先に書く。ホームの無い線 (平野・柏原の下り本線) は lanes を false にして「下通」と呼ぶ。
    今宮・新今宮・天王寺 (環状線の担当)・木津 (奈良線の担当) はここに書かない。
+     ★2026-12 総点検: 配線略図.net 関西本線 (スクリーンショット(952)〜(955)。木津〜JR難波の全駅が載っている) と
+       各駅の Wikipedia ののりば表で全駅を突き合わせた (docs/data/audit-newlines.md)。
      2面2線 (停留所) … 1番が上り (王寺・奈良方面)。法隆寺だけ 1番が下り
-                        (高井田・河内堅上・三郷は のりば番号の資料が無い。ほかの駅にならって 1番を上りにした)
-     JR難波 … 地下・島式2面4線の終点 (通過式)。1・2番 主に普通、3・4番 主に快速。上下で番線を共有する (今宮方に両渡り)
-     平野   … 2番 上り本線・3番 上り副本線 (島式) / 下り本線 (ホームの無い通過線) / 1番 下り副本線 (単式)
-     久宝寺 … 島式2面4線 (乗り換え駅なので番線の表は MERGED_STATIONS。八尾方に 2番↔3番 の渡り線)
+                        (高井田・河内堅上・三郷も Wikipedia ののりば表で 1番 = 上り・2番 = 下り と確かめた。2026-12)
+     JR難波 … 地下・島式2面4線の終点 (通過式)。1・2番 主に普通、3・4番 主に快速。上下で番線を共有する
+              (今宮方に両渡り (シーサス) と内側2線のあいだの両渡り。1番・4番の奥が引上線 (955))
+     平野   … 図の上 (Super-TID の上 = 上り側) から 3番 上り副本線・2番 上り本線 (島式) / 下り本線 (ホームの無い通過線) /
+              1番 下り副本線 (単式)。★上り線と下り線をつなぐ渡り線は無い (954)。待避はできるが折り返せない。
+              貨物線 (正覚寺(信)方・百済(タ)方) は上り側 (3番の外) につながる
+              (★以前は ["2","3",…] で 上り本線を外側に描いていた。図では 3番 (副本線) が外側)
+     久宝寺 … 島式2面4線 (乗り換え駅なので番線の表は MERGED_STATIONS)。上り線と下り線は八尾方の引上線 (3番の延長) を
+              通してだけつながる (2番 → 引上線 → 3番。図939・953)。1↔2・3↔4 の片渡りは両端にある
      柏原   … 4番 上り本線・3番 上り待避線 (天王寺方から来た柏原止まりの折り返し) / 下り本線 (ホームなし)・2番 下り待避線
      王寺   … 1番 上り本線 / 2番 下り本線 / 3番 上下副本線 (JR難波からの普通の折り返し)。4・5番は和歌山線 (線路図の外)。
               上下で番線を共有し、どの線路からどの番線へ入れるかは STATION_ROUTES
@@ -191,13 +198,15 @@ Object.assign(STATION_PLATFORM_RULES, {
 Object.assign(STATION_PLATFORM_RULES, {
     "JR難波": { labels:["1","2","3","4"], lanes:[true,true,true,true] },
     "東部市場前": { labels:["1","2"], lanes:[true,true] },
-    "平野": { labels:["2","3","下通","1"], lanes:[true,true,false,true] },
+    "平野": { labels:["3","2","下通","1"], lanes:[true,true,false,true] },
     "加美": { labels:["1","2"], lanes:[true,true] },
     "八尾": { labels:["1","2"], lanes:[true,true] }, "志紀": { labels:["1","2"], lanes:[true,true] },
     "柏原": { labels:["4","3","下通","2"], lanes:[true,true,false,true] },
     "高井田": { labels:["1","2"], lanes:[true,true] }, "河内堅上": { labels:["1","2"], lanes:[true,true] },
     "三郷": { labels:["1","2"], lanes:[true,true] },
-    "王寺": { labels:["1","2","3"], lanes:[true,true,true] },
+    /* 王寺 (配線略図 953): Super-TID の上から 1番 (単式・上り本線) / 中線2本 (電留線) / 2番 (下り本線)・島式・3番 (上下副本線) /
+       4番 (和歌山線副本線)・島式・5番 (和歌山線着発線)。中線と王寺派出所の電留線は引上線・電留線 (SIDINGS["王寺"]) で持つ */
+    "王寺": { labels:["1","2","3","4","5"], lanes:[true,true,true,true,true] },
     "法隆寺": { labels:["2","1"], lanes:[true,true] }, "大和小泉": { labels:["1","2"], lanes:[true,true] },
     "郡山": { labels:["1","2"], lanes:[true,true] },
     "奈良": { labels:["5","4","3","2","1"], lanes:[true,true,true,true,true] },
@@ -702,6 +711,21 @@ function sidingOfTrack(trackId) {
     return trk && trk.siding ? trk.siding : null;
 }
 function sidingTrackId(stName) { return SIDINGS[stName] ? "Sid_" + SIDINGS[stName].id : null; }
+/**
+ * 駅 stName で、線路 trackId の列車が使う引上線の SIDINGS のキー (無ければ null)。
+ * ★2026-12: 本線と同じ名前の駅にある新線の引上線 (大阪・京橋・天王寺の環状線ホームの引上線) は、
+ *   キーを「大阪 環状線」のように別の名前にして、駅名を定義の station に持つ (番線の表の「京都 嵯峨野線」と同じやり方)。
+ *   trackId を渡すと、その線路から入れる引上線 (from に trackId がある) だけを返す。
+ */
+function sidingKeyOf(stName, trackId) {
+    if (!stName || typeof SIDINGS === "undefined") return null;
+    const fits = (sd) => !trackId || sd.from.indexOf(trackId) >= 0;
+    if (SIDINGS[stName] && fits(SIDINGS[stName])) return stName;
+    for (const k in SIDINGS) if (SIDINGS[k].station === stName && fits(SIDINGS[k])) return k;
+    return null;
+}
+/** 引上線のキーから、それがある駅の名前 */
+function sidingStationOf(key) { return (SIDINGS[key] && SIDINGS[key].station) || key; }
 
 /* ------------------------------------------------------------------ 単線区間
 
@@ -1457,7 +1481,7 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
     /* ---- 大和路線 (docs/data/yamatoji-haisen.md)。番線の並びは STATION_PLATFORM_RULES の大和路線の表と同じ */
     else if (stationBranchLine(stationName) === "yamatoji" && !STATION_PLATFORM_RULES[stationName].provisional) {
         const n = rule.labels.length;
-        if (stationName === "王寺") yPositions = [upOutY, downOutY - 15, downOutY + 15];
+        if (stationName === "王寺") yPositions = [upOutY, downOutY - 15, downOutY + 15, downOutY + 40, downOutY + 65];
         else if (stationName === "奈良") yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15, downOutY + 40];
         else if (stationName === "平野" || stationName === "柏原") yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15];
         else if (n === 4) yPositions = [upOutY - 15, upOutY + 15, downOutY - 15, downOutY + 15];
@@ -2342,12 +2366,13 @@ const STATION_ROUTES = {
         arrive: { Down_Out: ["1", "2"], Up_Out: ["2", "3", "上待"] },   // 京都方から来た上りは中線 (2番) を先に (野洲止まりはそこで折り返す)
         depart: { Down_Out: ["1", "2"], Up_Out: ["3", "2", "上待"] }
     },
-    /* 大和路線 王寺 (docs/research/yamatoji.md)。1番 上り本線・2番 下り本線・3番 上下副本線。
-         JR難波から来た普通は 3番に着いて折り返す (上り本線から下り本線を横切って入る)。
-         4・5番 (和歌山線) は線路図の外なので持たない */
+    /* 大和路線 王寺 (docs/research/yamatoji.md・配線略図 953)。1番 上り本線・2番 下り本線・3番 上下副本線・
+         4番 和歌山線副本線・5番 和歌山線着発線。JR難波から来た普通は 3番に着いて折り返す (上り本線から下り本線を横切って入る)。
+         大和路線の下りは一部 4番から出る (Wikipedia 王寺駅)。5番は和歌山線の列車だけ (和歌山線は線路図の外なので使わない)。
+         ★2026-12 総点検: 以前は 1〜3番だけだった。中線2本と王寺派出所の電留線は SIDINGS["王寺"] (列車が入って留置・折り返しに使う) */
     "王寺": {
-        arrive: { Yamatoji_Up: ["1", "3"], Yamatoji_Down: ["2", "3"] },
-        depart: { Yamatoji_Up: ["1", "3"], Yamatoji_Down: ["2", "3"] }
+        arrive: { Yamatoji_Up: ["1", "3"], Yamatoji_Down: ["2", "3", "4"] },
+        depart: { Yamatoji_Up: ["1", "3"], Yamatoji_Down: ["2", "3", "4"] }
     },
     /* 大和路線 奈良。3・4番は3方向 (木津方・王寺方・桜井線) すべてに入って出られる。
          1・2番は木津方からの入線と王寺方への発車だけ、5番は王寺方からの入線と木津方への発車だけ */
@@ -2750,7 +2775,8 @@ const STATION_REVERSE_BY_CROSSOVER = {
     "道場":     [["Fukuchi_Up", "Fukuchi_Down"]],
     "新三田":   [["Fukuchi_Up", "Fukuchi_Down"]],
     // ---- JR東西線・片町線
-    "京橋":     [["Tozai_Up", "Tozai_Down"]],
+    "京橋":     [["Tozai_Up", "Tozai_Down"],
+                 ["LoopE_Up", "LoopE_Down"]],   // 環状線: 大阪城公園方の中の線 (引上線・森ノ宮支所の入出区線) で上下がつながる (941)
     "放出":     [["Tozai_Up", "Tozai_Down"]],
     // ---- 学研都市線 放出〜木津 (スクリーンショット(726)〜(728).png)
     "徳庵":     [["Tozai_Up", "Tozai_Down"]],    // 放出方に片渡り
@@ -2770,7 +2796,7 @@ const STATION_REVERSE_BY_CROSSOVER = {
     "柘植":     [["Kusatsu_Up", "Kusatsu_Down"]],                                     // 草津方に 3番↔2番 の両渡り
     // ---- 大和路線 (docs/data/yamatoji-haisen.md・docs/research/yamatoji.md)
     "JR難波":   [["Yamatoji_Up", "Yamatoji_Down"]],                              // 今宮方に両渡り (行き止まりの通過式)
-    "久宝寺":   [["Yamatoji_Up", "Yamatoji_Down"]],                              // 八尾方に 2番↔3番 の渡り線
+    "久宝寺":   [["Yamatoji_Up", "Yamatoji_Down"]],                              // 八尾方の引上線 (3番の延長) を通して 2番 → 3番 (939・953)
     "柏原":     [["Yamatoji_Up", "Yamatoji_Down"]],                              // 3番 (上り待避線) から天王寺方へ出る
     "王寺":     [["Yamatoji_Up", "Yamatoji_Down"], ["Yamatoji_Up", "Yamatoji_Down"]],   // 3番 (上下副本線) が両端で上下本線につながる
     "奈良":     [["Yamatoji_Up", "Yamatoji_Down"], ["Yamatoji_Up", "Yamatoji_Down"]]    // 3・4番は両端で上下本線につながる
@@ -2831,7 +2857,8 @@ const STATION_ARRIVAL_CROSSOVER = {
     "祝園": { up: true, down: false },
     /* 嵯峨野線 … 渡り線は京都方ののど (下り列車が入ってくる側) だけ。園部は両方 */
     "嵯峨嵐山": { up: false, down: true }, "亀岡": { up: false, down: true }, "園部": { up: true, down: true },
-    /* 大和路線 … 久宝寺は八尾方 (下り列車が入ってくる側) の 2番↔3番、柏原は天王寺方 (上り列車が入ってくる側) の 3番からの渡り線 */
+    /* 大和路線 … 久宝寺は八尾方 (下り列車が入ってくる側) の引上線を通す 2番↔3番 (1つの駅なので実際は MERGED_STATIONS の進路で決まる)、
+       柏原は天王寺方 (上り列車が入ってくる側) の 3番からの渡り線 */
     "JR難波": { up: false, down: true }, "久宝寺": { up: false, down: true }, "柏原": { up: true, down: false },
     "王寺": { up: true, down: true }, "奈良": { up: true, down: true }
 };
@@ -2909,7 +2936,9 @@ const STATION_CROSSOVER_THROAT = {
     "宝塚": { up: "d", down: "a", via: ["2"] }, "道場": { up: "", down: "a" }, "新三田": { up: "", down: "ad" },
     "京橋": { up: "ad", down: "ad" }, "放出": { up: "ad", down: "ad" }, "徳庵": { up: "a", down: "" },
     "四条畷": { up: "ad", down: "d" }, "長尾": { up: "ad", down: "a" }, "松井山手": { up: "ad", down: "d" },
-    // 大和路線 … 久宝寺は八尾方から来た下りが 3番→2番 へ渡れる。柏原は 3番で向きを変えた列車が天王寺方へ渡って出る
+    /* 大和路線 … 柏原は 3番で向きを変えた列車が天王寺方へ渡って出る。
+       久宝寺は1つの駅 (番線を共有) なので、この表は使われない (crossoverThroatAllows が先に true を返す)。
+       実物は八尾方の引上線 (3番の延長) を通して 2番 → 3番 へ移る形 (939・953) */
     "久宝寺": { up: "", down: "a" }, "柏原": { up: "d", down: "" }
 };
 
@@ -2946,7 +2975,7 @@ function mustCrossOnArrival(stName, dir) {
     const own = dir === 1 ? "Up_In" : "Down_In";
     if (!STATION_CROSSOVER_THROAT[stName] || crossoverThroatAllows(stName, own, "depart")) return false;
     if (!crossoverThroatAllows(stName, own, "arrive")) return false;
-    if (typeof SIDINGS !== "undefined" && SIDINGS[stName]) return false;
+    if (typeof SIDINGS !== "undefined" && sidingKeyOf(stName)) return false;
     if (typeof stationDrawUpTracks === "function" && stationDrawUpTracks(stName).length) return false;
     return true;
 }
@@ -2976,7 +3005,8 @@ const STATION_NO_REVERSE_NOTE = {
     "向日町":     "島式2面4線。同じ向きどうしの渡り線だけ。折り返しは向日町操へ入る (画像694)",
     "茨木":       "島式2面4線＋上下の待避線。上下をつなぐ渡り線が無い (画像695)",
     "竜野":       "島式1面2線＋下りの待避線。上下をつなぐ渡り線が無い (画像725)",
-    "住道":       "島式2面4線。待避線だけで上下をつなぐ渡り線が無い (画像727)"
+    "住道":       "島式2面4線。待避線だけで上下をつなぐ渡り線が無い (画像727)",
+    "平野":       "2面3線＋下りの通過線。1番 (下り副本線) と 3番 (上り副本線) は同じ向きの本線にしかつながらない。上下をつなぐ渡り線が無い (配線略図.net 関西本線 954)"
 };
 
 /**
@@ -3031,7 +3061,7 @@ function canReverseAtDir(stName, dir) {
     if (STATION_REVERSE_SINGLE_LINE[stName] || STATION_REVERSE_BY_DRAWUP[stName]) return true;
     if (typeof stationDrawUpTracks === "function" && stationDrawUpTracks(stName).length) return true;
     if (typeof DEPOTS !== "undefined" && DEPOTS[stName]) return true;
-    if (typeof SIDINGS !== "undefined" && SIDINGS[stName]) return true;
+    if (typeof SIDINGS !== "undefined" && sidingKeyOf(stName)) return true;
     // ★のどの渡り線が、着いても (反対側のホームへ入る) 発車でも (ホームで向きを変える) 渡れない形なら折り返せない
     const own = dir === 1 ? "Up_In" : "Down_In";
     if (STATION_CROSSOVER_THROAT[stName] && !crossoverThroatAllows(stName, own, "arrive") &&
