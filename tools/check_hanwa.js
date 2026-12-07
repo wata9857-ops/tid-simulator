@@ -21,6 +21,62 @@ head('線区・番線');
     const lab = (st, tid) => { const b = stationBlockOn(g, tid, st); return b ? b.lanes.map((x, l) => platformLabelOf(st, tid, l)).join(',') : '-'; };
     ok('和泉府中: 下り 2(本線)・1、上り 3(本線)・4', lab('和泉府中', 'Hanwa_Up') === '2,1' && lab('和泉府中', 'Hanwa_Down') === '3,4',
        lab('和泉府中', 'Hanwa_Up') + ' / ' + lab('和泉府中', 'Hanwa_Down'));
+    /* 配線図どおりか (略図 943〜947・Wikipedia 各駅ののりば。js/38o-hanwa.js の HANWA_PLATFORMS)
+       下り = Hanwa_Up の番線 (本線が先)、上り = Hanwa_Down、P = ホームのある番線、X = 上下の渡り線の数 (STATION_REVERSE_BY_CROSSOVER) */
+    const TWO_DN1 = ['美章園', '南田辺', '長居', '我孫子町', '浅香', '三国ケ丘', '百舌鳥', '津久野', '富木', '北信太', '信太山',
+                     '久米田', '下松', '和泉橋本', '東佐野', '新家', '和泉鳥取'];
+    const TWO_UP1 = ['堺市', '山中渓', '六十谷', '紀伊中ノ島'];
+    const SPEC = {};
+    TWO_DN1.forEach(n => { SPEC[n] = { dn: '1', up: '2', P: '1,2', X: 0 }; });
+    TWO_UP1.forEach(n => { SPEC[n] = { dn: '2', up: '1', P: '2,1', X: 0 }; });
+    Object.assign(SPEC, {
+        '鶴ケ丘': { dn: '3,4', up: '2,1', P: '3,4,2,1', X: 0 },
+        '杉本町': { dn: '3,4', up: '1,2', P: '4,2', X: 1 },
+        '上野芝': { dn: '下通,1', up: '上通,2', P: '1,2', X: 0 },
+        '和泉府中': { dn: '2,1', up: '3,4', P: '2,1,3,4', X: 1 }, '東岸和田': { dn: '2,1', up: '3,4', P: '2,1,3,4', X: 1 },
+        '東貝塚': { dn: '2,1', up: '3,4', P: '2,1,3,4', X: 1 }, '熊取': { dn: '2,1', up: '3,4', P: '2,1,3,4', X: 2 },
+        '長滝': { dn: '3,4', up: '2,1', P: '3,4,2,1', X: 0 }, '和泉砂川': { dn: '3,4', up: '2,1', P: '3,4,2,1', X: 2 },
+        '紀伊': { dn: '2,1', up: '3,4', P: '2,1,3,4', X: 1 }
+    });
+    const bad = [];
+    for (const n in SPEC) {
+        const s = SPEC[n];
+        const d = lab(n, 'Hanwa_Up'), u = lab(n, 'Hanwa_Down');
+        const P = [];
+        ['Hanwa_Up', 'Hanwa_Down'].forEach(tid => { const b = stationBlockOn(g, tid, n); if (b) b.lanes.forEach((x, l) => { if (isPlatformLane(n, tid, l)) P.push(platformLabelOf(n, tid, l)); }); });
+        const X = (STATION_REVERSE_BY_CROSSOVER[n] || []).length;
+        if (d !== s.dn || u !== s.up || P.join(',') !== s.P || X !== s.X) bad.push(n + ' 下り' + d + ' 上り' + u + ' ホーム' + P.join(',') + ' 渡り' + X);
+    }
+    ok('途中駅の番線・ホーム・渡り線が配線図どおり (' + Object.keys(SPEC).length + '駅)', bad.length === 0, bad.join(' / '));
+    // 待避駅: 普通は待避線 (外側)、快速・特急は本線 (内側) から
+    const useBad = ['鶴ケ丘', '和泉府中', '東岸和田', '東貝塚', '熊取', '長滝', '和泉砂川', '紀伊', '杉本町', '上野芝'].filter(n => {
+        const U = STATION_PLATFORM_USE[n];
+        if (!U) return true;
+        const mainDn = SPEC[n].dn.split(',')[0], sideDn = SPEC[n].dn.split(',')[1];
+        return U['普通'].normal[0] !== sideDn || U['快速'].normal[0] !== mainDn || U['特急'].normal[0] !== mainDn;
+    });
+    ok('待避駅で 普通は待避線・快速と特急は本線 (STATION_PLATFORM_USE)', useBad.length === 0, useBad.join(','));
+    // 1つの駅 (天王寺・鳳・日根野) と終点
+    const ml = (st) => (MERGED_TABLES[st] || { labels: [] }).labels.join(',');
+    const tnHead = ['1', '2・3', '4・5', '6・7', '8・9'];
+    ok('天王寺の阪和線ホームは頭端の5線 (1 / 2・3 / 4・5 / 6・7 / 8・9)', tnHead.every(l => MERGED_TABLES['天王寺'].labels.indexOf(l) >= 0) &&
+       MERGED_TABLES['天王寺'].labels.filter(l => MERGED_TABLES['天王寺'].owner[l] === 'hanwa').length === 5, ml('天王寺'));
+    const ord = (st) => { const m = MERGED_STATIONS[st].lines.hanwa; return m.up.concat(m.down.slice().reverse()).join(','); };
+    ok('鳳: 東から 1・2 (下り本線)・3・4 (上り本線)、5 羽衣線。上りは 4・3・2 に入れる', ml('鳳') === '1,2,4,3,5' && ord('鳳') === '1,2,3,4' &&
+       STATION_ROUTES['鳳'].arrive.Hanwa_Down.join(',') === '4,3,2' && STATION_ROUTES['鳳'].arrive.Hanwa_Up.join(',') === '2,1,3' &&
+       (STATION_REVERSE_BY_CROSSOVER['鳳'] || []).length === 2, ml('鳳') + ' / ' + ord('鳳'));
+    ok('日根野: 東から 1・2 (下り本線)・3・4 (上り本線)。関西空港へは 1〜3、関西空港からは 3・4', ord('日根野') === '1,2,3,4' &&
+       STATION_ROUTES['日根野'].arrive.Kanku_Down.join(',') === '3,4' && STATION_ROUTES['日根野'].depart.Kanku_Up.join(',') === '1,2,3' &&
+       (STATION_REVERSE_BY_CROSSOVER['日根野'] || []).length === 2, ord('日根野'));
+    ok('和歌山: 阪和線の 1・2・3・4・5番 (5線3ホーム)。りんくうタウン JR 2・3番 (関西空港方に片渡り)・東羽衣 1線',
+       lab('和歌山', 'Hanwa_Up').split(',').sort().join(',') === '1,2,3,4,5' && lab('りんくうタウン', 'Kanku_Up') === '2' && lab('りんくうタウン', 'Kanku_Down') === '3' &&
+       (STATION_REVERSE_BY_CROSSOVER['りんくうタウン'] || []).length === 1 && lab('東羽衣', 'Hagoromo_Up') === 'のりば');
+    if (typeof TID_JUNCTIONS !== 'undefined') {
+        const tidX = (n) => (TID_JUNCTIONS[n] && TID_JUNCTIONS[n].crossovers || []).length;
+        const tb = Object.keys(SPEC).concat(['鳳', '日根野']).filter(n => tidX(n) < Math.min(1, (STATION_REVERSE_BY_CROSSOVER[n] || []).length) ||
+                                                                       (tidX(n) > 0 && !(STATION_REVERSE_BY_CROSSOVER[n] || []).length));
+        ok('Super-TID の渡り線 (TID_JUNCTIONS) と方転の表が合う', tb.length === 0, tb.join(','));
+    }
     ok('杉本町: 本線 (1・3番) にホームが無い', !isPlatformLane('杉本町', 'Hanwa_Up', 0) && isPlatformLane('杉本町', 'Hanwa_Up', 1) &&
        platformLabelOf('杉本町', 'Hanwa_Up', 0) === '3');
     ok('上野芝: 中央の通過線にホームが無い', platformLabelOf('上野芝', 'Hanwa_Up', 0) === '下通' && !isPlatformLane('上野芝', 'Hanwa_Down', 0));
@@ -35,7 +91,7 @@ head('線区・番線');
        lineJunctionTrack('UmedaN_Up', 48, '京都') === 'Up_Out' && lineJunctionTrack('Down_Out', 48, '白浜') === 'UmedaN_Down');
     const tn = stationBlockOn(g, 'Hanwa_Up', '天王寺');
     const tnLabels = tn ? tn.lanes.map((x, l) => platformLabelOf('天王寺', 'Hanwa_Up', l)) : [];
-    ok('天王寺は1つの駅の表 (阪和線の 1・3・4・7・8 と直通の 15・18 がある)', ['1', '3', '4', '7', '8', '15', '18'].every(l => tnLabels.indexOf(l) >= 0), tnLabels.join(','));
+    ok('天王寺は1つの駅の表 (阪和線の 1・2・3・4・5・6・7・8・9 と直通の 15・18 がある)', ['1', '2・3', '4・5', '6・7', '8・9', '15', '18'].every(l => tnLabels.indexOf(l) >= 0), tnLabels.join(','));
     ok('「関西空港: 新大阪」の打ち切りが無い・白浜/新宮は和歌山で打ち切り',
        !BEYOND_LINE_END['関西空港'] && BEYOND_LINE_END['白浜'] === '和歌山' && BEYOND_LINE_END['新宮'] === '和歌山');
     ok('はるかの道がつながる (京都 → 関西空港・関西空港 → 京都。梅田貨物線経由)',
