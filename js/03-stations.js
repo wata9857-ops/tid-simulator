@@ -2062,7 +2062,7 @@ function canTurnBackOnPlatform(stName, trackId, lane, toTrackId) {
             (c[0] === trackId && c[1] === toTrackId) ||
             (c[1] === trackId && c[0] === toTrackId));
         // ★渡り線が、ホームから来た方へ出る向きに渡れる形であること (灘の下り内 → 大阪方は渡れない)
-        if (linked && crossoverThroatAllows(stName, trackId, "depart")) return true;
+        if (linked && crossoverThroatAllows(stName, trackId, "depart") && throatLaneOk(stName, trackId, lane)) return true;
     }
 
     // --- 引上線につながる番線か
@@ -2070,7 +2070,8 @@ function canTurnBackOnPlatform(stName, trackId, lane, toTrackId) {
     if (drawUps.length) return canUseDrawUp(stName, trackId, lane);
     /* ★のどの渡り線の向きまで分かっている駅で、ここまでにつながりが見つからなければ折り返せない
          (以前は下の「これまでどおり折り返せる」に落ちて、渡り線の無い所から発車していた) */
-    if (toTrackId && STATION_CROSSOVER_THROAT[stName] && !crossoverThroatAllows(stName, trackId, "depart")) return false;
+    if (toTrackId && STATION_CROSSOVER_THROAT[stName] &&
+        (!crossoverThroatAllows(stName, trackId, "depart") || !throatLaneOk(stName, trackId, lane))) return false;
 
     /* 渡り線の書き起こしが無い駅は、これまでどおり折り返せるものとする。
        (tools/check_turnouts.js が「折り返す駅はすべて渡り線か引上線を持つ」
@@ -2104,7 +2105,7 @@ function oppositeTrackLinked(stName, fromTrackId, lane, toTrackId, fromLanes, to
     /* ★ホームで向きを変えて出るときに通るのど (着いた側) の渡り線が、その向きに渡れる形であること。
          灘の下り内から大阪方へは渡れない (STATION_CROSSOVER_THROAT) */
     if (trackDirOf(fromTrackId) && trackDirOf(fromTrackId) !== trackDirOf(toTrackId) &&
-        !crossoverThroatAllows(stName, fromTrackId, "depart")) return false;
+        (!crossoverThroatAllows(stName, fromTrackId, "depart") || !throatLaneOk(stName, fromTrackId, lane))) return false;
     const pairs = STATION_REVERSE_BY_CROSSOVER[stName] || [];
     const sideless = (tid) => tid.replace(/_(In|Out)$/, "");
     const sw = typeof SWITCHABLE_STATIONS !== "undefined" && SWITCHABLE_STATIONS.indexOf(stName) >= 0;
@@ -2373,7 +2374,14 @@ const STATION_CROSSOVER_THROAT = {
     "敦賀": { up: "ad", down: "ad" }, "大津京": { up: "ad", down: "" }, "堅田": { up: "ad", down: "ad" },
     "和邇": { up: "a", down: "" }, "近江舞子": { up: "ad", down: "" }, "安曇川": { up: "ad", down: "" },
     "近江今津": { up: "ad", down: "ad" }, "永原": { up: "ad", down: "" }, "塚口": { up: "a", down: "ad" },
-    "宝塚": { up: "a", down: "d" }, "道場": { up: "", down: "a" }, "新三田": { up: "", down: "ad" },
+    /* ★宝塚は向きを取り違えていた (利用者の指摘 2026-12。配線略図 スクリーンショット(709).png を拡大して読み直した)。
+         1番 (下り本線・単式) と 2番 (中線)・3番 (上り本線) の島式。上下の渡り線は 2番 (中線) にだけつながり、
+           尼崎方ののど … 下り本線 → 2番 (下り列車が 2番へ着ける = "a")。1番から尼崎方の上りへは出られない
+           生瀬方ののど … 2番 → 下り本線 (2番で向きを変えて新三田方へ出られる = "d")。上り列車は 1番へは入れない
+         以前は { up: "a", down: "d" } (逆) で、宝塚止まりの下りが 1番 (下りの1線しかない本線) に着いて向きを変え、
+         夜はそのまま 1番で駅泊して下りの後続 (新三田行き) を朝まで止めていた。
+         via … 渡り線がつながる番線 (上り線側の 2番だけ。3番へは渡れない) */
+    "宝塚": { up: "d", down: "a", via: ["2"] }, "道場": { up: "", down: "a" }, "新三田": { up: "", down: "ad" },
     "京橋": { up: "ad", down: "ad" }, "放出": { up: "ad", down: "ad" }, "徳庵": { up: "a", down: "" },
     "四条畷": { up: "ad", down: "d" }, "長尾": { up: "ad", down: "a" }, "松井山手": { up: "ad", down: "d" }
 };
@@ -2393,6 +2401,17 @@ function crossoverThroatAllows(stName, trackId, kind) {
     if (!d) return true;
     const s = d === 1 ? t.up : t.down;
     return s.indexOf(kind === "arrive" ? "a" : "d") >= 0;
+}
+
+/**
+ * のどの渡り線が、その番線につながっているか (STATION_CROSSOVER_THROAT の via。書いていなければどの番線も)。
+ * 宝塚は上下の渡り線が 2番 (中線) にだけつながる。3番 (上り本線) からは下りへ渡れず、下りの列車も 3番へは着けない。
+ */
+function throatLaneOk(stName, trackId, lane) {
+    const t = STATION_CROSSOVER_THROAT[stName];
+    if (!t || !t.via) return true;
+    const e = stationLaneEntry(stName, trackId, lane);
+    return !!(e && t.via.indexOf(e.label) >= 0);
 }
 
 /** dir の向きに着いて折り返す列車が、反対側のホームへ入るしかない駅か (ホームのままでは渡れない・引上線も無い) */

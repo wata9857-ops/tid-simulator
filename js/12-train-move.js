@@ -104,7 +104,9 @@ Train.prototype.terminalCrossArrival = function (nextBlock) {
     let lane = -1;
     for (let l = oppB.lanes.length - 1; l >= 0; l--) {
         // ホームのある線だけ (終着駅で客扱いをするので)
-        if (oppB.lanes[l] === null && canDepartTo(st, oppId, l, oppId) && laneHasPlatform(st, oppId, l)) { lane = l; break; }
+        // ★のどの渡り線がつながる番線だけ (宝塚は 2番だけ。js/03-stations.js の throatLaneOk)
+        if (oppB.lanes[l] === null && canDepartTo(st, oppId, l, oppId) && laneHasPlatform(st, oppId, l) &&
+            throatLaneOk(st, oppId, l)) { lane = l; break; }
     }
     if (lane < 0) return null;
     return { trackId: oppId, block: oppB, lane: lane };
