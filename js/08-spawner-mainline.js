@@ -780,6 +780,21 @@ Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
         // ★修正: 湖西線内の普通列車は京都行きに固定
         if (type === "普通" && dir === -1 && koseiStations.includes(startName)) return "京都";
 
+        /* ★JR東西線を京橋・学研都市線方へ上る列車 (尼崎で折り返して東西線へ入る列車など。利用者の指摘 2026-12)。
+             以前はこの場合分けが無く、本線の上りの普通の表 (高槻・京都) から選んで行けずに
+             線区の端の放出止まりに読み替えていたので、尼崎で折り返す普通がすべて放出止まりになっていた。
+             普通と快速の違いは四条畷〜京橋の各駅に停まるところなので、普通は四条畷・松井山手行きが中心。
+             京田辺・同志社前・木津へは快速・区間快速が行く。 */
+        if (dir === 1 && (type === "普通" || type === "快速") && (trackId || "").indexOf("Tozai") === 0 &&
+            (startName === "尼崎" || TOZAI_PLACES.indexOf(startName) >= 0)) {
+            const hh = (this.game.currentTime / 3600) % 24;
+            const kizuW = (hh >= 9.5 && hh < 15.5) ? 1 : 2;
+            const opts = (type === "快速")
+                ? [{d:"同志社前",w:4 - kizuW}, {d:"木津",w:kizuW}, {d:"松井山手",w:1}]
+                : TOZAI_LOCAL_UP_DESTS;
+            return this.sanitizeDestination(this.weightedRandom(opts), dir, startName, type, trackId);
+        }
+
         /* ★学研都市線・JR東西線の中から出る下り列車 (木津・同志社前・松井山手などで
            折り返した列車)。尼崎から JR宝塚線・JR神戸線へ直通する。
            放出始発の列車と同じ行先の割合にする
@@ -950,7 +965,7 @@ Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
                     }
 
                     /* ★JR東西線へ入る普通は 4本/時 (尼崎駅の時刻表 2026-10)。JR神戸線の上りの普通 12本/時 の 3分の1 */
-                    let options = [{d:"松井山手",w:13}, {d:"四条畷",w:13}, {d:"同志社前",w:2}, {d:"高槻",w:34}, {d:"京都",w:35}, {d:"草津",w:3}];
+                    let options = [{d:"松井山手",w:14}, {d:"四条畷",w:14}, {d:"高槻",w:34}, {d:"京都",w:35}, {d:"草津",w:3}];   // 同志社前へは快速・区間快速 (2026-12)
                     
                     // ★追加: 尼崎到着時の3連続被り防止ロジック
                     let recentDests = this.getAmagasakiRecentDestinations(startName, dir, type);
@@ -958,7 +973,7 @@ Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
                         if (recentDests[0] === "Tozai" && recentDests[1] === "Tozai") {
                             options = [{d:"高槻",w:45}, {d:"京都",w:50}, {d:"草津",w:5}]; // 東西線2連続なら本線へ
                         } else if (recentDests[0] === "Honsen" && recentDests[1] === "Honsen") {
-                            options = [{d:"松井山手",w:50}, {d:"四条畷",w:40}, {d:"同志社前",w:10}]; // 本線2連続なら東西線へ
+                            options = [{d:"松井山手",w:50}, {d:"四条畷",w:50}]; // 本線2連続なら東西線へ
                         }
                     } else if (startName === "須磨") {
                         // 尼崎ロジックで確定しなかった場合、須磨独自の交互調整ロジックを適用
@@ -990,7 +1005,7 @@ Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
                         if (tozaiCount > honsenCount) {
                             options = [{d:"高槻",w:45}, {d:"京都",w:50}, {d:"草津",w:5}]; // 本線方面
                         } else if (honsenCount > tozaiCount) {
-                            options = [{d:"松井山手",w:50}, {d:"四条畷",w:40}, {d:"同志社前",w:10}]; // 東西線方面
+                            options = [{d:"松井山手",w:50}, {d:"四条畷",w:50}]; // 東西線方面
                         }
                     }
 

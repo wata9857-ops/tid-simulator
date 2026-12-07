@@ -80,6 +80,10 @@ Spawner.prototype.willConflictAtAmagasaki = function (startName, dest, type, dir
 
 /* JR東西線の始発 (放出・尼崎) の間隔を広げる倍率 (2026-10)。直通・折り返しの列車で 8本/時 に近づける */
 const TOZAI_SPAWN_STRETCH = 1.6;
+/* JR東西線から学研都市線へ上る普通の行先 (尼崎始発・尼崎の折り返し・JR神戸線/JR宝塚線からの直通)。
+   ★普通は四条畷・松井山手行きが中心 (利用者の指摘 2026-12: 普通と快速の違いは四条畷〜京橋の各駅に停まるところで、
+     京田辺・木津へは快速・区間快速が行く)。京田辺行きの普通は少しだけ、木津行きは朝の放出の始発だけ */
+const TOZAI_LOCAL_UP_DESTS = [{d:"四条畷",w:48}, {d:"松井山手",w:46}, {d:"京田辺",w:3}, {d:"放出",w:3}];
 Spawner.prototype.checkFukuchiTozaiSpawns = function (ct) {
         let h = (ct / 3600) % 24;
         /* 分岐線の普通だけは、折り返しで走り続けて実際の2倍以上になるので
@@ -169,7 +173,7 @@ Spawner.prototype.checkFukuchiTozaiSpawns = function (ct) {
                 if (recentDests[0] === "Tozai" && recentDests[1] === "Tozai") {
                     destOptions = isRapid ? [{d:"大阪",w:95}, {d:"新大阪",w:5}] : [{d:"高槻",w:68}, {d:"大阪",w:32}];
                 } else if (isRapid && recentDests[0] === "Honsen" && recentDests[1] === "Honsen") {
-                    destOptions = isRapid ? [{d:"同志社前",w:75}, {d:"木津",w:20}, {d:"奈良",w:5}] : [{d:"四条畷",w:40}, {d:"松井山手",w:30}, {d:"長尾",w:15}, {d:"京田辺",w:10}, {d:"木津",w:3}, {d:"放出",w:2}];
+                    destOptions = isRapid ? [{d:"同志社前",w:75}, {d:"木津",w:20}, {d:"奈良",w:5}] : TOZAI_LOCAL_UP_DESTS;
                 }
             }
             
@@ -319,7 +323,7 @@ Spawner.prototype.checkFukuchiTozaiSpawns = function (ct) {
             let type = Math.random() < 0.2 ? "快速" : "普通";
             let destOptions = (type === "快速")
                 ? [{d:"同志社前",w:4 - kizuW}, {d:"木津",w:kizuW}, {d:"松井山手",w:1}]
-                : [{d:"四条畷",w:42}, {d:"松井山手",w:45}, {d:"京田辺",w:5}, {d:"放出",w:4}];
+                : TOZAI_LOCAL_UP_DESTS;
             /* ★放出止まりは少なくした (以前は普通の2割)。折り返しは四条畷の両渡りで行う。
                夜 (21時半〜) は奈良行きの区間快速 (奈良支所へ入る) を足す (同志社前駅の時刻表 22:32・23:18)。 */
             if (type === "快速" && hTz >= 21.5) destOptions.push({d:"奈良", w:1.5});
