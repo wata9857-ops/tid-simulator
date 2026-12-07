@@ -235,7 +235,7 @@ const NEW_LINE_FLEET = {
     hagoromo:   { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 4 } },
     // 221系の8両の固定編成 (8本) はおおさか東線の直通快速 (必ず8両) に残す。大和路線・奈良線は 4両・6両の組み合わせで足りる
     yamatoji:   { groups: ["NARA"], depot: "平城山", pred: { local: (v) => VEH.is221(v) && v.cars !== 8, rapid: (v) => VEH.is221(v) && v.cars !== 8 }, minCars: { local: 4, rapid: 6 } },
-    higashi:    { groups: ["NARA"], depot: "平城山", pred: { local: (v) => VEH.is221(v) && v.cars === 6, rapid: (v) => VEH.is221(v) && v.cars === 8 }, minCars: { local: 6, rapid: 8 } },   // 普通は6両・直通快速は8両で決まっている
+    higashi:    { groups: ["NARA"], depot: "平城山", pred: { local: (v) => VEH.is221(v) && v.cars === 6, rapid: (v) => VEH.is221(v) && (v.cars === 8 || v.cars === 4) }, minCars: { local: 6, rapid: 8 } },   // 普通は6両・直通快速は8両 (8両の固定か 4両+4両) で決まっている
     // 205系 (奈良支所 NE編成) は奈良線の普通だけ
     nara:       { groups: ["NARA"], depot: "平城山", pred: { local: (v) => (VEH.is221(v) && v.cars !== 8) || VEH.is205(v), rapid: (v) => VEH.is221(v) && v.cars !== 8 }, minCars: { local: 4, rapid: 4 } },
     // 草津線は京都支所の 221系・223系 (既存の KYOTO)。草津の電留線に一部を置く

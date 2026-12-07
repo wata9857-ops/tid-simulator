@@ -167,7 +167,9 @@ function higashiServiceCtx(c) {
                            回送は普通と同じ 6両の編成 (直通快速の送り込み・返しは 8両) */
         profile: (c) => {
             const want = (c.type === "快速" || (c.trainNo && /^21[01]\dM$/.test(c.trainNo))) ? 8 : 6;
-            return { groups: ["NARA"], pred: (v) => v.group === "NARA" && VEH.is221(v) && v.cars === want,
+            return { groups: ["NARA"], /* 直通快速は「合わせて8両」(8両の固定編成か 4両+4両)。両数ごとの判定にすると 4両+4両 が運用違反になり、
+               久宝寺で行先を縮められて普通に変わっていた (2026-12) */
+            pred: (v) => v.group === "NARA" && VEH.is221(v) && (want === 8 ? (v.cars === 8 || v.cars === 4) : v.cars === 6),
                      minCars: want, label: "おおさか東線" };
         }
     });
