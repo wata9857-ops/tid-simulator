@@ -256,14 +256,21 @@ if (NARA_ON) {
         return prevName(t);
     };
 }
+function naraNoKey(kind, dir, startName, dest) {
+    const short = [startName, dest].some(n => n === "城陽" || n === "宇治");
+    const base = kind === "みやこ路快速" ? 700 : kind === "区間快速" ? 800 : (short ? 500 : 600);
+    return { base: base, odd: dir === -1 ? 1 : 0, key: base + ":" + (dir === -1 ? 1 : 0) };
+}
+/** 出したが使わなかった番号のぶん、順番を戻す */
+function naraUnseq(sp, kind, dir, startName, dest) {
+    const k = naraNoKey(kind, dir, startName, dest).key;
+    if (sp.naraNoSeq && sp.naraNoSeq[k]) sp.naraNoSeq[k]--;
+}
 /** 列車番号を出す (その日に使った番号・走っている番号は避ける) */
 function naraTrainNo(sp, kind, dir, startName, dest) {
     const day = Math.floor(((sp.game.currentTime || 0) - 4 * 3600) / 86400);
     if (sp.naraNoDay !== day) { sp.naraNoDay = day; sp.naraNoUsed = new Set(); sp.naraNoSeq = {}; }
-    const short = [startName, dest].some(n => n === "城陽" || n === "宇治");
-    const base = kind === "みやこ路快速" ? 700 : kind === "区間快速" ? 800 : (short ? 500 : 600);
-    const odd = dir === -1 ? 1 : 0;
-    const key = base + ":" + odd;
+    const { base, odd, key } = naraNoKey(kind, dir, startName, dest);
     let n = sp.naraNoSeq[key] || 0;
     for (let k = 0; k < 50; k++, n++) {
         const no = (base + ((n % 50) * 2) + odd) + "M";
@@ -425,7 +432,7 @@ function naraTakeSlot(t, s, no) {
     sp.activeTrainNos.add(t.trainNo);
     t.startName = s.from;
     t.nextAction = "turnback";
-    t.naraSlot = s; s.train = t;
+    t.naraSlot = s; s.train = t; s.taken = true;
     t.naraStable = false;
     t.serviceChange = null;
     t.state = "waiting_start";
@@ -566,7 +573,7 @@ if (NARA_ON) {
 /** 奈良で向きを変える (大和路線の担当が奈良の渡り線・引上線を入れるまでは、駅の中で上りの線へ移す仮の扱い) */
 function naraTurnAtNara(t) {
     const g = t.game;
-    if (canReverseAtDir("奈良", -1)) return g.ops.moveToOppositeTrack(t, "奈良", 1);
+    if (canReverseAtDir("奈良", -1) && g.ops.moveToOppositeTrack(t, "奈良", 1)) return true;
     const blks = g.trackMgr.blocks["Yamatoji_Up"];
     const from = (g.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
     const nb = blks && blks[t.currBlockIndex];
@@ -614,6 +621,8 @@ Spawner.prototype.naraSlotStep = function (ct) {
                         continue;
                     }
                     if (t.naraStable && ct >= s.at - 900) naraTakeSlot(t, s);
+                    // 奈良支所から出区してホームに着いた列車は、ここで枠の時刻を待たせる
+                    else if (!s.taken && !t.naraStable && naraAt(t, s.from) && t.state === "waiting_start" && !t.depotOutConfig) naraTakeSlot(t, s, t.trainNo);
                     continue;
                 }
                 if (ct > s.at + 1800) { s.done = true; s.missed = true; this.naraStats.missed++; continue; }
@@ -636,16 +645,25 @@ Spawner.prototype.naraSpawnSlot = function (s, ct) {
         if (k >= 0) { vs = this.naraKyotoYard.splice(k, 1)[0]; fromYard = true; }
     }
     if (!vs) vs = naraTakeStock(g, s.from === "京都" ? "京都" : "奈良", s.type, T.trackId, s.dest, name);
-    if (!vs) { this.naraStats.noStock++; return false; }
+    if (!vs) { this.naraStats.noStock++; this.naraNoUsed.delete(name); naraUnseq(this, s.kind, T.dir, s.from, s.dest); return false; }
     const n0 = g.trains.length;
-    const ok = g.addTrain({ type: s.type, dir: T.dir, trackId: T.trackId, dest: s.dest, startName: s.from, name: name,
-                            nextAction: "turnback", vehicles: vs });
-    const t = ok === false ? null : g.trains.slice(n0).find(o => o.trainNo === name && naraAt(o, s.from));
+    /* 京都 (奈良線) から出す列車は、京都駅の本線側の留置線 (DEPOTS["京都"]) を通さない。
+       奈良は奈良支所 (DEPOTS["奈良"]) から出区する (出区してから枠の時刻を待つ) */
+    const save = DEPOTS["京都"];
+    if (s.from === "京都") delete DEPOTS["京都"];
+    let ok;
+    try {
+        ok = g.addTrain({ type: s.type, dir: T.dir, trackId: T.trackId, dest: s.dest, startName: s.from, name: name,
+                          nextAction: "turnback", vehicles: vs });
+    } finally { if (save) DEPOTS["京都"] = save; }
+    const t = ok === false ? null : g.trains.slice(n0).find(o => o.trainNo === name && o.state !== "finished");
     if (!t) {
         if (fromYard) this.naraKyotoYard.push(vs); else naraReleaseStock(g, s.from, vs);
+        this.naraNoUsed.delete(name); naraUnseq(this, s.kind, T.dir, s.from, s.dest);
         return false;
     }
-    naraTakeSlot(t, s, name);
+    if (naraAt(t, s.from)) naraTakeSlot(t, s, name);
+    else { t.naraTrain = true; t.naraKind = s.kind; t.naraSlot = s; s.train = t; }     // 出区を待つ (出区してから枠の時刻まで待つ)
     this.naraStats.spawned[s.from]++;
     if (fromYard) this.naraStats.yardOut++;
     return true;
