@@ -326,7 +326,8 @@ class TrackManager {
                 /* 新しい線区の線路は、その線区の駅でなければ共有に入れない (大阪の環状線・木津の大和路線など)。
                    配線図を取り込むまでは別の番線として持つ (本線の大阪の番線に環状線の列車が入らないように) */
                 const bl = branchLineOfTrack(trk.id);
-                if (bl && bl.isNew && stationBranchLine(st) !== bl.key) return;
+                if (bl && bl.isNew && stationBranchLine(st) !== bl.key &&
+                    !(bl.platKeys && Object.values(bl.platKeys).indexOf(st) >= 0)) return;   // platKeys の番線の表 (環状線の大阪・天王寺など) は共有する
                 const b = (this.blocks[trk.id] || []).find(x => x.x !== -1000 &&
                     (x.isStation || x.hoppoStationName) && platKey(blockStationName(x), trk.id) === st);
                 if (b) hits.push({ trk: trk, b: b });
