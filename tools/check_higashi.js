@@ -9,7 +9,7 @@
    ・おおさか東線の列車が 学研都市線の放出の電留線に入らない・221系以外が入らない・20分以上動けない列車が無い
    奈良支所の編成がまだ無いときは、仮の編成 (HIGASHI_STUB_STOCK) を使う。 */
 'use strict';
-HIGASHI_STUB_STOCK = true;
+// 奈良支所の編成が入ったので仮の編成は使わない (HIGASHI_STUB_STOCK)
 __boot();
 const G = game, tm = G.trackMgr;
 let fail = 0;
@@ -21,14 +21,13 @@ head('番線');
 const labs = (st, tid) => { const b = stationBlockOn(G, tid, st); return b ? b.lanes.map((x, i) => platformLabelOf(st, tid, i)).join('/') : '(なし)'; };
 HIGASHI_MID_STATIONS.forEach(n => ok(n + ' は 2番 = 久宝寺方面・1番 = 大阪方面', labs(n, 'Higashi_Up') === '2' && labs(n, 'Higashi_Down') === '1',
                                      labs(n, 'Higashi_Up') + ' | ' + labs(n, 'Higashi_Down')));
-ok('鴫野 (おおさか東線) は 1番 = 久宝寺方面・2番 = 大阪方面', labs('鴫野', 'Higashi_Up') === '1' && labs('鴫野', 'Higashi_Down') === '2');
-ok('放出 (おおさか東線) は 2・3番 (上下どちらも)', labs('放出', 'Higashi_Up') === '2/3' && stationBlockOn(G, 'Higashi_Up', '放出').lanes === stationBlockOn(G, 'Higashi_Down', '放出').lanes);
-ok('久宝寺 (おおさか東線) は 2番着・3番発', labs('久宝寺', 'Higashi_Up') === '2' && labs('久宝寺', 'Higashi_Down') === '3');
-ok('大阪 (うめきた) は 24・23・22・21番', labs('大阪', 'Higashi_Up') === '24/23/22/21', labs('大阪', 'Higashi_Up'));
-ok('新大阪 (おおさか東線) は 1・2・3番', labs('新大阪', 'Higashi_Up') === '1/2/3', labs('新大阪', 'Higashi_Up'));
-ok('学研都市線の放出・鴫野の番線はそのまま', labs('放出', 'Tozai_Up') + '|' + labs('放出', 'Tozai_Down') !== '' &&
-   stationBlockOn(G, 'Tozai_Up', '放出').lanes !== stationBlockOn(G, 'Higashi_Up', '放出').lanes,
-   '放出 ' + labs('放出', 'Tozai_Up') + ' | ' + labs('放出', 'Tozai_Down') + ' 鴫野 ' + labs('鴫野', 'Tozai_Up') + ' | ' + labs('鴫野', 'Tozai_Down'));
+/* 乗り換えの駅は1つの駅の共通の番線の表 (MERGED_STATIONS)。おおさか東線の線路から入れる番線 (進路の表) を見る */
+const arr = (st, tid) => { const k = platKey(st, tid); const d = STATION_ROUTES[k]; return d && d.arrive && d.arrive[tid] ? d.arrive[tid].join('/') : '(なし)'; };
+ok('鴫野 は 1番 = 久宝寺方面・2番 = 大阪方面', arr('鴫野', 'Higashi_Up') === '1' && arr('鴫野', 'Higashi_Down') === '2', arr('鴫野', 'Higashi_Up') + ' | ' + arr('鴫野', 'Higashi_Down'));
+ok('放出 は 2番 = 久宝寺方面・3番 = 大阪方面 (学研都市線と1つの駅)', arr('放出', 'Higashi_Up') === '2' && arr('放出', 'Higashi_Down') === '3' &&
+   stationBlockOn(G, 'Higashi_Up', '放出').lanes === stationBlockOn(G, 'Tozai_Up', '放出').lanes);
+ok('久宝寺 は 2番着・3番発 (大和路線と1つの駅)', arr('久宝寺', 'Higashi_Up') === '2' && arr('久宝寺', 'Higashi_Down') === '3');
+ok('大阪 (うめきた) は 新大阪方から 23・22番に着く', arr('大阪', 'UmedaN_Down') === '23/22', arr('大阪', 'UmedaN_Down'));
 ok('時刻表の大阪発 普通 67本・直通快速 4本 (平日)', higashiTimetable(false).filter(e => e.st === '大阪' && !e.rapid).length === 67 &&
    higashiTimetable(false).filter(e => e.st === '大阪' && e.rapid).length === 4);
 

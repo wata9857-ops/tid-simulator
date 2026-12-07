@@ -223,9 +223,11 @@ const REF = {
     '北伊丹':   { none: true, src: '709 島式1面2線＋貨物側線' },
     '川西池田': { none: true, src: '709 相対式2面2線。渡り線は無い' },
     '中山寺':   { none: true, src: '709 相対式2面2線' },
-    '宝塚':     { cross: 2, pairs: [['Fukuchi_Up', 'Fukuchi_Down', 'r', 'L'],
-                                    ['Fukuchi_Up', 'Fukuchi_Down', 'l', 'R']],
-                  src: '709 中線つき。のどごとに片渡り1つ' },
+    /* ★宝塚の片渡りの向きを読み直した (2026-12。709 を拡大)。尼崎方 (L) は下り本線 → 中線 (2番) の「\」、
+         生瀬方 (R) は中線 → 下り本線の「/」(どちらも下りが上の行)。以前の書き起こしは左右の形が逆だった */
+    '宝塚':     { cross: 2, pairs: [['Fukuchi_Up', 'Fukuchi_Down', 'l', 'L'],
+                                    ['Fukuchi_Up', 'Fukuchi_Down', 'r', 'R']],
+                  src: '709 中線つき。のどごとに片渡り1つ (中線 2番にだけつながる)' },
     '生瀬':     { none: true, src: '709 相対式2面2線' },
     '西宮名塩': { none: true, src: '709 相対式2面2線' },
     '武田尾':   { none: true, src: '709 相対式2面2線' },

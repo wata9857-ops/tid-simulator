@@ -32,80 +32,31 @@
 
 /* ------------------------------------------------------------------ 番線 (配線略図・調査から)
 
-   各駅の番線の表。おおさか東線の線路のホームを、本線・学研都市線の番線とは別に持つ。 */
-const HIGASHI_KEY = {
-    "大阪": "大阪 うめきた", "新大阪": "新大阪 おおさか東線", "鴫野": "鴫野 おおさか東線",
-    "放出": "放出 おおさか東線", "久宝寺": "久宝寺 おおさか東線"
-};
+   途中の駅 (おおさか東線だけの駅) の番線。上 (Higashi_Up = 久宝寺方面) が 2番、下 (Higashi_Down = 大阪方面) が 1番。
+   乗り換えの駅 (新大阪・鴫野・放出・久宝寺・大阪 (うめきた)) は1つの駅の共通の番線の表
+   (js/03-stations.js の MERGED_STATIONS。進路は その表から作る STATION_ROUTES) を使う。
+   ここでは 大阪 (うめきた) の番線の使い分け (普通は 23番、直通快速は 22番を先に) だけを足す。 */
 const HIGASHI_MID_STATIONS = ["南吹田", "JR淡路", "城北公園通", "JR野江", "高井田中央", "JR河内永和",
                               "JR俊徳道", "JR長瀬", "衣摺加美北", "新加美"];
 (function () {
     const R = STATION_PLATFORM_RULES;
-    // 途中の駅: 上 (Higashi_Up = 久宝寺方面) が 2番、下 (Higashi_Down = 大阪方面) が 1番
-    HIGASHI_MID_STATIONS.forEach(n => { R[n] = { labels: ["2", "1"], lanes: [true, true] }; });
-    R[HIGASHI_KEY["大阪"]]   = { labels: ["24", "23", "22", "21"], lanes: [true, true, true, true] };
-    R[HIGASHI_KEY["新大阪"]] = { labels: ["1", "2", "3"], lanes: [true, true, true] };
-    R[HIGASHI_KEY["鴫野"]]   = { labels: ["1", "2"], lanes: [true, true] };
-    R[HIGASHI_KEY["放出"]]   = { labels: ["2", "3"], lanes: [true, true] };
-    R[HIGASHI_KEY["久宝寺"]] = { labels: ["2", "3"], lanes: [true, true] };
-    // 番線の表の名前も、おおさか東線の駅として引けるようにする (stationBranchLine)
-    for (const k in HIGASHI_KEY) BRANCH_LINE_OF[HIGASHI_KEY[k]] = "higashi";
-    /* 上下で番線を共有する駅 (大阪の 22・23番、新大阪の 2番、放出の 2・3番は上下どちらの列車も使う)。
-       どの線路からどの番線へ入れるか・出られるかは下の進路の表で決める */
-    STATION_SHARED_LANES[HIGASHI_KEY["大阪"]] = "all";
-    STATION_SHARED_LANES[HIGASHI_KEY["新大阪"]] = "all";
-    STATION_SHARED_LANES[HIGASHI_KEY["放出"]] = "all";
-    STATION_ROUTES[HIGASHI_KEY["大阪"]] = {
-        // 西九条方からは 24番 (梅田貨物線の上り本線)。新大阪方からは 21〜23番 (21番は下り本線)
-        arrive: { Higashi_Up: ["24"], Higashi_Down: ["23", "22", "21"] },
-        depart: { Higashi_Up: ["24", "23", "22"], Higashi_Down: ["21"] }
-    };
-    STATION_ROUTES[HIGASHI_KEY["新大阪"]] = {
-        arrive: { Higashi_Up: ["1", "2"], Higashi_Down: ["3", "2"] },
-        depart: { Higashi_Up: ["1", "2"], Higashi_Down: ["3", "2"] }
-    };
-    STATION_ROUTES[HIGASHI_KEY["放出"]] = {
-        arrive: { Higashi_Up: ["2", "3"], Higashi_Down: ["3", "2"] },
-        depart: { Higashi_Up: ["2", "3"], Higashi_Down: ["3", "2"] }
-    };
-    STATION_PLATFORM_USE[HIGASHI_KEY["大阪"]] = {
-        "普通": { normal: ["23", "22"] },
-        "快速": { normal: ["22", "23"] },
-        "回送": { normal: ["23", "22"] },
-        "特急": { normal: ["21", "24", "22"] }
-    };
-    // 渡り線 (上下をつなぐ)。放出は両端ののど、大阪・新大阪は折り返しの番線から上下へ出られる
-    STATION_REVERSE_BY_CROSSOVER[HIGASHI_KEY["放出"]] = [["Higashi_Up", "Higashi_Down"], ["Higashi_Up", "Higashi_Down"]];
-    STATION_REVERSE_BY_CROSSOVER[HIGASHI_KEY["大阪"]] = [["Higashi_Up", "Higashi_Down"]];
-    STATION_REVERSE_BY_CROSSOVER[HIGASHI_KEY["新大阪"]] = [["Higashi_Up", "Higashi_Down"]];
-    // 仮の番線 (provisional) のまま先に計算された表が残っていたら捨てる
-    HIGASHI_MID_STATIONS.concat(Object.values(HIGASHI_KEY)).forEach(n => {
+    HIGASHI_MID_STATIONS.forEach(n => {
+        R[n] = { labels: ["2", "1"], lanes: [true, true] };
+        // 仮の番線 (provisional) のまま先に計算された表が残っていたら捨てる
         [_branchLaneCache, _stationSlotShape, _stationLaneMapCache, _stationLaneTrackCache].forEach(c => { delete c[n]; });
     });
+    STATION_PLATFORM_USE["大阪 うめきた"] = Object.assign(STATION_PLATFORM_USE["大阪 うめきた"] || {}, {
+        "普通": { normal: ["23", "22"] },
+        "快速": { normal: ["22", "23"] },
+        "回送": { normal: ["23", "22"] }
+    });
 })();
-
-/* 番線の縦位置 (js/03-stations.js の stationLaneBaseYs)。Higashi_Up を上に描く */
+/* 途中の駅の番線の縦位置 (上り線・下り線に1本ずつ) */
 (function () {
     const prev = stationLaneBaseYs;
     stationLaneBaseYs = function (stationName, upOutY, upInY, downInY, downOutY) {
-        const d = downOutY - upOutY;
-        // (上り線・下り線の2本の目印に寄せる。真ん中に置くと内側線の番線として数えられ、待避線が余分に生える)
-        if (stationName === HIGASHI_KEY["大阪"]) return [upOutY, upOutY + d * 0.15, downOutY - d * 0.15, downOutY];
-        if (stationName === HIGASHI_KEY["新大阪"]) return [upOutY, downOutY - d * 0.15, downOutY];
-        if (stationName === HIGASHI_KEY["鴫野"] || stationName === HIGASHI_KEY["放出"] || stationName === HIGASHI_KEY["久宝寺"] ||
-            HIGASHI_MID_STATIONS.indexOf(stationName) >= 0) return [upOutY, downOutY];
+        if (HIGASHI_MID_STATIONS.indexOf(stationName) >= 0) return [upOutY, downOutY];
         return prev(stationName, upOutY, upInY, downInY, downOutY);
-    };
-})();
-
-/* 新しい線区の線路が別の線区の駅を通るときは番線の表を当てはめない (newLineForeignStation) が、
-   番線の表を別に持つ駅 (platKeys に書いて、その表をこの線区の駅として登録した駅) は当てはめる */
-(function () {
-    const prev = newLineForeignStation;
-    newLineForeignStation = function (stName, trackId) {
-        const L = branchLineOfTrack(trackId);
-        if (L && L.isNew && L.platKeys && L.platKeys[stName] && stationBranchLine(L.platKeys[stName]) === L.key) return false;
-        return prev(stName, trackId);
     };
 })();
 
@@ -246,6 +197,12 @@ function higashiTakeStock(g, st, type, trackId, dest, name) {
 
 /* ------------------------------------------------------------------ 共通の小道具 */
 function isHigashiTrack(trackId) { return /^Higashi_/.test(trackId || ""); }
+/** おおさか東線の列車が走る線路か (おおさか東線と、大阪 (うめきた)〜新大阪の梅田貨物線 UmedaN を走るおおさか東線の列車) */
+function higashiOnLine(t) {
+    if (!t) return false;
+    if (isHigashiTrack(t.trackId)) return true;
+    return /^UmedaN_/.test(t.trackId || "") && (!!t.higashi || HIGASHI_NOS.has(t.trainNo));
+}
 /** 線区の中の駅の位置 (おおさか東線のインデックス) */
 function higashiIdx(name) { return lineStationIdx("higashi", name); }
 /** いまの駅の名前 (駅のブロックに居なければ "") */
@@ -262,6 +219,11 @@ function higashiLabelOf(t) {
 }
 /** 奈良に着いた列車の扱い (奈良支所があれば入区、無ければ線路図の外へ) */
 function higashiNaraAction() { return (typeof DEPOTS !== "undefined" && DEPOTS["奈良"]) ? "depot" : "remove"; }
+/** 奈良支所の車両所の駅 (平城山にまとめる予定。まだなら奈良) */
+function higashiDepot() {
+    if (typeof DEPOTS === "undefined") return null;
+    return DEPOTS["平城山"] ? "平城山" : (DEPOTS["奈良"] ? "奈良" : null);
+}
 function higashiNewNo(t, no) {
     const sp = t.game.spawner;
     sp.activeTrainNos.delete(t.trainNo);
@@ -321,7 +283,7 @@ function higashiFlipShared(t) {
     if (!blk) return false;
     const st = blockStationName(blk);
     const newDir = -t.dir;
-    const to = lineTrackId("higashi", newDir);
+    const to = lineTrackId(t.trackId, newDir);   // おおさか東線、大阪 (うめきた) では梅田貨物線 (UmedaN)
     const nb = (g.trackMgr.blocks[to] || []).find(b => b.x !== -1000 && Math.abs(b.x - blk.x) < 5);
     if (!nb || nb.lanes !== blk.lanes) return false;
     const lane = blk.lanes.indexOf(t);
@@ -332,7 +294,7 @@ function higashiFlipShared(t) {
     t.turnbackTrack = null;
     return true;
 }
-/** 久宝寺: 2番 (Higashi_Up) から引上線を通って 3番 (Higashi_Down) へ */
+/** 久宝寺: 2番 (Higashi_Up) から八尾方の引上線を通って 3番 (Higashi_Down) へ (1つの駅の共通の番線の表。上下で同じレーンの配列) */
 function higashiPulloutKyuhoji(t) {
     const g = t.game;
     const blk = g.trackMgr.blocks[t.trackId][t.currBlockIndex];
@@ -400,7 +362,8 @@ function higashiToNara(t, why) {
     const g = t.game;
     const old = t.trainNo;
     higashiNewNo(t, higashiDeadNo(g, 1));
-    t.type = "回送"; t.dest = "奈良"; t.nextAction = higashiNaraAction();
+    const dep = higashiDepot();
+    t.type = "回送"; t.dest = dep || "奈良"; t.nextAction = dep ? "depot" : "remove";
     t.startName = higashiHere(t) || t.startName;
     t.higashi = true; t.higashiRapid = false; t.higashiSlot = null; t.higashiStable = false;
     higashiReady(t, 120);
@@ -424,7 +387,7 @@ function higashiStable(t, s) {
 }
 /** その駅で夜を明かしている列車 */
 function higashiStabledAt(g, st) {
-    return g.trains.filter(o => o.state !== "finished" && o.higashiStable && isHigashiTrack(o.trackId) && higashiHere(o) === st);
+    return g.trains.filter(o => o.state !== "finished" && o.higashiStable && higashiOnLine(o) && higashiHere(o) === st);
 }
 const HIGASHI_STABLE_MAX = { "大阪": 1, "放出": 2 };
 
@@ -433,7 +396,7 @@ const HIGASHI_STABLE_MAX = { "大阪": 1, "放出": 2 };
    おおさか東線の線路で、大阪・久宝寺・放出・新大阪に着いて運用を終えた普通・快速・回送は、ここで扱う
    (既定の折り返し (js/14-train-turnback.js) は通さない。放出の学研都市線の電留線へ入れない)。 */
 function higashiOwnsTurn(t, st) {
-    if (!isHigashiTrack(t.trackId) || ["特急", "貨物", "臨時"].indexOf(t.type) >= 0) return false;
+    if (!higashiOnLine(t) || ["特急", "貨物", "臨時"].indexOf(t.type) >= 0) return false;
     if (/はるか|くろしお|まほろば/.test(t.trainNo || "")) return false;
     return ["大阪", "久宝寺", "放出", "新大阪"].indexOf(st) >= 0;
 }
@@ -513,7 +476,7 @@ function higashiOwnsTurn(t, st) {
             /* 放出の 2・3番は通る列車も使う。2本目が夜を明かすのは、通る列車がもう無いときだけ
                (2本で両方の番線をふさぐと、あとの列車が放出を通れない) */
             const here = higashiStabledAt(g, "放出").length;
-            const passing = g.trains.some(o => o !== this && o.state !== "finished" && isHigashiTrack(o.trackId) &&
+            const passing = g.trains.some(o => o !== this && o.state !== "finished" && higashiOnLine(o) &&
                                                !o.higashiStable && ["普通", "快速", "回送"].indexOf(o.type) >= 0);
             if (m && night && here < HIGASHI_STABLE_MAX["放出"] && (here === 0 || !passing)) { higashiStable(this, m); return; }
             // 夜を明かせない … 向きを変えて久宝寺から奈良へ
@@ -537,7 +500,7 @@ function higashiOwnsTurn(t, st) {
 (function () {
     const prev = Train.prototype.enterDepot;
     Train.prototype.enterDepot = function (stName) {
-        if (isHigashiTrack(this.trackId) && higashiOwnsTurn(this, stName)) {
+        if (higashiOwnsTurn(this, stName)) {
             this.nextAction = "depot";
             this.state = "turning_back";
             this.timer = 15;
@@ -547,7 +510,7 @@ function higashiOwnsTurn(t, st) {
     };
     const prevConv = Train.prototype.tryConvertDeadhead;
     Train.prototype.tryConvertDeadhead = function (stName) {
-        if (isHigashiTrack(this.trackId) && higashiOwnsTurn(this, stName)) {
+        if (higashiOwnsTurn(this, stName)) {
             this.nextAction = "depot";
             this.state = "turning_back";
             this.timer = 15;
@@ -559,7 +522,7 @@ function higashiOwnsTurn(t, st) {
        久宝寺方へ向いていれば久宝寺 (そこから奈良へ)、大阪方へ向いていれば大阪 */
     const prevNear = OperationsManager.prototype.nearestDepotAhead;
     OperationsManager.prototype.nearestDepotAhead = function (train, hereName) {
-        if (!train || !isHigashiTrack(train.trackId)) return prevNear.call(this, train, hereName);
+        if (!train || !higashiOnLine(train)) return prevNear.call(this, train, hereName);
         const name = train.dir === 1 ? "久宝寺" : "大阪";
         const a = higashiIdx(hereName), b = higashiIdx(name);
         if (a === undefined || b === undefined) return prevNear.call(this, train, hereName);
@@ -571,33 +534,23 @@ function higashiOwnsTurn(t, st) {
 (function () {
     const prev = Train.prototype.shouldStop;
     Train.prototype.shouldStop = function (st) {
-        if (st && st.name && (isHigashiTrack(this.trackId) || (this.higashiRapid && /^Yamatoji_/.test(this.trackId)))) {
+        if (st && st.name && (higashiOnLine(this) || (this.higashiRapid && /^Yamatoji_/.test(this.trackId)))) {
             if (this.serviceChange && this.serviceChange.at === st.name) return true;
             if (st.name.indexOf("通過") >= 0) return false;
             if (["回送", "貨物", "臨時", "留置"].indexOf(this.type) >= 0) return false;
-            if (this.higashiRapid || (this.type === "快速" && isHigashiTrack(this.trackId))) return HIGASHI_RAPID_STOPS.indexOf(st.name) >= 0;
+            if (this.higashiRapid || (this.type === "快速" && higashiOnLine(this))) return HIGASHI_RAPID_STOPS.indexOf(st.name) >= 0;
             if (this.type === "特急") return ["大阪", "新大阪"].indexOf(st.name) >= 0;
-            if (isHigashiTrack(this.trackId)) return true;
+            if (higashiOnLine(this)) return true;
         }
         return prev.call(this, st);
     };
 })();
 
-/* 大阪 (うめきた) に新大阪方から着くおおさか東線の列車は 23・22番 (折り返しの番線) に入れる。
-   21番は梅田貨物線の下り本線 (はるか・くろしおが西九条へ抜ける) */
 (function () {
     const prev = Train.prototype.findFreeLane;
     Train.prototype.findFreeLane = function (block, toTrack) {
-        if (block && isRealStationBlock(block) && isHigashiTrack(this.trackId) && blockStationName(block) === "大阪" &&
-            this.dir === -1 && this.dest === "大阪") {
-            for (const lb of (this.type === "快速" ? ["22", "23"] : ["23", "22"])) {
-                const l = higashiLane("大阪", this.trackId, lb);
-                if (l >= 0 && block.lanes[l] === null) return l;
-            }
-            return -1;
-        }
-        /* 大阪 (うめきた) で環状線の段へ乗り移る列車 (はるか など。LINE_TURNS) は、入る先の線路の番線で選ぶ
-           (おおさか東線の進路の表 (21〜23番) を環状線の大阪のブロックに当てはめない) */
+        /* おおさか東線から別の線区の線路へ移る所 (新大阪の梅田貨物線・久宝寺の大和路線) では、入る先の線路の進路で番線を選ぶ
+           (いまの線路 (おおさか東線) の進路の表を、別の線路のブロックに当てはめない) */
         if (block && block.trackId && isHigashiTrack(this.trackId) && !isHigashiTrack(block.trackId)) {
             const save = this.trackId;
             this.trackId = block.trackId;
@@ -608,7 +561,7 @@ function higashiOwnsTurn(t, st) {
     /* 枠どおりに出る列車は、発車の間隔の調整 (始発駅から続けて出さない・優等列車に譲る) を通さない (嵯峨野線と同じ) */
     const prevHold = Train.prototype.checkHold;
     Train.prototype.checkHold = function (isStarting) {
-        if (isStarting && this.higashiSlot && isHigashiTrack(this.trackId)) return prevHold.call(this, false);
+        if (isStarting && this.higashiSlot && higashiOnLine(this)) return prevHold.call(this, false);
         return prevHold.call(this, isStarting);
     };
     /* おおさか東線の中に居る列車に、おおさか東線で着けない行先 (本線の駅など) が付いたら直す */
@@ -693,12 +646,13 @@ Spawner.prototype.higashiSlotStep = function (ct) {
                 // 直通快速 (大阪発 奈良行き) … 奈良から送り込みの回送 (大和路線 → 久宝寺 → おおさか東線 → 大阪)
                 s.nextTry = Math.max(s.nextTry, ct + 120);
                 const no = higashiDeadNo(g, -1);
-                const vs = higashiTakeStock(g, "奈良", "快速", "Yamatoji_Down", "大阪", no);
+                const dep = higashiDepot() || "奈良";
+                const vs = higashiTakeStock(g, dep, "快速", "Yamatoji_Down", "大阪", no);
                 if (vs) {
-                    const f = higashiPlace(g, { type: "回送", dir: -1, trackId: "Yamatoji_Down", st: "奈良", dest: "大阪", name: no,
+                    const f = higashiPlace(g, { type: "回送", dir: -1, trackId: "Yamatoji_Down", st: dep, dest: "大阪", name: no,
                                                 vehicles: vs, timer: 60, nextAction: "turnback" });
                     if (f) { f.higashiFeed = s; s.feed = no; }
-                    else g.fleet.release("奈良", vs);
+                    else g.fleet.release(dep, vs);
                 }
             }
             if (ct < s.nextTry) continue;
@@ -713,7 +667,7 @@ Spawner.prototype.higashiSpawnSlot = function (s, ct) {
     s.nextTry = ct + 60;
     // 送り込みの回送が大阪へ向かっているあいだは待つ
     if (s.rapid && s.feed && g.trains.some(o => o.state !== "finished" && o.trainNo === s.feed && o.higashiFeed === s) && ct < s.at + 600) return false;
-    const trackId = s.st === "大阪" ? "Higashi_Up" : "Higashi_Down";
+    const trackId = s.st === "大阪" ? "UmedaN_Up" : "Higashi_Down";   // 大阪 (うめきた) は梅田貨物線の上
     const vs = higashiTakeStock(g, s.st, s.type, trackId, s.dest, s.name);
     if (!vs) return false;
     const labels = s.st === "大阪" ? (s.rapid ? ["22", "23"] : ["23", "22"]) : s.st === "久宝寺" ? ["3"] : ["3", "2"];
@@ -735,7 +689,7 @@ Spawner.prototype.higashiPlaceInitial = function (ct) {
         const slots = this.higashiSlotsOf(day).filter(s => s.st === st && !s.rapid && !s.done && !higashiSlotHolder(s));
         for (let k = 0; k < n && k < slots.length; k++) {
             const s = slots[k];
-            const vs = higashiTakeStock(g, st, "普通", trackId, s.dest, "");
+            const vs = higashiTakeStock(g, st, "普通", trackId, s.dest, "留置" + st + k);
             if (!vs) return;
             const t = higashiPlace(g, { type: "普通", dir: trackDirOfBranch(trackId), trackId: trackId, st: st, dest: s.dest,
                                         name: "留置" + st + k, vehicles: vs, labels: labels, timer: 600 });
@@ -746,7 +700,7 @@ Spawner.prototype.higashiPlaceInitial = function (ct) {
             g.ops.stats.stabledDay1 = (g.ops.stats.stabledDay1 || 0) + 1;
         }
     };
-    put("大阪", "Higashi_Up", ["22", "23"], HIGASHI_STABLE_MAX["大阪"]);
+    put("大阪", "UmedaN_Up", ["22", "23"], HIGASHI_STABLE_MAX["大阪"]);
     put("放出", "Higashi_Down", ["3", "2"], HIGASHI_STABLE_MAX["放出"]);
 };
 
