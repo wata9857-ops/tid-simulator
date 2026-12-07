@@ -163,6 +163,7 @@ ok('桜島へ列車が着く', S.arrSak >= 80, S.arrSak + '本');
 ok('環状線・ゆめ咲線で 15分以上動けない列車が居ない', S.stuck.size === 0, [...S.stuck.keys()].slice(0, 6).join(', '));
 ok('線路の上で2ブロック以上飛ばない', S.warps.length === 0, S.warps.slice(0, 5).join(', '));
 ok('夜中1時に桜島で編成が夜を明かしている', stable1 >= 1, stable1 + '本');
+console.log('  ゆめ咲線で行先を直した列車: ' + ((sp.loopDestFixed || []).length) + ' ' + (sp.loopDestFixed || []).slice(0, 5).join(', '));
 console.log('  生成 (枠に受け持つ列車が居なかった): ' + (sp.loopSpawned || 0) + '本・森ノ宮からの送り込み ' + (sp.loopFed || 0) + '本  出せなかった理由: ' + JSON.stringify(sp.loopSpawnFail || {}));
 
 console.log('\n' + (fail ? '>>> ' + fail + ' 件 不合格' : '>>> すべて合格'));

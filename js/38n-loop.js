@@ -633,6 +633,18 @@ Spawner.prototype.loopWake = function (ct) {
 Spawner.prototype.checkLoopSpawns = function (ct) {
     if (!BRANCH_LINE_BY_KEY.loop_e || !BRANCH_LINE_BY_KEY.sakurajima) return;
     if (globalThis.__NO_LOOP_SPAWN) return;      // 線路のつながりだけを試す検査 (tools/check_newlines.js) では出さない
+    // ゆめ咲線の上で、ゆめ咲線・環状線で着けない行先の列車 (発車待ちのまま居るものも) を直す (1分ごと)
+    if (ct >= (this.loopDestCheckAt || 0)) {
+        this.loopDestCheckAt = ct + 60;
+        for (const t of this.game.trains) {
+            if (t.state === "finished" || t.state === "in_depot" || !isYumeTrack(t.trackId) || t.loopStable) continue;
+            if (LOOP_PLACES.indexOf(t.dest) >= 0 || SAKURAJIMA_PLACES.indexOf(t.dest) >= 0 || t.dest === "西九条" || t.dest === loopDepotName()) continue;
+            if (t.type === "特急" || t.type === "貨物" || t.workRun) continue;
+            (this.loopDestFixed = this.loopDestFixed || []).push(t.trainNo + " " + t.type + " " + t.dest + " (" + (t.startName || "") + ")");
+            t.dest = t.dir === 1 ? "桜島" : "西九条";
+            t.loopSvc = true; t.nextAction = "turnback";
+        }
+    }
     if (!this.loopDay1) { this.loopDay1 = true; this.loopPlaceInitial(ct); }
     this.loopWake(ct);
     this.loopSlotStep(ct);
@@ -655,7 +667,19 @@ Spawner.prototype.checkLoopSpawns = function (ct) {
             const hi = loopHere(this);
             if (hi && hi.name === this.loopSlot.station) return prev.call(this, false);
         }
-        return prev.call(this, isStarting);
+        /* 西九条は1つの駅 (環状線の 4・1番、ゆめ咲線の中線、梅田貨物線の線が同じブロック)。
+           続行の判定がブロックの中のほかの線区の列車 (同じ向き) を前の列車と見て、入れる番線が空いていても
+           駅の手前で止まり続けていた (ゆめ咲線のシャトルが 15分以上)。入れる番線が空いていれば進める */
+        const held = prev.call(this, isStarting);
+        if (!held || !(isLoopTrack(this.trackId) || isYumeTrack(this.trackId))) return held;
+        const blks = this.game.trackMgr.blocks[this.trackId];
+        const nb = blks && blks[this.currBlockIndex + this.dir];
+        if (!nb || !isRealStationBlock(nb) || blockStationName(nb) !== "西九条" || this.turnbackTrack) return held;
+        if (this.game.signals && this.game.signals.hasFault(this.trackId, this.currBlockIndex + this.dir)) return held;
+        if (this.game.trackMgr.isSuspended(this.trackId, this.currBlockIndex + this.dir, this)) return held;
+        const jt = lineJunctionTrack(this.trackId, nb.stationIdx, this.dest) || this.trackId;
+        const tb = loopStationBlock(this.game, jt, nb.stationIdx);
+        return !(tb && this.findFreeLane(tb, jt) >= 0);
     };
 })();
 
