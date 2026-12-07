@@ -582,21 +582,9 @@ if (NARA_ON) {
         return prevTurn.call(this);
     };
 }
-/** 奈良で向きを変える (大和路線の担当が奈良の渡り線・引上線を入れるまでは、駅の中で上りの線へ移す仮の扱い) */
+/** 奈良で向きを変える (奈良の 3・4番は上下で共有の中線。js/38p-yamatoji.js・STATION_ROUTES["奈良"]) */
 function naraTurnAtNara(t) {
-    const g = t.game;
-    if (canReverseAtDir("奈良", -1) && g.ops.moveToOppositeTrack(t, "奈良", 1)) return true;
-    const blks = g.trackMgr.blocks["Yamatoji_Up"];
-    const from = (g.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
-    const nb = blks && blks[t.currBlockIndex];
-    if (!nb || !from) return false;
-    const l = nb.lanes.indexOf(null);
-    if (l < 0) return false;
-    freeOwnLane(from.lanes, t);
-    t.trackId = "Yamatoji_Up"; t.dir = 1; t.lane = l; nb.lanes[l] = t;
-    t.turnbackTrack = null;
-    g.spawner.naraStats.naraFlip++;
-    return true;
+    return t.game.ops.moveToOppositeTrack(t, "奈良", 1);
 }
 
 /* 京都 (奈良線) から京都駅の本線側の留置線へは入れない。入区の代わりに折り返しの処理へ回す */
