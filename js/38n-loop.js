@@ -366,7 +366,7 @@ function loopToDepot(t, here) {
             if (this.type !== "回送") {
                 const same = this.trackId === "LoopW_Up" ? "uchi" : "soto";
                 const other = same === "uchi" ? "soto" : "uchi";
-                const s = sp.loopNextSlot("天王寺", [same], 90, 7 * 60) || sp.loopNextSlot("天王寺", [other], 150, 5 * 60);
+                const s = sp.loopNextSlot("天王寺", [same], -10 * 60, 7 * 60) || sp.loopNextSlot("天王寺", [other], -5 * 60, 5 * 60);
                 if (s && loopTakeSlot(this, s)) return;
             }
             if (loopToDepot(this, here)) return;
@@ -374,7 +374,7 @@ function loopToDepot(t, here) {
         }
         if (here === "大阪") {
             if (this.type !== "回送") {
-                const s = sp.loopNextSlot("大阪", ["soto", "uchi"], 60, 5 * 60);
+                const s = sp.loopNextSlot("大阪", ["soto", "uchi"], -5 * 60, 5 * 60);
                 if (s && loopTakeSlot(this, s)) return;
             }
             if (loopToDepot(this, here)) return;
@@ -390,7 +390,7 @@ function loopToDepot(t, here) {
         }
         if (here === "西九条" && isYumeTrack(this.trackId)) {
             if (this.type !== "回送") {
-                const s = sp.loopNextSlot("西九条", ["yume"], 60, 12 * 60);
+                const s = sp.loopNextSlot("西九条", ["yume"], -8 * 60, 12 * 60);
                 if (s && loopTakeSlot(this, s)) return;
                 // 外回りで大阪へ (中線から野田方へ。Sakurajima_Down のまま西九条で環状線へ移る)
                 const o = sp.loopNextSlot("大阪", ["soto"], 4 * 60, 25 * 60);
@@ -462,7 +462,8 @@ Spawner.prototype.loopSpawnSlot = function (s, ct) {
     if (!blk || !blk.lanes.some(l => l === null)) { fails["番線が満線 " + start] = (fails["番線が満線 " + start] || 0) + 1; return false; }
     const tmpNo = this.loopTrainNo(s);
     const tmpDest = (s.dest === start) ? (s.ring === "uchi" ? "大阪" : "京橋") : s.dest;
-    const vs = g.fleet.assign(start, "普通", track, tmpDest, tmpNo, null);
+    // 森ノ宮支所ができていれば、そこの編成だけを使う (ほかの車両所から借りない)
+    const vs = g.fleet.assign(start, "普通", track, tmpDest, tmpNo, loopDepotName() ? { noBorrow: true } : null);
     if (!vs || !vs.length) { this.activeTrainNos.delete(tmpNo); fails["編成が無い"] = (fails["編成が無い"] || 0) + 1; return false; }
     /* 京橋・大阪の留置場 (東西線・本線) の出区の扱いに入らないよう、駅の番線から直接出す */
     const saveDep = DEPOTS[start];
@@ -477,7 +478,7 @@ Spawner.prototype.loopSpawnSlot = function (s, ct) {
         const stray = g.trains.find(o => o.state !== "finished" && o.trainNo === tmpNo);
         const key = "置けない " + start + (stray ? " (" + stray.trackId + " " + stray.state + ")" : "");
         fails[key] = (fails[key] || 0) + 1;
-        if (stray) stray.remove(); else if (ok === false) g.fleet.release(start, vs);
+        if (stray && stray.loopSvc && (isLoopTrack(stray.trackId) || isYumeTrack(stray.trackId))) stray.remove(); else if (ok === false) g.fleet.release(start, vs);
         this.activeTrainNos.delete(tmpNo); return false;
     }
     t.loopSvc = true;
@@ -511,7 +512,7 @@ Spawner.prototype.loopSlotStep = function (ct) {
             }
             if (ct > s.at + 900) { s.done = true; s.missed = true; continue; }
             if (ct < s.nextTry) continue;
-            const lead = (s.station === "大阪" && s.ring === "uchi") ? (LOOP_KYOBASHI_TO_OSAKA + 2) * 60 : 150;
+            const lead = (s.station === "大阪" && s.ring === "uchi") ? (LOOP_KYOBASHI_TO_OSAKA + 2) * 60 : -120;
             if (ct >= s.at - lead) this.loopSpawnSlot(s, ct);
         }
     }
@@ -639,6 +640,15 @@ Spawner.prototype.checkLoopSpawns = function (ct) {
         finally { globalThis.__loopMoving = save; }
     };
 })();
+
+/* 発車標の面 (js/38m-eta.js)。環状線は路線記号 O (赤)、ゆめ咲線は P (青) */
+if (typeof DEP_BOARD_BRANCH !== "undefined") {
+    Object.assign(DEP_BOARD_BRANCH, {
+        loop_e:     { s: "O", c: "#E60012", name: "大阪環状線", up: "京橋・鶴橋方面", down: "京橋・大阪方面" },
+        loop_w:     { s: "O", c: "#E60012", name: "大阪環状線", up: "西九条・天王寺方面", down: "西九条・大阪方面" },
+        sakurajima: { s: "P", c: "#2E3192", name: "JRゆめ咲線", up: "ユニバーサルシティ・桜島方面", down: "西九条・大阪方面" }
+    });
+}
 
 /* 生成のときに渡した印 (loopSvc) を列車に移す */
 (function () {

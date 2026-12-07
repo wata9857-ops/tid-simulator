@@ -98,7 +98,19 @@ while (g.currentTime < END) {
         if (p && p.st !== '桜島' && st === '桜島') S.arrSak++;
         if (p && p.st !== '天王寺' && st === '天王寺' && t.loopSvc && t.dest === '天王寺' && t.trackId === 'LoopW_Up') S.loops++;
         if (st === '大阪' && /^Loop/.test(t.trackId) && !/^Higashi/.test(t.trackId) && platformLabelOf('大阪', t.trackId, t.lane) === '梅貨' && t.type === '普通') S.umekita++;
-        if (t.stuckTime > 900 && !__disrupted()) S.stuck.set(t.trainNo + '@' + (st || t.trackId + ':' + t.currBlockIndex), t.stuckTime);
+        if (t.stuckTime > 900 && !__disrupted()) {
+            const key = t.trainNo + '@' + (st || t.trackId + ':' + t.currBlockIndex);
+            if (!S.stuck.has(key) && S.stuck.size < 8) {
+                // 前方の駅のブロックに居る列車 (何が詰まらせているか)
+                const blks = tm.blocks[t.trackId];
+                let nb = null;
+                for (let i = t.currBlockIndex + t.dir; i >= 0 && i < blks.length; i += t.dir) { if (isRealStationBlock(blks[i])) { nb = blks[i]; break; } }
+                console.log('  (詰まり ' + Math.floor((now / 3600) % 24) + '時 ' + key + ' ' + t.state + ' 行先 ' + t.dest + ' / 前の駅 ' +
+                            (nb ? blockStationName(nb) + ': ' + nb.lanes.map((o, l) => platformLabelOf(blockStationName(nb), t.trackId, l) + '=' +
+                            (o ? o.trainNo + '[' + o.trackId + ' ' + o.state + ' ' + o.dest + ' ' + Math.round(o.timer) + ']' : '-')).join(' ') : '-') + ')');
+            }
+            S.stuck.set(key, t.stuckTime);
+        }
         if (p && p.tid === t.trackId && Math.abs(t.currBlockIndex - p.idx) > 2) S.warps.push(t.trainNo + ' ' + t.trackId + ' ' + p.idx + '→' + t.currBlockIndex);
         last.set(t, { st: st, tid: t.trackId, idx: t.currBlockIndex, slot: t.loopSlot });
     }

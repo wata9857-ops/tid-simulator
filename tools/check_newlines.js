@@ -112,8 +112,14 @@ function trial(label, trackId, dir, startName, dest, expect) {
     /* 編成は京都の留置場から借りる (新しい線区にはまだ留置場・編成が無い)。時刻は昼にそろえる */
     game.currentTime = Math.floor(game.currentTime / 86400) * 86400 + 11 * 3600;
     const veh = game.spawner.assignVehicles('京都', '普通', 'Up_Out', '京都');
-    const t = new Train({ type: TRIAL_TYPE, dir: dir, trackId: trackId, startName: startName, dest: dest,
-                          name: '試' + label.slice(0, 6), nextAction: 'turnback', vehicles: veh }, game);
+    let t = new Train({ type: TRIAL_TYPE, dir: dir, trackId: trackId, startName: startName, dest: dest,
+                        name: '試' + label.slice(0, 6), nextAction: 'turnback', vehicles: veh }, game);
+    /* 線区の列車が走っている (環状線の普通など) ので、始発の番線がふさがっていたら空くまで少し待って置き直す */
+    for (let k = 0; k < 30 && (t.state === 'finished' || t.currBlockIndex < 0); k++) {
+        __run(60);
+        t = new Train({ type: TRIAL_TYPE, dir: dir, trackId: trackId, startName: startName, dest: dest,
+                        name: '試' + label.slice(0, 6), nextAction: 'turnback', vehicles: veh }, game);
+    }
     if (t.state === 'finished' || t.currBlockIndex < 0) {
         const sb = (tm.blocks[trackId] || []).find(b => blockStationName(b) === startName && b.x !== -1000);
         ok(label, false, '始発の駅に置けない (' + t.state + ' ' + t.currBlockIndex + ' ' + (sb ? sb.lanes.map(x => x ? x.trainNo + ':' + x.state : '-').join(',') : '駅なし') + ')');
