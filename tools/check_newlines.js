@@ -115,12 +115,15 @@ function trial(label, trackId, dir, startName, dest, expect) {
     let t = new Train({ type: TRIAL_TYPE, dir: dir, trackId: trackId, startName: startName, dest: dest,
                         name: '試' + label.slice(0, 6), nextAction: 'turnback', vehicles: veh }, game);
     /* 線区の列車が走っている (環状線の普通など) ので、始発の番線がふさがっていたら空くまで少し待って置き直す */
-    for (let k = 0; k < 30 && (t.state === 'finished' || t.currBlockIndex < 0); k++) {
+    for (let k = 0; k < 30 && t.state !== 'in_depot' && (t.state === 'finished' || t.currBlockIndex < 0); k++) {
         __run(60);
         t = new Train({ type: TRIAL_TYPE, dir: dir, trackId: trackId, startName: startName, dest: dest,
                         name: '試' + label.slice(0, 6), nextAction: 'turnback', vehicles: veh }, game);
     }
-    if (t.state === 'finished' || t.currBlockIndex < 0) {
+    /* 始発が車両所の駅 (奈良・日根野・森ノ宮。js/04-depots.js) なら留置場の出区待ちで作られる。すぐ出区させる */
+    const fromDepot = t.state === 'in_depot';
+    if (fromDepot) t.timer = 1;
+    if (!fromDepot && (t.state === 'finished' || t.currBlockIndex < 0)) {
         const sb = (tm.blocks[trackId] || []).find(b => blockStationName(b) === startName && b.x !== -1000);
         ok(label, false, '始発の駅に置けない (' + t.state + ' ' + t.currBlockIndex + ' ' + (sb ? sb.lanes.map(x => x ? x.trainNo + ':' + x.state : '-').join(',') : '駅なし') + ')');
         return;

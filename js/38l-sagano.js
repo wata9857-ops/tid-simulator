@@ -91,7 +91,7 @@ function saganoLinkLabelsFor(t) {
     if (saganoIsHaruka(t)) return ["30"];
     return saganoHarukaComing(t.game) ? ["31"] : ["31", "30"];
 }
-const SAGANO_COMMUTER_GROUPS = ["AKASHI", "ABOSHI", "MIYAHARA", "KYOTO"];
+const SAGANO_COMMUTER_GROUPS = ["AKASHI", "ABOSHI", "MIYAHARA", "KYOTO", "MORINOMIYA", "HINENO", "NARA"];
 /** 嵯峨野線に入れる編成か (京都支所の 221系・223系、特急の専用編成、工臨の機関車・貨車だけ。
     明石支所の 207系・321系などは回送でも入れない) */
 function saganoStockOk(vehicles) {

@@ -69,7 +69,9 @@ const TID_FLEET_COLORS = {
     AKASHI:      { bg: "#2E7D4F", text: "#FFFFFF" },   // アカ 明石
     MIYAHARA:    { bg: "#A05A12", text: "#FFFFFF" },   // ミハ 宮原
     KYOTO:       { bg: "#7A3B8F", text: "#FFFFFF" },   // キト 京都
-    HINENO:      { bg: "#B3002A", text: "#FFFFFF" },   // ヒネ 日根野 (281系 はるか)
+    HINENO:      { bg: "#B3002A", text: "#FFFFFF" },   // ヒネ 日根野 (281系 はるか・225系/223系)
+    MORINOMIYA:  { bg: "#C0560F", text: "#FFFFFF" },   // モリ 森ノ宮 (323系)
+    NARA:        { bg: "#5E6B1A", text: "#FFFFFF" },   // ナラ 奈良 (221系・205系)
     KYOTO_EXP:   { bg: "#8A1C5A", text: "#FFFFFF" },   // キト 特急形
     FUKUCHIYAMA: { bg: "#1C6E8A", text: "#FFFFFF" },   // フチ 福知山
     CHIZU:       { bg: "#555F6B", text: "#FFFFFF" },   // 智頭急行

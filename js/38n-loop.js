@@ -381,8 +381,15 @@ function loopToDepot(t, here) {
             this.timer = 30; return;
         }
         if (here === "京橋") {
+            /* 京橋止まり … 森ノ宮支所 (京橋の天王寺方の入出区線) へ入る。外回りの線路で支所の駅 (森ノ宮) まで回送する */
             const dep = loopDepotName();
-            if (dep && DEPOTS[dep] && (dep === "京橋 環状線" || dep === "京橋")) { this.enterDepot(dep); return; }
+            if (dep && this.type !== "回送" && loopSwitchTrack(this, "LoopE_Up")) {
+                const old = this.trainNo;
+                loopRunOn(this, { type: "回送", dest: dep, from: "京橋", nextAction: "depot", wait: 90 });
+                this.loopToDepot = true;
+                g.ui.updateBanner(`【大阪環状線】${old} は京橋で運用を終え、${this.trainNo} として森ノ宮支所へ入区します。`, "banner-blue");
+                return;
+            }
             this.nextAction = "remove";
             g.ui.updateBanner(`【大阪環状線】${this.trainNo} は京橋で運用を終え、森ノ宮支所へ入区します。`, "banner-blue");
             this.remove();
@@ -462,8 +469,10 @@ Spawner.prototype.loopSpawnSlot = function (s, ct) {
     if (!blk || !blk.lanes.some(l => l === null)) { fails["番線が満線 " + start] = (fails["番線が満線 " + start] || 0) + 1; return false; }
     const tmpNo = this.loopTrainNo(s);
     const tmpDest = (s.dest === start) ? (s.ring === "uchi" ? "大阪" : "京橋") : s.dest;
-    // 森ノ宮支所ができていれば、そこの編成だけを使う (ほかの車両所から借りない)
-    const vs = g.fleet.assign(start, "普通", track, tmpDest, tmpNo, loopDepotName() ? { noBorrow: true } : null);
+    /* 編成は森ノ宮支所 (323系)。始発の駅に留置場が無い (天王寺・大阪・京橋・西九条) ので、支所の在庫から借りる
+       (送り込みの回送は出さない。嵯峨野線の京都発と同じ割り切り) */
+    const vs = g.fleet.assign(start, "普通", track, tmpDest, tmpNo, { noBorrow: true }) ||
+               g.fleet.assign(start, "普通", track, tmpDest, tmpNo, null);
     if (!vs || !vs.length) { this.activeTrainNos.delete(tmpNo); fails["編成が無い"] = (fails["編成が無い"] || 0) + 1; return false; }
     /* 京橋・大阪の留置場 (東西線・本線) の出区の扱いに入らないよう、駅の番線から直接出す */
     const saveDep = DEPOTS[start];
