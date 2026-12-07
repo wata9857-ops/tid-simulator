@@ -362,7 +362,7 @@ const HANWA_LEAD = {
     feed:  75 * 60      // 日根野支所 (鳳派出所) → 天王寺 (送り込みの回送)
 };
 const HANWA_LEAD_REF = { kyoto: "天王寺", shin: "天王寺", loop: "天王寺", kt: "天王寺", wt: "天王寺", wk: "日根野", kh: "日根野", feed: "天王寺" };
-const HANWA_LEAD_MARGIN = { wk: 180, kh: 120 };
+const HANWA_LEAD_MARGIN = { wk: 180, kh: 240 };
 function hanwaLearn(t, refName) {
     const k = t.hanwaLeadKey;
     if (!k || t.hanwaLeadDone || !(t.hanwaDepAt > 0) || HANWA_LEAD_REF[k] !== refName) return;
@@ -867,6 +867,9 @@ function hanwaJoinStep(t) {
         return;
     }
     if (now < s.ref - 30) { t.timer = Math.max(t.timer, s.ref - now); return; }
+    /* 相手がもう走っていて日根野へ向かっているなら、4分までは待つ (片方だけで出ると、相手も片方だけで出ることになる) */
+    const coming = other && other.state !== "finished" && other.hanwaJoin === s && other.hasDeparted && other.dir === -1;
+    if (coming && now < s.ref + 240) { t.timer = Math.max(t.timer, 30); return; }
     // 時刻になっても相手が来ない … 来た方だけで出る
     t.hanwaJoin = null;
     if (!hanwaHolder(s)) { t.hanwaSlot = s; s.holder = t; }
