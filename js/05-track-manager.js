@@ -53,8 +53,9 @@ class TrackManager {
            (あいだの段にその横位置の駅が無い。js/03-stations.js の MERGED_STATIONS)。
            草津線は嵯峨野線の段 (row: "sagano") を使う。同じ段の線区どうしは横位置が重ならない
            (端の1つの駅だけ重なってよい … 大和路線と奈良線の木津)。 */
-        const NEW_ROWS = [["higashi", 110, 230], ["loopE", 90, 70], ["umedaN", 60, 50], ["umedaS", 60, 70],
-                          ["loopW", 90, 230], ["yamatoji", 110, 230], ["hanwa", 110, 230], ["kanku", 90, 230]];
+        /* [段, 上下線のあいだ, 次の段までのすき間]。利用者の指摘 (2026-12「詰めすぎて見にくい」) で広げた */
+        const NEW_ROWS = [["higashi", 150, 300], ["loopE", 120, 110], ["umedaN", 90, 90], ["umedaS", 90, 110],
+                          ["loopW", 120, 300], ["yamatoji", 150, 300], ["hanwa", 150, 300], ["kanku", 130, 300]];
         // 放出の電留線 (学研都市線の下に描く) の下から始める
         if (BRANCH_LINES.some(L => L.isNew && L.row !== "sagano")) currentY += 140;
         NEW_ROWS.forEach(([row, inner, after]) => {
