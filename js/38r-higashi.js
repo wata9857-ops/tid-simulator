@@ -289,6 +289,14 @@ function higashiFlipShared(t) {
     t.turnbackTrack = null;
     return true;
 }
+/** 大和路線の下り (八尾方) を、おおさか東線へ入る直通快速が久宝寺へ近づいているか (久宝寺の手前 3駅ぶん) */
+function higashiRapidApproachingKyuhoji(g) {
+    const idx = lineStationIdx("yamatoji", "久宝寺");
+    if (idx === undefined) return false;
+    const at = idx * UNITS_PER_STATION, U = UNITS_PER_STATION;
+    return g.trains.some(o => o.state !== "finished" && o.higashiRapid && o.trackId === "Yamatoji_Down" &&
+                              o.currBlockIndex > at && o.currBlockIndex <= at + 3 * U);
+}
 /** 久宝寺: 2番 (Higashi_Up) から八尾方の引上線を通って 3番 (Higashi_Down) へ (1つの駅の共通の番線の表。上下で同じレーンの配列) */
 function higashiPulloutKyuhoji(t) {
     const g = t.game;
@@ -474,6 +482,13 @@ function higashiOwnsTurn(t, st) {
             }
             if (!s) { this.higashiClaim = null; this.higashiSlot = null; higashiToNara(this, "受け持つ列車が無い"); return; }
             if (now < (this.higashiPullAt || 0)) { this.timer = Math.max(15, this.higashiPullAt - now); return; }
+            /* ★2026-12 総点検: 3番 (下り副本線) は、大和路線から来る直通快速 (大阪行き) がおおさか東線へ入る唯一の番線
+                 (配線略図 939・953。八尾方の下り本線 → 3番 の片渡りだけ)。枠の 40分前から 3番をふさぐと、
+                 直通快速が八尾方で止まり、後ろの大和路線の下りが 20分以上動けなくなった (種 20260922 の 8:50)。
+                 実物は引上線で待つので、3番へ据え付けるのは枠の 5分前から (それまでは 2番で待つ) */
+            if (s.at - now > 300) { this.timer = Math.min(60, Math.max(15, s.at - now - 300)); return; }
+            /* 直通快速 (大阪行き) が八尾方から 3番へ近づいているときは先に通す (3番を取らない) */
+            if (higashiRapidApproachingKyuhoji(g)) { this.timer = 30; return; }
             if (!higashiPulloutKyuhoji(this)) {
                 this.timer = 30;
                 // 3番が空かないまま枠の時刻を過ぎた … 枠を手放して奈良へ
@@ -584,6 +599,11 @@ function higashiOwnsTurn(t, st) {
     const prevHold = Train.prototype.checkHold;
     Train.prototype.checkHold = function (isStarting) {
         if (isStarting && this.higashiSlot && higashiOnLine(this)) return prevHold.call(this, false);
+        /* ★2026-12 総点検: 久宝寺の 3番 (下り副本線) に居る大和路線の下りは、後ろから来る直通快速 (大阪行き) を待避して待たない。
+             直通快速がおおさか東線へ入れるのは 3番だけ (八尾方の下り本線 → 3番 の片渡り。配線略図 939・953) なので、
+             3番で待つと直通快速も後ろの列車も動けなくなった (種 20260922 の 8:05〜8:24。1761K が 3番で 18分待ち)。 */
+        if (this.trackId === "Yamatoji_Down" && !this.higashiRapid && platformLabelOf("久宝寺", this.trackId, this.lane) === "3" &&
+            yjBlockName(this.game, this) === "久宝寺" && higashiRapidApproachingKyuhoji(this.game)) return false;
         return prevHold.call(this, isStarting);
     };
     /* おおさか東線の中に居る列車に、おおさか東線で着けない行先 (本線の駅など) が付いたら直す */
