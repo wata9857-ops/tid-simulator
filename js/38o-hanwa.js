@@ -900,6 +900,18 @@ function hanwaStable(t, s, stName, role) {
 function hanwaPartAt(s, role) {
     return s.ref - HANWA_LEAD[role === "kishu" ? "wk" : "kh"];
 }
+/** 列車の詳細に出す併結・分割の案内 (js/42-tid-ui.js)。無ければ null */
+function hanwaCoupleText(t) {
+    const hm = (sec) => { const m = Math.floor(((sec % 86400) + 86400) % 86400 / 60); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+    if (t.hanwaJoin) {
+        const s = t.hanwaJoin, o = hanwaJoinPartner(t);
+        const otherKind = t.hanwaRole === "kishu" ? "関西空港からの関空快速" : "和歌山からの紀州路快速";
+        const waiting = t.state === "stopped" && hanwaHere(t) === "日根野";
+        return (waiting ? "併結待ち … " : "") + "日根野で" + otherKind + (o && o.trainNo ? " (" + o.trainNo + ")" : "") + "と併結、日根野 " + hm(s.ref) + " 発 " + s.dest + "行き 8両";
+    }
+    if (t.hanwaSplit) return "日根野で分割 (前4両 関西空港行き・後4両 和歌山行き)";
+    return null;
+}
 /** 併結の枠 s の部分列車 role を受け持つ列車がまだ居ないか (受け持った列車が終わった・入区したなら空き) */
 function hanwaPartFree(s, role) {
     const p = s[role];
@@ -965,7 +977,7 @@ function hanwaJoinStep(t) {
         keep.hanwaSlot = s; s.holder = keep;
         if (s.dest === "京橋") keep.hanwaLoopUp = true;
         keep.nextAction = "hanwa_turn";
-        keep.timer = Math.max(keep.timer, s.ref - now, 60);
+        keep.timer = Math.max(keep.timer, s.ref - now, 180);   // 併結の作業 (連結・ブレーキの試験) に3分 (2026-12 利用者の指摘「併結時間も停車時分も入れて」)
         g.hanwaJoins = (g.hanwaJoins || 0) + 1;
         hanwaNote(g, "join", s, keep);
         keep.hanwaArrAt = 0;
