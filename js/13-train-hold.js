@@ -1012,11 +1012,16 @@ Train.prototype.singleTrackBlocked = function (nextIdx, trackIdAhead) {
     const r = singleUnitBlockRange(u);
     const hiIdx = u.hiInside ? STATION_MAP[u.hi] * UNITS_PER_STATION : -1;
     const atHiEnd = hiIdx >= 0 && this.currBlockIndex === hiIdx && nextIdx !== hiIdx;
-    if (!atHiEnd && singleUnitAt(this.trackId, this.currBlockIndex) === u) return false;
+    /* ★この2つの直しは木津 (学研都市線の区間) のためのもの。ほかの区間 (草津線・羽衣線) は以前どおり進む先の線路で見る
+         (広げると草津線の行き違いで試しの列車が動けなくなった。2026-12) */
+    const kizuUnit = /^Tozai_/.test(u.up);
+    const inside = kizuUnit ? (!atHiEnd && singleUnitAt(this.trackId, this.currBlockIndex) === u)
+                            : (singleUnitAt(tid, this.currBlockIndex) === u);
+    if (inside) return false;
     const tm = this.game.trackMgr;
     const blks = tm.blocks[u.up];
     for (let i = r[0]; i <= r[1]; i++) {
-        if (atHiEnd && i === hiIdx) continue;
+        if (kizuUnit && atHiEnd && i === hiIdx) continue;
         const b = blks[i];
         if (b && b.x !== -1000 && b.lanes.some(l => l && l !== this)) return true;
     }
