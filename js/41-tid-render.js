@@ -453,7 +453,7 @@ class TidRenderer {
                 ctx.save();
                 ctx.strokeStyle = TID_COLORS.rail; ctx.lineWidth = 4;
                 let prev = null;
-                for (let i = span[0]; i <= span[1]; i++) {
+                for (const i of overlayPoints(row.id)) {
                     const oy = overlayY(row.id, i, this.trackY), yy = oy === null ? y : oy;
                     const px = tidStationX(i);
                     // hideLead の区間 (新大阪・天王寺) の斜めの線は描かない (js/03-stations.js の overlayHideSeg)

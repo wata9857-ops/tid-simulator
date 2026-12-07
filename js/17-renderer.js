@@ -326,7 +326,7 @@ class Renderer {
                 if (b > Math.max(s1, a)) { ctx.beginPath(); ctx.moveTo(Math.max(s1, a), y); ctx.lineTo(b, y); ctx.stroke(); }
                 if (s1 >= xMin - 200 && s0 <= xMax + 200) {
                     let prev = null;
-                    for (let i = span[0]; i <= span[1]; i++) {
+                    for (const i of overlayPoints(trk.id)) {
                         if (px(i) < sX - 1 || px(i) > eX + 1) { prev = null; continue; }
                         const oy = overlayY(trk.id, i, tY);
                         const yy = (oy === null) ? y : oy;

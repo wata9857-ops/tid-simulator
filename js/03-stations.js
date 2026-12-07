@@ -269,12 +269,12 @@ const MERGED_STATIONS = NEW_LINES_ON ? {
     /* ★見やすさのため (利用者の指摘 2026-12「複々線になっていない・鴫野でつながっていない」)、鴫野〜放出のおおさか東線は
          学研都市線の下り線のすぐ外側 (南) に2線を平行に描く (おおさか東線の段が学研都市線の段のすぐ下なので、交差せずに出入りできる)。
          番線の番号は実物のまま */
-    "鴫野": { idx: 54, place: { "1": 1.45, "2": 1.9, "3": 0, "4": 1 }, lines: {
+    "鴫野": { idx: 54, place: { "1": -0.45, "2": 1.45, "3": 0, "4": 1 }, lines: {
         tozai:   { up: ["3"], down: ["4"] },
         higashi: { up: ["1"], down: ["2"] } } },
     /* 放出: 方向別。1 学研上り (四条畷方面)・2 おおさか東線 久宝寺方面・3 おおさか東線 新大阪方面・4 学研下り (京橋方面)。
        学研都市線は一部 2・3 も使う */
-    "放出": { idx: 55, place: { "1": 0, "2": 1.45, "3": 1.9, "4": 1 }, lines: {   // 実物は方向別 (1・2|3・4)。描くのは鴫野と同じく外側に平行 (上の★)
+    "放出": { idx: 55, place: { "1": 0, "2": -0.45, "3": 1.45, "4": 1 }, lines: {   // 実物は方向別 (1・2|3・4)。描くのは本線の複々線と同じく学研都市線を挟む形 (TRACK_OVERLAYS)
         tozai:   { up: ["1"], down: ["4"], arrUp: ["1", "2"], arrDown: ["4", "3"] },
         higashi: { up: ["2"], down: ["3"] } } },
     /* 久宝寺: 1 大和路 上り本線・2 上り副本線 (おおさか東線の当駅止まり・緩急接続の快速)・3 下り副本線 (おおさか東線)・4 下り本線 */
@@ -364,7 +364,9 @@ function mergedTableOf(stName, lineKey) {
 const TRACK_OVERLAYS = NEW_LINES_ON ? [
     { line: "higashi",  host: "main",   lead: [null, 49], at: { 48: [-0.2, -0.1] }, hideLead: true },
     { line: "umeda_n",  host: "main",   lead: [47, null], at: { 48: [-0.2, -0.1] }, hideLead: true },
-    { line: "higashi",  host: "tozai",  lead: [53, 56],   at: { 54: [1.45, 1.9], 55: [1.45, 1.9] } },   // 学研都市線の下り線の外側に平行 (鴫野の★)
+    /* 鴫野〜放出 (京橋と鴫野のあいだ〜放出と徳庵のあいだ) は、本線の複々線と同じく学研都市線の2線を挟んで
+       おおさか東線を外側に描く (上に久宝寺方面・下に新大阪方面)。JR野江・高井田中央からはまっすぐ伸ばして切る (斜めの線は描かない。利用者の指摘 2026-12) */
+    { line: "higashi",  host: "tozai",  hideLead: true, lead: [53.3, 55.7], at: { 53.5: [-0.45, 1.45], 54: [-0.45, 1.45], 55: [-0.45, 1.45], 55.5: [-0.45, 1.45] } },
     { line: "yamatoji", host: "loop_w", hideLead: true, lead: [56, 60],   at: { 57: [0.67, 0.33], 58: [0.67, 0.33], 59: [1.75, 1.35] } }
 ] : [];
 /** host の段の _Up 側・_Down 側の線路ID ("main" は本線の上り外・下り外) */
@@ -406,6 +408,15 @@ function overlayHideSeg(trackId, a, b) {
     const L = branchLineOfTrack(trackId);
     if (!L) return false;
     return TRACK_OVERLAYS.some(o => o.line === L.key && o.hideLead && o.lead.some(x => x !== null && (x === a || x === b)));
+}
+/** 寄せて描く区間の折れ線の点 (インデックス。小数を含む)。区間の両端・at の点・あいだの整数 */
+function overlayPoints(trackId) {
+    const sp = overlaySpan(trackId);
+    if (!sp) return [];
+    const L = branchLineOfTrack(trackId), pts = new Set([sp[0], sp[1]]);
+    TRACK_OVERLAYS.forEach(o => { if (o.line !== L.key) return; o.lead.forEach(x => { if (x !== null) pts.add(x); }); Object.keys(o.at).forEach(k => pts.add(Number(k))); });
+    for (let i = Math.ceil(sp[0]); i <= sp[1]; i++) pts.add(i);
+    return Array.from(pts).filter(p => p >= sp[0] && p <= sp[1]).sort((a, b) => a - b);
 }
 /** その線路が寄せて描く区間の [始め, 終わり] のインデックス (無ければ null) */
 function overlaySpan(trackId) {
