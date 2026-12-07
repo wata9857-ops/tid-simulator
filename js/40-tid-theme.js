@@ -278,6 +278,12 @@ function tidGroupRange(group) {
  * 駅が無くても線路が通っていれば、列車表示ぶん。線路も無ければ null。
  */
 const _tidReserveCache = {};
+/** 駅名札と線路の距離。新しい線区 (2026-12) の帯は段のあいだを詰めるために近くに置く (利用者の指摘「段のあいだが広すぎる」) */
+function tidPlateGaps(group) {
+    const isNew = BRANCH_LINES.some(L => L.isNew && L.tidGroup === group && L.row !== "sagano");
+    return isNew ? { top: 46 * TID_SCALE_Y, bot: 40 * TID_SCALE_Y }
+                 : { top: TID_GEO.plateTopGap * TID_SCALE_Y, bot: TID_GEO.plateBotGap * TID_SCALE_Y };
+}
 function tidGroupReserveAt(group, i) {
     const key = group + "|" + i;
     if (key in _tidReserveCache) return _tidReserveCache[key];
@@ -302,9 +308,10 @@ function tidGroupReserveAt(group, i) {
                     if (y > below) below = y;
                 });
             }
+            const pg = tidPlateGaps(group);
             out = {
-                top: above + TID_GEO.plateTopGap * TID_SCALE_Y + TID_GEO.plateH / 2 + TID_PLATE_MARGIN,
-                bot: below + TID_GEO.plateBotGap * TID_SCALE_Y + TID_GEO.plateH / 2 + TID_PLATE_MARGIN
+                top: above + pg.top + TID_GEO.plateH / 2 + TID_PLATE_MARGIN,
+                bot: below + pg.bot + TID_GEO.plateH / 2 + TID_PLATE_MARGIN
             };
             // 貨物ターミナルの構内 (本線の上か下に張り出す)
             if (group === "本線") {
@@ -552,6 +559,22 @@ function tidStationLayout(stName, refUpOutY, branch) {
         : stationLaneSlots(stName, 0, K, 2 * K, 3 * K);
     const rule = { labels: slots.map(s => s.label), lanes: slots.map(s => s.platform) };
     const ys = slots.map(s => tidVirtualToY(s.y, refUpOutY, branch));
+    /* 1つの駅にした乗り換え駅 (MERGED_STATIONS) は、線区ごとにまとめて上から並べる
+       (天王寺: 環状線 11〜14 → 大和路線 15〜18 → 阪和線 1〜8。線区の中は _Down の側 → _Up の側) */
+    if (branch && typeof MERGED_TABLES !== "undefined" && MERGED_TABLES[stName]) {
+        const t = MERGED_TABLES[stName], m = MERGED_STATIONS[t.station];
+        const order = [];
+        t.lines.forEach(k => {
+            const sp = m.lines[k];
+            (sp.down || []).forEach(lb => { if (order.indexOf(lb) < 0) order.push(lb); });
+            (sp.up || []).slice().reverse().forEach(lb => { if (order.indexOf(lb) < 0) order.push(lb); });
+        });
+        const yTop = tidVirtualToY(K, refUpOutY, branch), yBot = refUpOutY, n = order.length;
+        if (n > 1) slots.forEach((s, i) => {
+            const k = order.indexOf(s.label);
+            if (k >= 0) ys[i] = yTop + (yBot - yTop) * k / (n - 1);
+        });
+    }
 
     // その番線がつながっている本線の縦位置 (取付線の付け根)
     const tracks = slots.map(s => s.track);

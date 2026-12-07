@@ -52,8 +52,8 @@ class TrackManager {
            福島どうし・天王寺と寺田町を半円でつないで長円にする。同じ段の線区は横位置が重ならない (端の同じ駅1つだけは重なってよい)。
            草津線は嵯峨野線の段 (row: "sagano") を使う。
            [段, 上下線のあいだ, 次の段までのすき間, 上下を入れかえるか]。間隔は利用者の指摘 (「詰めすぎ」) で前の 1.2〜1.3倍 */
-        const NEW_ROWS = [["higashi", 140, 260], ["yamatoji", 140, 260], ["sakura", 140, 260],
-                          ["loopW", 160, 100, true], ["loopE", 120, 260, true]];   // 天王寺 (12本の番線) のぶん環状線 西九条方は広く
+        const NEW_ROWS = [["higashi", 130, 210], ["yamatoji", 130, 210], ["sakura", 120, 210],
+                          ["loopW", 170, 110, true], ["loopE", 120, 230, true]];   // 天王寺 (12本の番線) のぶん環状線 西九条方は広く
         // 放出の電留線 (学研都市線の下に描く) の下から始める
         if (BRANCH_LINES.some(L => L.isNew && L.row !== "sagano")) currentY += 140;
         NEW_ROWS.forEach(([row, inner, after, flip]) => {

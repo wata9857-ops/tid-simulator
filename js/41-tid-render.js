@@ -637,10 +637,11 @@ class TidRenderer {
             });
         }
         /* 札と線路のあいだの余白は実物の値 (113px / 84px)。
-           発着予告の札がこのあいだに入る。 */
+           発着予告の札がこのあいだに入る。新しい線区の帯は段のあいだを詰めるため近く (tidPlateGaps) */
+        const pg = tidPlateGaps(band.group);
         return {
-            top: minY - TID_GEO.plateTopGap * TID_SCALE_Y,
-            bot: maxY + TID_GEO.plateBotGap * TID_SCALE_Y
+            top: minY - pg.top,
+            bot: maxY + pg.bot
         };
     }
 
@@ -708,7 +709,8 @@ class TidRenderer {
                 const name = this.stationNameOn(band.group, i);
                 if (!name) return;
                 if (band.group === "北方貨物線") return;   // 途中にホームが無いので出さない
-                if (msts.indexOf(name) >= 0 && this.mergedHostGroup(name) !== band.group &&
+                // 1つの駅にした乗り換え駅は、帯ごとの札を出さず、枠の上に1つだけ (drawMergedFrame)
+                if (msts.indexOf(name) >= 0 && !MERGED_STATIONS[name].plain &&
                     BRANCH_LINES.some(L => L.tidGroup === band.group && MERGED_STATIONS[name].lines[L.key])) return;
                 const ys = this.plateYsFor(band, name);
                 tidDrawPlate(ctx, name, x, ys.top);
@@ -750,6 +752,8 @@ class TidRenderer {
             top = Math.min(top, ys.top); bot = Math.max(bot, ys.bot);
         }
         const w = tidW(BLOCK_WIDTH) * 1.4, pad = 26;
+        // 駅名札は枠の上に1つ
+        tidDrawPlate(ctx, stName, x, top - pad - TID_GEO.plateH / 2 - 2);
         /* ほかの線区の帯の線路を、番線を描く帯 (表の先頭の線区) の線路へ寄せる線 (尼崎で JR東西線が本線の駅へ入るのと同じ) */
         const hostKey = Object.keys(m.lines).find(k => BRANCH_LINE_BY_KEY[k]);
         const HL = BRANCH_LINE_BY_KEY[hostKey];
