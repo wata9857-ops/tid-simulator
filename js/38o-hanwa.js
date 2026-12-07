@@ -634,11 +634,12 @@ function hanwaTurnBack(t) {
        無ければ渡り線から向日町操へ回送 (30番をふさがない) */
     if (st === "京都" && isSaganoTrack(tid) && (t.hanwaNext || (t.saganoNext && t.saganoNext.haruka))) {
         const nx = t.hanwaNext;
-        if (!saganoShiftLane(t, saganoLinkLabelsFor(t))) { t.timer = 30; return true; }
-        if (!saganoTurnAtKyoto(t)) { t.timer = 30; return true; }
-        t.saganoNext = null;
         const s = (nx && nx.slot && !hanwaHolder(nx.slot) && !nx.slot.done) ? nx.slot
                 : sp.hanwaNextSlot(["haruka"], 6 * 60, 25 * 60);
+        // はるかは 30番から出る (送り込みの回送が 31番に着いたときは、30番が空くのを待って移る)
+        if (!saganoShiftLane(t, s ? ["30"] : saganoLinkLabelsFor(t))) { t.timer = 30; return true; }
+        if (!saganoTurnAtKyoto(t)) { t.timer = 30; return true; }
+        t.saganoNext = null;
         if (s) {
             hanwaTake(t, s, "京都", { toMainline: true });
             t.saganoLinkUsed = 0;
@@ -995,16 +996,6 @@ function hanwaAheadOk(startName, dest, dir, trackId) {
         cands.forEach(c => { c.dist = (c.idx - here) * train.dir; c.ahead = c.dist >= 0; });
         cands.sort((a, b) => (b.ahead - a.ahead) || (Math.abs(a.dist) - Math.abs(b.dist)));
         return cands[0];
-    };
-    /* ★編成担当の日根野支所がまだ無いあいだは、借りた編成 (ほかの車両所の編成) で走るので、
-         編成の運用範囲による行先の短縮 (途中駅止まり。折り返せない駅で立ち往生していた) を阪和線の上ではしない */
-    const prevIll = OperationsManager.prototype.fixIllegalStock;
-    OperationsManager.prototype.fixIllegalStock = function (train) {
-        /* 阪和線の上の列車の両数は時刻表の枠と分割・併結で決める (区間快速・関空快速/紀州路快速の部分列車は4両)。
-           NEW_LINE_FLEET の「快速は8両以上」で行先を途中駅に縮めると、折り返せない駅 (堺市など) で向きを変えようとして
-           下り線が全部止まった (2026-12 の試験)。阪和線の上では縮めない */
-        if (train && hanwaOnLine(train.trackId)) return false;
-        return prevIll.call(this, train);
     };
 })();
 

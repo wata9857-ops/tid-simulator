@@ -229,8 +229,9 @@ const NEW_LINE_FLEET = {
     loop_e:     { groups: ["MORINOMIYA"], depot: "森ノ宮", pred: { local: (v) => VEH.is323(v), rapid: (v) => VEH.is323(v) }, minCars: { local: 8, rapid: 8 } },
     loop_w:     { groups: ["MORINOMIYA"], depot: "森ノ宮", pred: { local: (v) => VEH.is323(v), rapid: (v) => VEH.is323(v) }, minCars: { local: 8, rapid: 8 } },
     sakurajima: { groups: ["MORINOMIYA"], depot: "森ノ宮", pred: { local: (v) => VEH.is323(v), rapid: (v) => VEH.is323(v) }, minCars: { local: 8, rapid: 8 } },
-    hanwa:      { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 8 } },
-    kanku:      { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 8 } },
+    /* 阪和線・関西空港線: 区間快速は4両・6両、関空快速・紀州路快速は日根野で分けたあと4両ずつ (docs/research/hanwa.md 4章)。快速も4両から */
+    hanwa:      { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 4 } },
+    kanku:      { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 4 } },
     hagoromo:   { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 4 } },
     yamatoji:   { groups: ["NARA"], depot: "奈良", pred: { local: (v) => VEH.is221(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 6 } },
     higashi:    { groups: ["NARA"], depot: "奈良", pred: { local: (v) => VEH.is221(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 6 } },

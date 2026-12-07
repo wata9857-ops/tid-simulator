@@ -148,7 +148,8 @@ function inspect(t) {
     // (7) 米原〜敦賀と湖西線以外は、普通以上は6両以上
     const isHokuriku = (startIdx !== undefined && startIdx >= STATION_MAP['米原']) ||
         ['敦賀', '近江塩津', '長浜', '米原'].indexOf(t.dest) >= 0;
-    // 阪和線・関西空港線・羽衣線は 4両の普通・区間快速・関空快速/紀州路快速 (分割後) がある (js/38o-hanwa.js)
+    /* 阪和線・関西空港線・羽衣線は実物に 4両の普通・区間快速・関空快速/紀州路快速 (日根野で分けたあと) がある
+       (docs/research/hanwa.md 4章。両数の決まりは NEW_LINE_FLEET の hanwa・kanku・hagoromo。嵯峨野線と同じ扱い) */
     const isHanwaLine = /^(Hanwa|Kanku|Hagoromo)_/.test(t.trackId || '');
     if (!isKosei && !isSagano && !isHokuriku && !isHanwaLine && ['普通', '快速', '新快速'].indexOf(t.type) >= 0) {
         if (cars < 6) violate('米原〜敦賀・湖西線以外は6両以上', t);
