@@ -9,6 +9,9 @@
 */
 'use strict';
 
+// 線路のつながりだけを試すので、環状線の時刻表の列車 (js/38n-loop.js) は出さない
+globalThis.__NO_LOOP_SPAWN = true;
+
 __boot();
 
 let failures = 0;

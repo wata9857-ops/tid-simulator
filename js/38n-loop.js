@@ -621,6 +621,7 @@ Spawner.prototype.loopWake = function (ct) {
 
 Spawner.prototype.checkLoopSpawns = function (ct) {
     if (!BRANCH_LINE_BY_KEY.loop_e || !BRANCH_LINE_BY_KEY.sakurajima) return;
+    if (globalThis.__NO_LOOP_SPAWN) return;      // 線路のつながりだけを試す検査 (tools/check_newlines.js) では出さない
     if (!this.loopDay1) { this.loopDay1 = true; this.loopPlaceInitial(ct); }
     this.loopWake(ct);
     this.loopSlotStep(ct);
