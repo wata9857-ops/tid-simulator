@@ -942,7 +942,7 @@ class IncidentSystem {
         const blks = this.game.trackMgr.blocks[trackId];
         if (!blks || !blks[index]) return "線区内";
         const at = (b) => b.hoppoStationName ||
-            (b.stationIdx >= 0 && STATIONS[b.stationIdx] ? STATIONS[b.stationIdx].name : "");
+            blockStationName(b);
         const here = at(blks[index]);
         if (here) return here + "駅";
         // 駅間なら、前後それぞれで最初に見つかった駅名をつなぐ

@@ -1004,7 +1004,7 @@ class OperationsManager {
         const blks = this.game.trackMgr.blocks[train.trackId];
         if (!blks || !blks[train.currBlockIndex]) return train.startName;
         const at = (b) => b.hoppoStationName ||
-            (b.stationIdx >= 0 && STATIONS[b.stationIdx] ? STATIONS[b.stationIdx].name : "");
+            blockStationName(b);
         for (let k = 0; k < 6; k++) {
             const b = blks[train.currBlockIndex - train.dir * k];
             if (b && at(b)) return at(b);
