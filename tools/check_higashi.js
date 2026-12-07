@@ -1,0 +1,125 @@
+/* おおさか東線 (大阪 (うめきた)〜新大阪〜放出〜久宝寺) と直通快速 (大阪〜久宝寺〜奈良) の確認。
+   使い方: node tools/harness.js --seed=20260922 tools/check_higashi.js        (--h=時間 で走らせる長さ。既定 25)
+   ・途中の駅の番線は 1番 = 大阪方面・2番 = 久宝寺方面。鴫野は 1・2番、放出は 2・3番 (上下どちらも)、久宝寺は 2番着・3番発、
+     大阪 (うめきた) は 21〜24番で、おおさか東線の折り返しは 22・23番
+   ・大阪発の普通・直通快速が時刻表 (HIGASHI_OSAKA_TT) の時刻に出る (毎時の本数・遅れ・出せなかった枠)
+   ・久宝寺発の枠・放出始発も出る。久宝寺止まりは 2番 → 引上線 → 3番 で折り返す
+   ・直通快速は 奈良〜大阪 を走り、HIGASHI_RAPID_STOPS だけに停まる (南吹田・鴫野・JR俊徳道・JR長瀬・衣摺加美北・新加美・八尾〜三郷は通過)
+   ・夜中 (1時) に 大阪 (うめきた) に1本・放出に2本が夜を明かしている
+   ・おおさか東線の列車が 学研都市線の放出の電留線に入らない・221系以外が入らない・20分以上動けない列車が無い
+   奈良支所の編成がまだ無いときは、仮の編成 (HIGASHI_STUB_STOCK) を使う。 */
+'use strict';
+HIGASHI_STUB_STOCK = true;
+__boot();
+const G = game, tm = G.trackMgr;
+let fail = 0;
+const ok = (label, cond, detail) => { console.log((cond ? '  OK   ' : '  NG   ') + label + (detail ? '  (' + detail + ')' : '')); if (!cond) fail++; };
+const head = (s) => console.log('\n=== ' + s + ' ===');
+
+// ------------------------------------------------------------------ 番線
+head('番線');
+const labs = (st, tid) => { const b = stationBlockOn(G, tid, st); return b ? b.lanes.map((x, i) => platformLabelOf(st, tid, i)).join('/') : '(なし)'; };
+HIGASHI_MID_STATIONS.forEach(n => ok(n + ' は 2番 = 久宝寺方面・1番 = 大阪方面', labs(n, 'Higashi_Up') === '2' && labs(n, 'Higashi_Down') === '1',
+                                     labs(n, 'Higashi_Up') + ' | ' + labs(n, 'Higashi_Down')));
+ok('鴫野 (おおさか東線) は 1番 = 久宝寺方面・2番 = 大阪方面', labs('鴫野', 'Higashi_Up') === '1' && labs('鴫野', 'Higashi_Down') === '2');
+ok('放出 (おおさか東線) は 2・3番 (上下どちらも)', labs('放出', 'Higashi_Up') === '2/3' && stationBlockOn(G, 'Higashi_Up', '放出').lanes === stationBlockOn(G, 'Higashi_Down', '放出').lanes);
+ok('久宝寺 (おおさか東線) は 2番着・3番発', labs('久宝寺', 'Higashi_Up') === '2' && labs('久宝寺', 'Higashi_Down') === '3');
+ok('大阪 (うめきた) は 24・23・22・21番', labs('大阪', 'Higashi_Up') === '24/23/22/21', labs('大阪', 'Higashi_Up'));
+ok('新大阪 (おおさか東線) は 1・2・3番', labs('新大阪', 'Higashi_Up') === '1/2/3', labs('新大阪', 'Higashi_Up'));
+ok('学研都市線の放出・鴫野の番線はそのまま', labs('放出', 'Tozai_Up') + '|' + labs('放出', 'Tozai_Down') !== '' &&
+   stationBlockOn(G, 'Tozai_Up', '放出').lanes !== stationBlockOn(G, 'Higashi_Up', '放出').lanes,
+   '放出 ' + labs('放出', 'Tozai_Up') + ' | ' + labs('放出', 'Tozai_Down') + ' 鴫野 ' + labs('鴫野', 'Tozai_Up') + ' | ' + labs('鴫野', 'Tozai_Down'));
+ok('時刻表の大阪発 普通 67本・直通快速 4本 (平日)', higashiTimetable(false).filter(e => e.st === '大阪' && !e.rapid).length === 67 &&
+   higashiTimetable(false).filter(e => e.st === '大阪' && e.rapid).length === 4);
+
+// ------------------------------------------------------------------ 走らせる
+const HOURS = Number((__argv.find(a => a.indexOf('--h=') === 0) || '--h=25').slice(4));
+const day0 = Math.floor(G.currentTime / 86400);
+const stops = {};          // 直通快速の列車番号 → 停まった駅
+const stuck = {};          // 列車番号 → いちばん長く動けなかった秒
+const badStock = new Set(), inTozaiDepot = new Set();
+let night = null;
+const seenRapid = new Set(), rapidNara = new Set(), rapidOsaka = new Set();
+for (let k = 0; k < HOURS * 3600 / CONFIG.TICK_SEC; k++) {
+    G.update();
+    const h = (G.currentTime / 3600) % 24;
+    for (const t of G.trains) {
+        if (t.state === 'finished') continue;
+        const own = isHigashiTrack(t.trackId) || t.higashi || HIGASHI_NOS.has(t.trainNo);
+        if (!own) continue;
+        if (isHigashiTrack(t.trackId) && ['特急', '貨物'].indexOf(t.type) < 0 && (t.vehicles || []).some(v => !VEH.is221(v))) badStock.add(t.trainNo + ' ' + t.vehicles.map(v => v.id).join('+'));
+        if (t.state === 'in_depot' && DEPOTS['放出'] && DEPOTS['放出'].trains.indexOf(t) >= 0) inTozaiDepot.add(t.trainNo);
+        if (t.higashiRapid) {
+            seenRapid.add(t.trainNo);
+            const n = higashiHere(t);
+            if (n && t.state === 'stopped') (stops[t.trainNo] = stops[t.trainNo] || new Set()).add(n);
+            if (n === '奈良' && t.dest === '奈良') rapidNara.add(t.trainNo);
+            if (n === '大阪' && t.dest === '大阪' && isHigashiTrack(t.trackId)) rapidOsaka.add(t.trainNo);
+        }
+        if (t.state !== 'waiting_start' && t.state !== 'turning_back' && !t.higashiStable) {
+            const key = t.trainNo || '(番号なし)';
+            stuck[key] = Math.max(stuck[key] || 0, t.stuckTime || 0);
+        }
+    }
+    if (!night && h >= 1.0 && h < 1.1 && Math.floor(G.currentTime / 86400) > day0) {
+        night = { 大阪: higashiStabledAt(G, '大阪').length, 放出: higashiStabledAt(G, '放出').length };
+    }
+}
+
+// ------------------------------------------------------------------ 時刻表どおりか
+head('時刻表 (平日) と実際の発車 (' + HOURS + '時間)');
+const slots = G.spawner.higashiSlotsOf(day0);
+const byHour = {};
+slots.forEach(s => {
+    const hh = Math.floor((s.at / 3600) % 24);
+    const k = s.st + (s.rapid ? '(直快)' : '');
+    const r = (byHour[k] = byHour[k] || {})[hh] = (byHour[k][hh] || { tt: 0, go: 0 });
+    r.tt++;
+    if (s.done && !s.missed) r.go++;
+});
+for (const k in byHour) {
+    const hs = Object.keys(byHour[k]).map(Number).sort((a, b) => a - b);
+    console.log('  ' + k.padEnd(10) + hs.map(h => h + '時 ' + byHour[k][h].go + '/' + byHour[k][h].tt).join('  '));
+}
+const done = slots.filter(s => s.done && !s.missed);
+const missed = slots.filter(s => s.missed);
+const late = done.map(s => s.late || 0).sort((a, b) => a - b);
+const med = late.length ? late[Math.floor(late.length / 2)] : 0;
+const p90 = late.length ? late[Math.floor(late.length * 0.9)] : 0;
+ok('出せなかった枠が 3本以下', missed.length <= 3, missed.length + '本 ' + missed.slice(0, 6).map(s => s.st + ' ' + stabledClock((s.at / 3600) % 24) + ' ' + s.name).join(', '));
+ok('発車の遅れ 中央値 2分以内・9割が 6分以内', med <= 120 && p90 <= 360, '中央値 ' + Math.round(med / 6) / 10 + '分 9割 ' + Math.round(p90 / 6) / 10 + '分');
+const spawned = slots.filter(s => s.spawned);
+console.log('  その駅で新しく出した枠 ' + spawned.length + '本 (大阪 ' + spawned.filter(s => s.st === '大阪').length +
+            '・久宝寺 ' + spawned.filter(s => s.st === '久宝寺').length + '・放出 ' + spawned.filter(s => s.st === '放出').length + ')' +
+            '  奈良へ回送 ' + (G.ops.stats.higashiToNara || 0) + '本  久宝寺の引上線 ' + (G.ops.stats.higashiPullout || 0) + '回');
+ok('昼 (9〜17時) は大阪・久宝寺に着いた列車の折り返しで回る (その駅で新しく出す枠が昼に 4本以下)',
+   spawned.filter(s => { const h = (s.at / 3600) % 24; return h >= 9 && h < 17; }).length <= 4);
+ok('久宝寺止まりは 2番 → 引上線 → 3番 で折り返す', (G.ops.stats.higashiPullout || 0) >= 30, (G.ops.stats.higashiPullout || 0) + '回');
+
+// ------------------------------------------------------------------ 直通快速
+head('直通快速');
+const rapidSlots = slots.filter(s => s.rapid);
+ok('大阪発 奈良行きの直通快速 4本が出る', rapidSlots.filter(s => s.done && !s.missed).length === 4,
+   rapidSlots.map(s => stabledClock((s.at / 3600) % 24) + (s.done && !s.missed ? '○' : '×')).join(' '));
+const downs = HIGASHI_RAPID.weekday.down.map(r => r[2]);
+ok('奈良発 大阪行きの直通快速 4本が大阪に着く', downs.every(n => rapidOsaka.has(n)), downs.map(n => n + (rapidOsaka.has(n) ? '○' : '×')).join(' '));
+ok('大阪発の直通快速が奈良に着く', HIGASHI_RAPID.weekday.up.map(r => r[2]).filter(n => rapidNara.has(n)).length >= 3,
+   HIGASHI_RAPID.weekday.up.map(r => r[2] + (rapidNara.has(r[2]) ? '○' : '×')).join(' '));
+const PASS = ['南吹田', '鴫野', 'JR俊徳道', 'JR長瀬', '衣摺加美北', '新加美', '八尾', '志紀', '柏原', '高井田', '河内堅上', '三郷'];
+const badStops = [];
+Object.keys(stops).forEach(no => stops[no].forEach(n => { if (PASS.indexOf(n) >= 0) badStops.push(no + ':' + n); }));
+ok('直通快速は通過駅に停まらない', badStops.length === 0, badStops.slice(0, 6).join(' ') || Object.keys(stops).length + '本を見た');
+const want = ['新大阪', 'JR淡路', '城北公園通', 'JR野江', '放出', '高井田中央', 'JR河内永和', '久宝寺'];
+const miss = [];
+Object.keys(stops).forEach(no => { if (rapidOsaka.has(no) || rapidNara.has(no)) want.forEach(n => { if (!stops[no].has(n)) miss.push(no + ':' + n); }); });
+ok('直通快速は停車駅に停まる (おおさか東線の中)', miss.length === 0, miss.slice(0, 6).join(' '));
+
+// ------------------------------------------------------------------ 夜・編成・立ち往生
+head('夜を明かす列車・編成・立ち往生');
+ok('夜中 1時に 大阪 (うめきた) 1本・放出 2本が夜を明かしている', !!night && night['大阪'] === 1 && night['放出'] === 2, JSON.stringify(night));
+ok('おおさか東線に 221系以外の編成が入らない', badStock.size === 0, [...badStock].slice(0, 4).join(', '));
+ok('おおさか東線の列車が学研都市線の放出の電留線に入らない', inTozaiDepot.size === 0, [...inTozaiDepot].join(', '));
+const longStuck = Object.keys(stuck).filter(k => stuck[k] >= 1200);
+ok('20分以上動けなかった列車が無い', longStuck.length === 0, longStuck.slice(0, 6).map(k => k + ' ' + Math.round(stuck[k] / 60) + '分').join(', '));
+
+console.log('\n' + (fail ? '>>> ' + fail + ' 件 不合格' : '>>> すべて合格'));

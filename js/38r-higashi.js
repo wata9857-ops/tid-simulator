@@ -89,8 +89,9 @@ const HIGASHI_MID_STATIONS = ["南吹田", "JR淡路", "城北公園通", "JR野
     const prev = stationLaneBaseYs;
     stationLaneBaseYs = function (stationName, upOutY, upInY, downInY, downOutY) {
         const d = downOutY - upOutY;
-        if (stationName === HIGASHI_KEY["大阪"]) return [upOutY, upOutY + d / 3, upOutY + d * 2 / 3, downOutY];
-        if (stationName === HIGASHI_KEY["新大阪"]) return [upOutY, upOutY + d / 2, downOutY];
+        // (上り線・下り線の2本の目印に寄せる。真ん中に置くと内側線の番線として数えられ、待避線が余分に生える)
+        if (stationName === HIGASHI_KEY["大阪"]) return [upOutY, upOutY + d * 0.15, downOutY - d * 0.15, downOutY];
+        if (stationName === HIGASHI_KEY["新大阪"]) return [upOutY, downOutY - d * 0.15, downOutY];
         if (stationName === HIGASHI_KEY["鴫野"] || stationName === HIGASHI_KEY["放出"] || stationName === HIGASHI_KEY["久宝寺"] ||
             HIGASHI_MID_STATIONS.indexOf(stationName) >= 0) return [upOutY, downOutY];
         return prev(stationName, upOutY, upInY, downInY, downOutY);
@@ -232,7 +233,8 @@ function higashiTakeStock(g, st, type, trackId, dest, name) {
         vs = g.fleet.assign(st, type, trackId, dest, name, { noBorrow: true });
         if (!vs || !vs.length) vs = g.fleet.assign(st, type, trackId, dest, name, null);
     } catch (e) { vs = null; }
-    if ((!vs || !vs.length) && HIGASHI_STUB_STOCK && !higashiHasStock(g)) {
+    if ((!vs || !vs.length) && HIGASHI_STUB_STOCK && !FLEET_BASES.some(B => (B.groups || []).indexOf("NARA") >= 0)) {
+        // 検査用: 奈良支所がまだ無いときは、仮の編成を毎回作る (返した編成は在庫のどこからも引けないため)
         const cars = type === "快速" ? 8 : 6;
         const v = new Vehicle("221系", (cars === 8 ? "NB8" : "NC6") + String(++_higashiStubNo).padStart(2, "0") + "(仮)", cars,
                               "検査用の仮の編成", "吹田総合車両所奈良支所", "NARA");
@@ -587,7 +589,13 @@ function higashiOwnsTurn(t, st) {
             }
             return -1;
         }
-        // 久宝寺止まりは 2番 (Higashi_Up の1線) へ。3番 (Higashi_Down) は久宝寺始発の発車を待つ列車
+        /* 大阪 (うめきた) で環状線の段へ乗り移る列車 (はるか など。LINE_TURNS) は、入る先の線路の番線で選ぶ
+           (おおさか東線の進路の表 (21〜23番) を環状線の大阪のブロックに当てはめない) */
+        if (block && block.trackId && isHigashiTrack(this.trackId) && !isHigashiTrack(block.trackId)) {
+            const save = this.trackId;
+            this.trackId = block.trackId;
+            try { return prev.call(this, block, toTrack); } finally { this.trackId = save; }
+        }
         return prev.call(this, block, toTrack);
     };
     /* 枠どおりに出る列車は、発車の間隔の調整 (始発駅から続けて出さない・優等列車に譲る) を通さない (嵯峨野線と同じ) */
