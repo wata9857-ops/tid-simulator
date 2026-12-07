@@ -56,6 +56,7 @@ head('1日走らせる (4時 〜 翌2時)');
 const prev = new Map();
 const lost = [], warp = [], stockBad = new Set(), clash = [];
 const arrivals = {};        // 終点 → 回数
+const arrDiff = [];         // 終点に着いた時刻 − 時刻表の着時刻 (秒)
 const reachedKyoto = new Set(), enteredFromMain = new Set();
 const KUS = STATION_MAP['草津'];
 const units = SINGLE_TRACK_UNITS.filter(u => u.up === 'Kusatsu_Up').map(u => singleUnitBlockRange(u));
@@ -81,6 +82,7 @@ while (g.currentTime < t0 + 22 * 3600) {
             if (b && isRealStationBlock(b) && KUSATSU_TERMINALS.indexOf(blockStationName(b)) >= 0 && t.dest === blockStationName(b) &&
                 (!p || p.idx !== t.currBlockIndex || p.track !== t.trackId)) {
                 const n = blockStationName(b); arrivals[n] = (arrivals[n] || 0) + 1;
+                if (t.kusTrip && t.kusTrip.dest === n && !t.kusTrip.arrSeen) { t.kusTrip.arrSeen = true; arrDiff.push(now - t.kusTrip.arr); }
             }
         }
         if (p && isKusatsuTrack(p.track) && t.trackId === 'Down_In') reachedKyoto.add(t.trainNo + '>草津');
@@ -138,6 +140,12 @@ ok('離れた在庫から出した列車 (編成の瞬間移動) は 1日6本以
 
 head('走り');
 console.log('  終点に着いた回数 ' + JSON.stringify(arrivals));
+arrDiff.sort((a, b) => a - b);
+{
+    const q = (f) => Math.round((arrDiff[Math.floor(arrDiff.length * f)] || 0) / 60);
+    ok('終点の着時刻と時刻表の差 (中央値) が ±10分以内', arrDiff.length > 0 && Math.abs(q(0.5)) <= 10,
+       arrDiff.length + '本  1割 ' + q(0.1) + '分 / 中央値 ' + q(0.5) + '分 / 9割 ' + q(0.9) + '分 (負は早着)');
+}
 ok('草津・貴生川・柘植に着く', (arrivals['草津'] || 0) >= 25 && (arrivals['貴生川'] || 0) >= 5 && (arrivals['柘植'] || 0) >= 20, JSON.stringify(arrivals));
 const kyotoDown = todays.filter(e => e.dir === -1 && (e.dest === '京都' || e.dest === '網干')).length;
 const reached = [...reachedKyoto].filter(x => !/>草津$/.test(x)).length;
