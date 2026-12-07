@@ -1828,6 +1828,9 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
         /* 本線・北方貨物線 ⇔ 新線 (新大阪の梅田貨物線・草津の草津線) は帯が遠く離れていて、斜めの線があいだの線区を
            横切るので描かない (1つの駅の枠でまとめる。js/41-tid-render.js の drawMergedFrame) */
         if (!isBranchTrack(j.from) || !isBranchTrack(j.to)) return;
+        // 寄せて描く区間 (TRACK_OVERLAYS) の中の直通は、折れ線が並んで見えるので分岐の線を描かない
+        const jl = branchLineOfTrack(j.from), tl = branchLineOfTrack(j.to);
+        if ((jl && overlayHostAt(jl.key, j.at)) || (tl && overlayHostAt(tl.key, j.at))) return;
         const L = branchLineOfTrack(j.to) || branchLineOfTrack(j.from);
         const name = (L && (L.stations[j.at] || (L.ends[j.at] && L.ends[j.at].name))) || (STATIONS[j.at] && STATIONS[j.at].name);
         if (!name) return;
