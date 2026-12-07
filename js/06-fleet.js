@@ -177,10 +177,9 @@ const FLEET_BASES = [
        起点の在庫を増やして、線区の所要をまわせるようにする。 */
     { name: "京橋",     groups: ["AKASHI"],                         weight: 6 },
     { name: "放出",     groups: ["AKASHI"],                         weight: 34 },
-    /* ★学研都市線の南の端の滞泊地。祝園の留置線は2本 (7両×2 = 14両まで。maxCars)、
-         奈良支所 (佐保) は木津から出入りする。朝の京橋方面の始発を受け持つ。 */
+    /* ★学研都市線の南の端の滞泊地。祝園の留置線は2本 (7両×2 = 14両まで。maxCars)。
+         奈良支所 (佐保) は大和路線の平城山 (下の "平城山") にまとめた。学研都市線の編成は木津から回送で出入りする。 */
     { name: "祝園",     groups: ["AKASHI"],                         weight: 2, maxCars: 14 },
-    { name: "木津",     groups: ["AKASHI"],                         weight: 6 },
     { name: "高槻",     groups: ["ABOSHI", "AKASHI"],               weight: 6 },
     { name: "向日町操", groups: ["ABOSHI", "KYOTO", "AKASHI"],      weight: 10 },
     /* 京都駅の留置線 (配線略図 スクリーンショット(693).png)。
@@ -212,7 +211,8 @@ const FLEET_BASES = [
        本線の編成がここへ配られることもない (借り出しも groups を見るので起きない)。 */
     { name: "森ノ宮",   groups: ["MORINOMIYA"],                     weight: 1 },   // 吹田総合車両所森ノ宮支所 (環状線 loop_e 54)
     { name: "日根野",   groups: ["HINENO"],                         weight: 1 },   // 吹田総合車両所日根野支所 (阪和線 84)
-    { name: "奈良",     groups: ["NARA"],                           weight: 1 }    // 吹田総合車両所奈良支所 (大和路線 74)
+    /* 吹田総合車両所奈良支所 (大和路線 平城山 75)。大和路線・奈良線・おおさか東線の NARA と、学研都市線の AKASHI (以前の "木津" の留置場) */
+    { name: "平城山",   groups: ["NARA", "AKASHI"],                 weight: 1, weightBy: { AKASHI: 6 } }
 ];
 
 /* ------------------------------------------------------------------ 新しい線区の車両 (2026-12)
@@ -232,10 +232,10 @@ const NEW_LINE_FLEET = {
     hanwa:      { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 8 } },
     kanku:      { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 8 } },
     hagoromo:   { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 4 } },
-    yamatoji:   { groups: ["NARA"], depot: "奈良", pred: { local: (v) => VEH.is221(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 6 } },
-    higashi:    { groups: ["NARA"], depot: "奈良", pred: { local: (v) => VEH.is221(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 6 } },
+    yamatoji:   { groups: ["NARA"], depot: "平城山", pred: { local: (v) => VEH.is221(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 6 } },
+    higashi:    { groups: ["NARA"], depot: "平城山", pred: { local: (v) => VEH.is221(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 6 } },
     // 205系 (奈良支所 NE編成) は奈良線の普通だけ
-    nara:       { groups: ["NARA"], depot: "奈良", pred: { local: (v) => VEH.is221(v) || VEH.is205(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 4 } },
+    nara:       { groups: ["NARA"], depot: "平城山", pred: { local: (v) => VEH.is221(v) || VEH.is205(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 4 } },
     // 草津線は京都支所の 221系・223系 (既存の KYOTO)。草津の電留線に一部を置く
     kusatsu:    { groups: ["KYOTO"], depot: "草津", pred: { local: (v) => VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v)), rapid: (v) => VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v)) }, minCars: { local: 4, rapid: 4 } }
 };
@@ -319,11 +319,13 @@ function fleetHomeOf(startName) {
     // 姫路より西は網干総合車両所が受け持つ
     if (["播州赤穂", "坂越", "西相生", "上郡", "有年", "相生", "竜野", "はりま勝原", "英賀保"].indexOf(startName) >= 0) return "網干";
     // 学研都市線の駅から来る列車は放出の電留線が受け持つ
-    if (startName === "祝園" || startName === "木津") return startName;
+    if (startName === "祝園") return startName;
+    // 学研都市線の木津は奈良支所 (平城山) から回送で送り込む (js/27-operations.js の KIZU_DEPOT)
+    if (startName === "木津") return "平城山";
     if (["西木津", "下狛"].indexOf(startName) >= 0) return "祝園";
     if (TOZAI_STATIONS_MAP && Object.values(TOZAI_STATIONS_MAP).indexOf(startName) >= 0 &&
         STATION_MAP[startName] > STATION_MAP["放出"]) return "放出";
-    if (KATAMACHI_BEYOND.indexOf(startName) >= 0) return "木津";   // 奈良支所 (佐保) は木津から出入り
+    if (KATAMACHI_BEYOND.indexOf(startName) >= 0) return "平城山";   // 奈良支所 (佐保。平城山) は木津から出入り
     if (startName === "鴫野") return "放出";
     if (startName === "篠山口" || startName === "福知山") return "新三田";
     if (startName === "永原" || startName === "堅田" || startName === "大津京") return "近江今津";
@@ -430,6 +432,12 @@ function routeDirection(a, b) {
     const AIOI = STATION_MAP["相生"];
     const sgn = (d) => (d > 0 ? 1 : d < 0 ? -1 : 0);
     if (la === lb) return sgn(ib - ia);
+    /* --- 学研都市線 ⇔ 大和路線・奈良線 (木津[76] で1つの駅。js/03-stations.js の LINE_TURNS)。
+           学研都市線は木津が上りの端、大和路線は木津へ向かうのが上り (_Up)。
+           奈良支所 (平城山) から学研都市線へは大和路線を上って木津で学研都市線の下りへ、
+           学研都市線から平城山へは上って木津で大和路線の下りへ */
+    if ((la === "yamatoji" || la === "nara") && lb === "tozai") return 1;
+    if (la === "tozai" && lb === "yamatoji") return 1;
     /* --- 嵯峨野線 (京都の頭端式ホーム 31〜33番から梅小路方へ出る)。
            京都から嵯峨野線へは下り、嵯峨野線から京都へは上り。本線のほかの駅とは京都で方向転換が要る */
     if (la === "sagano" || lb === "sagano") {
@@ -564,7 +572,7 @@ class FleetManager {
      *   ほかの明石支所の留置場と4両・3両を入れ替えて、組める形にしておく。
      */
     balanceSevenCarBases() {
-        const bases = ["放出", "尼崎", "京橋", "祝園", "木津"];
+        const bases = ["放出", "尼崎", "京橋", "祝園", "平城山"];
         const others = FLEET_BASES.filter(b => bases.indexOf(b.name) < 0 &&
                                                b.groups.indexOf("AKASHI") >= 0).map(b => b.name);
         const is207 = (v, cars) => v.group === "AKASHI" && VEH.is207(v) && v.cars === cars;
@@ -1037,6 +1045,9 @@ class FleetManager {
                 if (this.baseIndex[b.name] !== nIdx || !this.pools[b.name]) continue;
                 if (b.name !== nearName && lineOf(b.name) !== nearLine) continue;
                 if (DEPOTS[b.name] && DEPOTS[b.name].line === "Tozai" && b.groups.indexOf(veh.group) < 0) continue;
+                // 新しい線区の車両所 (平城山など) にも、そこに滞泊できる車両所グループしか置かない
+                if (DEPOTS[b.name] && BRANCH_LINE_BY_PREFIX[DEPOTS[b.name].line] && BRANCH_LINE_BY_PREFIX[DEPOTS[b.name].line].isNew &&
+                    b.groups.indexOf(veh.group) < 0) continue;
                 // 留置線の長さに限りがある所 (祝園) は、満線ならほかへ
                 if (b.maxCars && this.carsAt(b.name) + (veh.cars || 0) > b.maxCars) continue;
                 return b.name;

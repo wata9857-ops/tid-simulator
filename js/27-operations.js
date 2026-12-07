@@ -147,10 +147,13 @@ const DEPOT_DUTIES = [
         { h: [5.5, 8.3],  every: 3000, dir: -1, via: "祝園", as: "普通", dest: ["西明石", "尼崎"], ratio: 0.8 },
         { h: [16.5, 19.0], every: 2700, dir: -1, via: "祝園", as: "快速", dest: ["新三田", "宝塚"], ratio: 1.0 }
     ]},
-    { depot: "木津", windows: [
-        { h: [4.9, 7.6],  every: 1500, dir: -1, via: "木津", as: "快速", dest: ["新三田", "篠山口", "宝塚"], ratio: 0.9 },
-        { h: [5.2, 7.0],  every: 2700, dir: -1, via: "木津", as: "普通", dest: ["京橋", "松井山手", "西明石"], ratio: 0.7 },
-        { h: [16.0, 20.0], every: 3600, dir: -1, via: "木津", as: "快速", dest: ["新三田", "宝塚"], ratio: 0.5 }
+    /* 奈良支所 (平城山) の学研都市線の編成 (以前の "木津" の留置場)。木津まで大和路線を回送して、
+       木津から学研都市線の列車になる (送り込み。瞬間移動しない)。
+         track … 営業列車の線路 (車両の条件を学研都市線の規則で選ぶ)。line … 在線本数の目安の区分け */
+    { depot: "平城山", windows: [
+        { h: [4.9, 7.6],  every: 1500, dir: -1, via: "木津", as: "快速", dest: ["新三田", "篠山口", "宝塚"], ratio: 0.9, track: "Tozai_Down", line: "tozai" },
+        { h: [5.2, 7.0],  every: 2700, dir: -1, via: "木津", as: "普通", dest: ["京橋", "松井山手", "西明石"], ratio: 0.7, track: "Tozai_Down", line: "tozai" },
+        { h: [16.0, 20.0], every: 3600, dir: -1, via: "木津", as: "快速", dest: ["新三田", "宝塚"], ratio: 0.5, track: "Tozai_Down", line: "tozai" }
     ]},
     // --- 新三田電留線 (JR宝塚線の始発)
     { depot: "新三田", windows: [
@@ -221,6 +224,7 @@ const ORIGIN_BACKING = {
  * 分かれているので、出区を抑えるときも同じ区分けで見る。
  */
 function dutyLineOf(depotName, w) {
+    if (w && w.line) return w.line;
     if (w && w.kosei) return "kosei";
     if (depotName === "新三田") return "fukuchi";
     if (depotName === "近江今津") return "kosei";
@@ -421,7 +425,8 @@ class OperationsManager {
              祝園は留置線が2本しかないので在庫はいつも「2本以下」に見え、用も無いのに
              放出から祝園へ回送が出続けていた。南の端の在庫は夜の入区 (NIGHT_RETURN) で戻す。 */
         const short = FLEET_BASES
-            .filter(b => fleet.pools[b.name] && DEPOTS[b.name] && b.name !== "祝園" && b.name !== "木津")
+            .filter(b => fleet.pools[b.name] && DEPOTS[b.name] && b.name !== "祝園" && b.name !== "平城山" &&
+                         !(BRANCH_LINE_BY_PREFIX[DEPOTS[b.name].line] && BRANCH_LINE_BY_PREFIX[DEPOTS[b.name].line].isNew))
             .map(b => ({ name: b.name, groups: b.groups,
                          n: (b.name === "放出") ? fleet.sevenCarSets(b.name) : fleet.pools[b.name].length }))
             .filter(b => b.n <= 2)
@@ -448,7 +453,8 @@ class OperationsManager {
             // その編成を受け入れられる、いちばん近い「余っている」留置場
             const toIdx = fleetIndexOf(to.name);
             const from = FLEET_BASES
-                .filter(b => fleet.pools[b.name] && fleet.pools[b.name].length >= 5 && b.name !== "祝園")
+                .filter(b => fleet.pools[b.name] && fleet.pools[b.name].length >= 5 && b.name !== "祝園" &&
+                             !(DEPOTS[b.name] && BRANCH_LINE_BY_PREFIX[DEPOTS[b.name].line] && BRANCH_LINE_BY_PREFIX[DEPOTS[b.name].line].isNew))
                 .filter(b => !to.byGroup || fleet.pools[b.name].filter(v => v.group === to.byGroup).length >= 4)
                 .filter(b => b.groups.some(g => to.groups.indexOf(g) >= 0))
                 .filter(b => fleetIndexOf(b.name) !== toIdx)
@@ -586,7 +592,7 @@ class OperationsManager {
            回送の条件で選ぶと、例えば向日町操から京都へ送り込む回送に
            京都支所の221系が付いてしまい、京都で本線の普通に変わるときに
            わざわざ差し替えることになっていた。 */
-        const serviceTrack = (w.dir === 1 ? "Up_In" : "Down_In");
+        const serviceTrack = w.track || (w.dir === 1 ? "Up_In" : "Down_In");
         /* 送り込みの向きが組めない (方向転換が要る) 計画は出さない。
            ★車両を割り当てる前に確かめる。後で気づくと編成が宙に浮く。 */
         const sameSpot0 = (via === depotName) ||
@@ -1035,6 +1041,13 @@ class OperationsManager {
             if (onTozai && depLine !== "Tozai") continue;
             if (onFukuchi && depLine !== "Fukuchi") continue;
             if (onKosei) continue;                       // 湖西線内に車両所は置いていない
+            /* 新しい線区 (2026-12) の線路の列車は、その線区の車両所 (js/06-fleet.js の NEW_LINE_FLEET の depot) へ */
+            const nlk = newLineKeyOfTrack(train.trackId);
+            if (nlk) {
+                if (!NEW_LINE_FLEET[nlk] || NEW_LINE_FLEET[nlk].depot !== name) continue;
+                cands.push({ name: name, idx: idx, dist: (idx - hereIdx) * train.dir, ahead: (idx - hereIdx) * train.dir > 0 });
+                continue;
+            }
             // 嵯峨野線の列車は園部の電留線へ (本線の車両所へは京都で方向転換が要る)
             const onSagano = train.trackId.indexOf("Sagano") === 0;
             if (onSagano !== (depLine === "Sagano")) continue;
@@ -1326,6 +1339,12 @@ OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDi
 
 /** その駅から行先へ向かうときの進行方向 (分からなければ 0) */
 OperationsManager.prototype.directionFor = function (fromName, destName) {
+    /* 学研都市線の駅から学研都市線の駅へ (奈良支所から送り込んだ木津始発の京橋・松井山手行きなど) は線区の中の向き */
+    if (TOZAI_PLACES.indexOf(fromName) >= 0 && TOZAI_PLACES.indexOf(destName) >= 0 &&
+        KATAMACHI_BEYOND.indexOf(destName) < 0) {
+        const rd = routeDirection(fromName, destName);
+        if (rd) return rd;
+    }
     if (TOZAI_THROUGH_DESTS.indexOf(destName) >= 0) return 1;
     if (FUKUCHI_THROUGH_DESTS.indexOf(destName) >= 0) return -1;
     const a = fleetIndexOf(fromName), b = fleetIndexOf(destName);
@@ -2512,3 +2531,68 @@ OperationsManager.prototype.overtakePlanFor = function (t, stName) {
     if (p.act === "yield" && t.stuckTime >= 480) return null;    // 待ちすぎない (これまでの上限と同じ)
     return p.act;
 };
+
+/* ------------------------------------------------------------------ 奈良支所 (平城山) と学研都市線の出入区 (2026-12)
+   奈良支所は大和路線の平城山[75] にある1つの車両所 (js/04-depots.js の "平城山")。学研都市線の 207系・321系も居る。
+   学研都市線の線路は木津[76] で終わり、大和路線とは同じ木津の駅でつながる (js/03-stations.js の LINE_TURNS)。
+     出区 … 奈良支所 → 大和路線の上り → 木津 で学研都市線の下りに移り、木津から学研都市線の列車になる
+             (DEPOT_DUTIES の "平城山" の窓・始発の送り込み backOrigin。木津で営業列車に変わる serviceChange)
+     入区 … 木津で運用を終えた学研都市線の列車は、木津の駅の中で大和路線の下りへ移り、平城山へ回送する
+   木津は1つの駅なので、学研都市線のホーム (1番) と大和路線のホームのあいだは駅の中の入換として移す
+   (配線の細部は大和路線の担当が配線略図を取り込むときに直す)。 */
+const KIZU_DEPOT = { station: "木津", depot: "平城山" };
+
+/** 木津の駅の中で、学研都市線 ⇔ 大和路線 の線路へ移す。移せたら true */
+function kizuShiftTrack(train, toTrackId, newDir) {
+    const g = train.game;
+    const blks = g.trackMgr.blocks[train.trackId];
+    const blk = blks && blks[train.currBlockIndex];
+    const tb = g.trackMgr.blocks[toTrackId];
+    if (!blk || !tb) return false;
+    const nb = tb.find(b => b.isStation && b.x !== -1000 && blockStationName(b) === KIZU_DEPOT.station);
+    if (!nb) return false;
+    if (nb.lanes === blk.lanes) { train.trackId = toTrackId; train.dir = newDir; train.currBlockIndex = nb.index; return true; }
+    const lane = nb.lanes.findIndex(l => l === null);
+    if (lane < 0) return false;
+    freeOwnLane(blk.lanes, train);
+    nb.lanes[lane] = train;
+    train.trackId = toTrackId; train.dir = newDir; train.currBlockIndex = nb.index; train.lane = lane;
+    return true;
+}
+
+(function () {
+    /* 送り込みで木津に着いた回送 (大和路線の上り) が、学研都市線の列車に変わるとき */
+    const prevMove = OperationsManager.prototype.moveToOppositeTrack;
+    OperationsManager.prototype.moveToOppositeTrack = function (train, stName, newDir, _noShift) {
+        if (stName === KIZU_DEPOT.station && /^Yamatoji_/.test(train.trackId || "") && newDir === -1 &&
+            train.serviceChange && (TOZAI_PLACES.indexOf(train.serviceChange.dest) >= 0 ||
+                                    !newLineKeyOfStation(train.serviceChange.dest))) {   // 学研都市線・JR東西線から先の列車
+            return kizuShiftTrack(train, "Tozai_Down", -1);
+        }
+        return prevMove.call(this, train, stName, newDir, _noShift);
+    };
+    /* 木津で運用を終えた学研都市線の列車は、奈良支所 (平城山) へ回送する */
+    const prevConv = Train.prototype.tryConvertDeadhead;
+    Train.prototype.tryConvertDeadhead = function (stName) {
+        if (stName !== KIZU_DEPOT.station || !/^Tozai_/.test(this.trackId || "") || this.type === "貨物" || this.type === "特急" ||
+            !DEPOTS[KIZU_DEPOT.depot]) return prevConv.call(this, stName);
+        if (this.type !== "回送" && !this.retiredByBudget && this.game.ops.preferTurnback(this, stName)) return true;
+        if (!this.vehicles || !this.vehicles.length || !this.vehicles.every(v => v && v.group === "AKASHI")) return prevConv.call(this, stName);
+        if (!kizuShiftTrack(this, "Yamatoji_Down", -1)) { this.timer = 30; return true; }
+        this.game.spawner.activeTrainNos.delete(this.trainNo);
+        this.type = "回送";
+        this.dest = KIZU_DEPOT.depot;
+        this.trainNo = this.game.ops.deadheadNo("M", -1);
+        this.dutyName = this.trainNo;
+        this.game.spawner.activeTrainNos.add(this.trainNo);
+        this.nextAction = "depot";
+        this.isFinalStop = false;
+        this.startName = stName;
+        this.state = "waiting_start";
+        this.timer = 60;
+        this.stuckTime = 0;
+        this.hasStoppedAtCurrent = false;
+        this.hasDeparted = false;
+        return true;
+    };
+})();

@@ -1,4 +1,5 @@
-/* 2026-12 に足した線区の車両所 (森ノ宮・日根野・奈良) と編成を確かめる。
+/* 2026-12 に足した線区の車両所 (森ノ宮・日根野・奈良支所 (平城山)) と編成を確かめる。
+     ・奈良支所 (平城山) は学研都市線の 207系・321系 (AKASHI) も受け持ち、木津との間を大和路線で回送する
      ・編成表 (docs/data/fleet-new.md) の本数が在庫にそろっている
      ・新線の編成はその車両所の留置場にだけ置かれ、本線の留置場には居ない (逆も)
      ・各車両所から、線区の列車に決まった形式の編成が取れる
@@ -19,7 +20,8 @@ function ok(label, cond, detail) {
 function head(s) { console.log('\n=== ' + s + ' ==='); }
 
 const NEW_G = ['MORINOMIYA', 'HINENO', 'NARA'];
-const HOME = { MORINOMIYA: '森ノ宮', HINENO: '日根野', NARA: '奈良' };
+const HOME = { MORINOMIYA: '森ノ宮', HINENO: '日根野', NARA: '平城山' };
+const ALSO = { '平城山': ['AKASHI'] };   // その留置場にほかに居てよい車両所 (奈良支所の学研都市線の編成)
 const fleet = game.fleet;
 
 head('編成の本数 (docs/data/fleet-new.md)');
@@ -41,7 +43,7 @@ for (const g of NEW_G) {
     const inHome = (fleet.pools[home] || []).filter(v => v.group === g).length;
     const all = fleet.all.filter(v => v.group === g).length;
     ok(`${g} の編成がすべて ${home} に居る`, inHome === all, `${inHome}/${all}`);
-    const others = (fleet.pools[home] || []).filter(v => v.group !== g).map(v => v.fullId);
+    const others = (fleet.pools[home] || []).filter(v => v.group !== g && (ALSO[home] || []).indexOf(v.group) < 0).map(v => v.fullId);
     ok(`${home} にほかの車両所の編成が居ない`, others.length === 0, others.slice(0, 5).join(','));
 }
 const stray = [];
@@ -71,12 +73,17 @@ take('日根野', '普通', 'Kanku_Up', '関西空港', '日根野 → 関西空
      vs => vs.every(v => v.group === 'HINENO' && /22[35]系/.test(v.type)));
 take('日根野', '普通', 'Hagoromo_Up', '東羽衣', '日根野 → 羽衣線に 日根野の編成',
      vs => vs.every(v => v.group === 'HINENO'));
-take('奈良', '快速', 'Yamatoji_Down', 'JR難波', '奈良 → 大和路線の快速に 221系 6両以上',
+take('平城山', '快速', 'Yamatoji_Down', 'JR難波', '平城山 (奈良支所) → 大和路線の快速に 221系 6両以上',
      vs => vs.every(v => v.group === 'NARA' && /221系/.test(v.type)) && cars(vs) >= 6);
-take('奈良', '普通', 'Nara_Up', '京都', '奈良 → 奈良線の普通に 奈良の 221系/205系',
+take('平城山', '普通', 'Nara_Up', '京都', '平城山 (奈良支所) → 奈良線の普通に 奈良の 221系/205系',
      vs => vs.every(v => v.group === 'NARA'));
-take('奈良', '快速', 'Higashi_Down', '新大阪', '奈良 → おおさか東線の快速に 奈良の 221系',
+take('平城山', '快速', 'Higashi_Down', '新大阪', '平城山 (奈良支所) → おおさか東線の快速に 奈良の 221系',
      vs => vs.every(v => v.group === 'NARA' && /221系/.test(v.type)));
+take('平城山', '快速', 'Tozai_Down', '新三田', '平城山 (奈良支所) → 学研都市線の快速 (木津から) に 207系/321系 7両',
+     vs => vs.every(v => v.group === 'AKASHI') && cars(vs) === 7);
+ok('奈良支所 (平城山) に学研都市線の編成 (AKASHI) が居る', (fleet.pools['平城山'] || []).some(v => v.group === 'AKASHI'),
+   (fleet.pools['平城山'] || []).filter(v => v.group === 'AKASHI').length + '本');
+ok('旧 "木津"・"奈良" の留置場が無い', !DEPOTS['木津'] && !DEPOTS['奈良'] && !fleet.pools['木津'] && !fleet.pools['奈良']);
 take('草津', '普通', 'Kusatsu_Up', '柘植', '草津 → 草津線の普通に 京都支所の 221系/223系',
      vs => vs.every(v => v.group === 'KYOTO'));
 take('天王寺', '快速', 'LoopE_Down', '関西空港', '天王寺 (環状線の線路) の関空快速は日根野から借りる (noBorrow なし)',
@@ -131,11 +138,60 @@ __run(HOURS * 3600, (g) => {
             if (!v || v.expressKey || v.freightKey || v.workKey || v.workStock || v.group === 'WORK') continue;
             const isNew = NEW_G.indexOf(v.group) >= 0;
             if (!onNew && isNew) bad.push(`${t.trainNo || t.id} ${t.trackId} に ${v.fullId}`);
-            if (onNew && !isNew && !(v.group === 'KYOTO' && /^Kusatsu_/.test(t.trackId))) bad.push(`${t.trainNo || t.id} ${t.trackId} に ${v.fullId}`);
+            // 学研都市線の編成が奈良支所 (平城山) と木津のあいだを大和路線で回送するのはよい
+            const kizuRun = v.group === 'AKASHI' && /^Yamatoji_/.test(t.trackId) && t.type === '回送';
+            if (onNew && !isNew && !kizuRun && !(v.group === 'KYOTO' && /^Kusatsu_/.test(t.trackId))) bad.push(`${t.trainNo || t.id} ${t.trackId} に ${v.fullId}`);
         }
     }
 });
 const uniq = Array.from(new Set(bad));
 ok(`${HOURS}時間のあいだ、本線の線路に新線の編成・新線の線路に本線の編成が乗らない`, uniq.length === 0, uniq.slice(0, 6).join(' / '));
+
+head('奈良支所 (平城山) と学研都市線の出入区 (木津)');
+{
+    // 出区: 平城山 → 大和路線 → 木津 で学研都市線の列車に変わる
+    const ops = game.ops;
+    const out0 = ops.stats.depotOut;
+    game.currentTime = Math.floor(game.currentTime / 86400) * 86400 + 5.5 * 3600;
+    const okOut = ops.dispatchFromDepot('平城山', { dir: -1, via: '木津', as: '快速', dest: '新三田', track: 'Tozai_Down', line: 'tozai' });
+    const dh = game.trains.find(t => t.serviceChange && t.serviceChange.at === '木津' && t.startName === '平城山');
+    ok('奈良支所から木津への送り込みの回送が出る', !!dh, dh ? dh.trainNo + ' ' + dh.trackId + ' → ' + dh.dest : '出ない');
+    let became = null, kizuEnd = null, inDepot = null, tracks = [];
+    if (dh) {
+        if (dh.state === 'in_depot') dh.timer = 1;
+        for (let k = 0; k < 7200 / CONFIG.TICK_SEC && !became; k++) {
+            game.update();
+            if (tracks[tracks.length - 1] !== dh.trackId) tracks.push(dh.trackId);
+            if (dh.type === '快速' && /^Tozai_/.test(dh.trackId)) became = dh;
+            if (game.trains.indexOf(dh) < 0) break;
+        }
+    }
+    const blk = dh && game.trackMgr.blocks[dh.trackId] && game.trackMgr.blocks[dh.trackId][dh.currBlockIndex];
+    ok('木津で学研都市線の快速 (Tozai_Down) に変わる', !!became, tracks.join('→') + (dh ? ' ' + dh.state + ' ' + dh.type + ' @' + (blk ? blockStationName(blk) + '/' + blk.index : '?') : ''));
+    // 入区: 木津止まりの学研都市線の列車は平城山へ回送する
+    game.currentTime = Math.floor(game.currentTime / 86400) * 86400 + 23.6 * 3600;
+    const vs = fleet.assign('祝園', '普通', 'Tozai_Up', '木津', 'x', {});
+    const vsKeep = vs ? vs.slice() : [];
+    let t = null;
+    for (const st of ['西木津', '祝園', '下狛', 'JR三山木']) {
+        if (!vs) break;
+        t = new Train({ type: '普通', dir: 1, trackId: 'Tozai_Up', startName: st, dest: '木津', name: '検証入区', vehicles: vs, nextAction: 'depot' }, game);
+        if (t.state !== 'finished' && t.currBlockIndex >= 0) break;
+    }
+    if (t && t.state !== 'finished') {
+        game.trains.push(t);
+        t.retiredByBudget = true;      // 折り返さずに運用を終える列車として (終電のあとと同じ)
+        const tr = [];
+        for (let k = 0; k < 7200 / CONFIG.TICK_SEC; k++) {
+            game.update();
+            if (tr[tr.length - 1] !== t.trackId + ':' + t.dest) tr.push(t.trackId + ':' + t.dest);
+            if (t.dest === '木津' && t.retiredByBudget === false) t.retiredByBudget = true;
+            if (t.dest === '平城山' && /^Yamatoji_/.test(t.trackId)) kizuEnd = true;
+            if (t.state === 'in_depot' || game.trains.indexOf(t) < 0) { inDepot = t.state === 'in_depot' || (fleet.pools['平城山'] || []).some(v => vsKeep.indexOf(v) >= 0); break; }
+        }
+        ok('木津止まりの学研都市線の列車が平城山へ回送される', !!kizuEnd, tr.join(' → '));
+        ok('平城山 (奈良支所) に入る', !!inDepot, t.state);
+    } else ok('木津止まりの試しの列車を置けた', false, t ? t.state : '編成なし');
+}
 
 console.log('\n' + (failures === 0 ? '>>> すべて合格' : '>>> ' + failures + ' 件 不合格'));

@@ -860,6 +860,10 @@ function lineJunctionTrack(trackId, stIdx, dest) {
    dests のある乗り移りが先。その駅止まり (行先がその駅) の列車は乗り移らずに着く
    (js/12-train-move.js の move)。 */
 const LINE_TURNS = [
+    /* 木津[76]: 学研都市線 ⇔ 大和路線。学研都市線の編成が奈良支所 (平城山) へ出入りする回送が通る
+       (学研都市線は木津が右の端、大和路線も木津が右の端なので向きが変わる。js/27-operations.js の KIZU_DEPOT) */
+    { at: 76, from: "Yamatoji_Up", to: "Tozai_Down", dests: _minus(_stationsOf(TOZAI_STATIONS_MAP), "木津") },
+    { at: 76, from: "Tozai_Up", to: "Yamatoji_Down", dests: ["平城山"] },
     { at: 60, from: "LoopE_Up",   to: "LoopW_Down", arc: true },   // 寺田町: 外回り 桃谷方 → 天王寺方
     { at: 60, from: "LoopW_Up",   to: "LoopE_Down", arc: true },   // 寺田町: 内回り 天王寺方 → 桃谷方
     { at: 46, from: "LoopW_Down", to: "LoopE_Up", arc: true },     // 福島: 外回り 野田方 → 大阪方

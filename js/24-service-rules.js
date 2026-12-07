@@ -466,6 +466,15 @@ const SERVICE_RULES = [
         when: (c) => !!c.newLine,
         profile: (c) => {
             const nl = c.newLine;
+            /* 学研都市線の編成 (明石の 207系・321系) が奈良支所 (平城山) と木津のあいだを大和路線で回送する */
+            const kizuRun = ["木津", "平城山"].indexOf(c.startName) >= 0 && ["木津", "平城山"].indexOf(c.dest) >= 0 ||
+                            (c.startName === "平城山" && TOZAI_PLACES.indexOf(c.dest) >= 0);
+            if ((c.type === "回送" || c.type === "臨時") && kizuRun) {
+                return { groups: nl.groups.concat(["AKASHI", "WORK"]),
+                         pred: (v) => v.group === "WORK" || nl.pred.local(v) || nl.pred.rapid(v) ||
+                                      (VEH.isAkashi(v) && (VEH.is207(v) || VEH.is321(v))),
+                         minCars: 1, label: "奈良支所の出入区の回送", newLine: nl.key };
+            }
             if (c.type === "回送" || c.type === "臨時") {
                 return { groups: nl.groups.concat(["WORK"]),
                          pred: (v) => v.group === "WORK" || nl.pred.local(v) || nl.pred.rapid(v),
