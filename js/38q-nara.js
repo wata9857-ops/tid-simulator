@@ -105,6 +105,13 @@ if (NARA_ON) {
     TRACKS.push({ id: "Sid_Joyo", label: "城陽 引上線", dir: 0, type: "siding", siding: "城陽" });
     STATION_REVERSE_BY_DRAWUP["城陽"] = "木津方の引上線。2番に着いた城陽止まりが引上線で向きを変え、1番から京都方へ出る (配線略図 (948)・Wikipedia 城陽駅)";
 
+    /* 京都 (奈良線) は本線の京都と同じ名前の別の駅 (1つの駅にしない)。奈良線の線路ではその番線の表 (「京都 奈良線」) を使う */
+    const prevForeign = newLineForeignStation;
+    newLineForeignStation = function (stName, trackId) {
+        if (stName === "京都" && isNaraTrack(trackId)) return false;
+        return prevForeign(stName, trackId);
+    };
+
     TT_SERVICE_END.nara = 24.0;   // 京都 23:46 の奈良行きが最終
 }
 
@@ -326,9 +333,14 @@ function naraFleetReady(g) {
     if (g.__naraFleetReady === undefined) g.__naraFleetReady = !!(g.fleet && g.fleet.all.some(v => v.group === "NARA" || /奈良/.test(v.base || "")));
     return g.__naraFleetReady;
 }
+/** 奈良支所の留置場 (DEPOTS のキー)。編成の担当が「平城山」にまとめる (それまでは「奈良」) */
+function naraDepotName() {
+    return (typeof DEPOTS !== "undefined" && DEPOTS["平城山"]) ? "平城山" : "奈良";
+}
 /** 列車に入れる編成を取る。from … "京都" (京都電留) / "奈良" (奈良支所) */
 function naraTakeStock(g, from, type, trackId, dest, name) {
     if (naraFleetReady(g)) {
+        if (from === "奈良") from = naraDepotName();
         let vs = g.fleet.assign(from, type, trackId, dest, name, { noBorrow: true });
         if (!vs || !vs.length) vs = g.fleet.assign(from, type, trackId, dest, name, null);
         return (vs && vs.length) ? vs : null;
@@ -340,7 +352,7 @@ function naraTakeStock(g, from, type, trackId, dest, name) {
 }
 function naraReleaseStock(g, at, vehicles) {
     if (!vehicles || !vehicles.length) return;
-    g.fleet.release(naraFleetReady(g) ? at : "京都", vehicles);
+    g.fleet.release(naraFleetReady(g) ? (at === "奈良" ? naraDepotName() : at) : "京都", vehicles);
 }
 /** その編成でその枠を走れるか (編成の担当の運用の条件。奈良支所がまだ無いときは見ない) */
 function naraCanServe(g, vehicles, from, s) {
@@ -502,8 +514,9 @@ if (NARA_ON) {
             if (!g.ops.moveToOppositeTrack(this, "京都", -1)) { this.timer = 30; return; }
             sp.activeTrainNos.delete(this.trainNo);
             const old = this.trainNo;
-            this.type = "回送"; this.dest = "奈良"; this.nextAction = "depot"; this.naraKind = null; this.naraTrain = true;
-            this.trainNo = sp.generateTrainNumber("回送", -1, "京都", this.trackId, "奈良");
+            const dep = naraDepotName();
+            this.type = "回送"; this.dest = dep; this.nextAction = "depot"; this.naraKind = null; this.naraTrain = true;
+            this.trainNo = sp.generateTrainNumber("回送", -1, "京都", this.trackId, dep);
             this.dutyName = this.trainNo;
             sp.activeTrainNos.add(this.trainNo);
             this.startName = "京都";
@@ -522,7 +535,24 @@ if (NARA_ON) {
                 return;
             }
             // 奈良支所へ入る (奈良支所の留置場ができていればそこへ。まだ無ければ線路図の外へ出る扱い)
-            if (typeof DEPOTS !== "undefined" && DEPOTS["奈良"]) { this.enterDepot("奈良"); sp.naraStats.naraIn++; return; }
+            const dep = naraDepotName();
+            if (dep === "奈良" && typeof DEPOTS !== "undefined" && DEPOTS["奈良"]) { this.enterDepot("奈良"); sp.naraStats.naraIn++; return; }
+            /* 奈良支所が平城山にあるとき … 奈良で向きを変えて平城山へ回送する */
+            if (dep !== "奈良" && DEPOTS[dep]) {
+                if (!naraTurnAtNara(this)) { this.timer = 30; return; }
+                sp.activeTrainNos.delete(this.trainNo);
+                const old = this.trainNo;
+                this.type = "回送"; this.dest = dep; this.nextAction = "depot"; this.naraKind = null;
+                this.trainNo = sp.generateTrainNumber("回送", 1, "奈良", this.trackId, dep);
+                this.dutyName = this.trainNo;
+                sp.activeTrainNos.add(this.trainNo);
+                this.startName = "奈良";
+                this.state = "waiting_start"; this.timer = 240;
+                this.hasDeparted = false; this.hasStoppedAtCurrent = false; this.isFinalStop = false; this.stuckTime = 0;
+                sp.naraStats.naraIn++;
+                g.ui.updateBanner(`【奈良線】${old} は奈良で運用を終え、${this.trainNo} として奈良支所 (${dep}) へ回送します。`, "banner-blue");
+                return;
+            }
             const old = this.trainNo;
             naraReleaseStock(g, "奈良", this.vehicles);
             this.vehicles = [];
