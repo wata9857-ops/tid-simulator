@@ -473,7 +473,8 @@ function higashiOwnsTurn(t, st) {
                 if (s) { s.train = this; this.higashiClaim = s; this.higashiSlot = s; this.higashiPullAt = now + 240; }
             }
             if (!s) { this.higashiClaim = null; this.higashiSlot = null; higashiToNara(this, "受け持つ列車が無い"); return; }
-            if (now < (this.higashiPullAt || 0)) { this.timer = Math.max(15, this.higashiPullAt - now); return; }
+            // (時計が戻ったとき (検査で時刻を付け直したとき) に何時間も待たない)
+            if (now < (this.higashiPullAt || 0) && this.higashiPullAt - now <= 600) { this.timer = Math.max(15, this.higashiPullAt - now); return; }
             if (!higashiPulloutKyuhoji(this)) {
                 this.timer = 30;
                 // 3番が空かないまま枠の時刻を過ぎた … 枠を手放して奈良へ
@@ -495,7 +496,18 @@ function higashiOwnsTurn(t, st) {
             const here = higashiStabledAt(g, "放出").length;
             const passing = g.trains.some(o => o !== this && o.state !== "finished" && higashiOnLine(o) &&
                                                !o.higashiStable && ["普通", "快速", "回送"].indexOf(o.type) >= 0);
-            if (m && night && here < HIGASHI_STABLE_MAX["放出"] && (here === 0 || !passing)) { higashiStable(this, m); return; }
+            if (m && night && here < HIGASHI_STABLE_MAX["放出"] && (here === 0 || !passing)) {
+                /* おおさか東線の列車は 2番 (久宝寺方面)・3番 (大阪方面) にしか着けないので、夜を明かす編成は渡り線で
+                   1番 (学研都市線の上り。実物も放出止まりの1本が1番で夜を明かす) へ移す。1番が埋まっていれば 2番 */
+                const b = g.trackMgr.blocks[this.trackId][this.currBlockIndex];
+                for (const lb of ["1", "2"]) {
+                    const l = higashiLane("放出", this.trackId, lb);
+                    if (!b || l < 0 || b.lanes[l] !== null) continue;
+                    freeOwnLane(b.lanes, this); b.lanes[l] = this; this.lane = l;
+                    break;
+                }
+                higashiStable(this, m); return;
+            }
             // 夜を明かせない … 向きを変えて久宝寺から奈良へ
             if (!higashiFlipShared(this)) { this.timer = 30; return; }
             higashiToNara(this, "放出で夜を明かせない");
@@ -556,11 +568,11 @@ function higashiOwnsTurn(t, st) {
 (function () {
     const prev = Train.prototype.shouldStop;
     Train.prototype.shouldStop = function (st) {
-        if (st && st.name && (higashiOnLine(this) || (this.higashiRapid && /^Yamatoji_/.test(this.trackId)))) {
+        if (st && st.name && (higashiOnLine(this) || (this.higashiRapid && HIGASHI_NOS.has(this.trainNo) && /^Yamatoji_/.test(this.trackId)))) {
             if (this.serviceChange && this.serviceChange.at === st.name) return true;
             if (st.name.indexOf("通過") >= 0) return false;
             if (["回送", "貨物", "臨時", "留置"].indexOf(this.type) >= 0) return false;
-            if (this.higashiRapid || (this.type === "快速" && higashiOnLine(this))) return HIGASHI_RAPID_STOPS.indexOf(st.name) >= 0;
+            if ((this.higashiRapid && HIGASHI_NOS.has(this.trainNo)) || (this.type === "快速" && higashiOnLine(this))) return HIGASHI_RAPID_STOPS.indexOf(st.name) >= 0;
             if (this.type === "特急") return ["大阪", "新大阪"].indexOf(st.name) >= 0;
             if (higashiOnLine(this)) return true;
         }
@@ -660,7 +672,16 @@ Spawner.prototype.higashiSlotStep = function (ct) {
                     s.done = true; s.departedAt = ct; s.late = Math.max(0, ct - s.at); t.higashiSlot = null;
                     continue;
                 }
-                if (t.higashiStable && ct >= s.at - 900) higashiTakeSlot(t, s);
+                if (t.higashiStable && ct >= s.at - 900) {
+                    // 放出の 1番で夜を明かした編成は、渡り線で 3番 (または 2番) へ移ってから発車を待つ
+                    if (s.st === "放出" && ["2", "3"].indexOf(higashiLabelOf(t)) < 0) {
+                        const b = g.trackMgr.blocks[t.trackId][t.currBlockIndex];
+                        const to = ["3", "2"].map(lb => higashiLane("放出", t.trackId, lb)).find(l => l >= 0 && b.lanes[l] === null);
+                        if (to === undefined) continue;
+                        freeOwnLane(b.lanes, t); b.lanes[to] = t; t.lane = to;
+                    }
+                    higashiTakeSlot(t, s);
+                }
                 continue;
             }
             if (ct > s.at + 1800) { s.done = true; s.missed = true; continue; }
@@ -694,7 +715,7 @@ Spawner.prototype.higashiSpawnSlot = function (s, ct) {
     if (s.rapid && s.feed) {
         const f = g.trains.find(o => o.state !== "finished" && o.trainNo === s.feed && o.higashiFeed === s);
         const near = f && (/^UmedaN_/.test(f.trackId) || (f.trackId === "Higashi_Down" && f.currBlockIndex <= 52 * UNITS_PER_STATION));
-        if (near && ct < s.at + 600) return false;
+        if (near && ct < s.at) return false;
         if (f) f.higashiFeed = null;
     }
     const trackId = s.st === "大阪" ? "UmedaN_Up" : "Higashi_Down";   // 大阪 (うめきた) は梅田貨物線の上
