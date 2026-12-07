@@ -69,6 +69,15 @@ function lateral(tid, b, opts) {
             if (tid === 'Down_Out') out.push('Ako_Down');
         }
     }
+    /* 2026-12 の新しい線区どうし (と草津の本線⇔草津線) の直通・向きの変わる乗り移り (js/03-stations.js の
+       LINE_JUNCTIONS・LINE_TURNS。ゲームでは js/12-train-move.js の move が行先で選ぶ)。
+       行先が分かっているときはその行先で移る直通だけ、分からないとき (静的な点検) はすべてたどる (lineReachable と同じ)。
+       乗り移りの先は反対向きの線路だが、探索は線路の向きで進むのでそのまま足せばよい */
+    if (si !== undefined && typeof LINE_JUNCTIONS !== 'undefined') {
+        const dest = opts && opts.dest ? opts.dest : null;   // move と同じく、列車の行先そのもので選ぶ
+        LINE_JUNCTIONS.forEach(j => { if (j.at === si && j.from === tid && (!dest || j.dests.indexOf(dest) >= 0)) out.push(j.to); });
+        LINE_TURNS.forEach(u => { if (u.at === si && u.from === tid && (!dest || !u.dests || u.dests.indexOf(dest) >= 0)) out.push(u.to); });
+    }
     // 北方貨物線 (塚本〜尼崎の駅間・茨木・新大阪の先)
     if (tid === 'Up_Out' && freightish && (isTsukamotoAmagasakiGap(b) || si === W(37))) out.push('Up_Hoppo');
     if (tid === 'Up_Hoppo' && si >= W(43) && si <= W(44)) out.push('Up_Out');
@@ -82,8 +91,12 @@ function lateral(tid, b, opts) {
  *   戻り値 Map<駅名, Set<線路>>  (宮原操は新大阪の京都方の連絡線の分岐を通れば着く)
  */
 const _fwdCache = new Map();
+/** 新しい線区の直通・乗り移りの行先 (これに入らない行先の列車は、行先の条件のある直通をどれも通らない) */
+const JUNCTION_DESTS = new Set();
+if (typeof LINE_JUNCTIONS !== 'undefined') LINE_JUNCTIONS.concat(LINE_TURNS).forEach(j => (j.dests || []).forEach(d => JUNCTION_DESTS.add(d)));
 function forwardReach(start, opts) {
-    const ck = start.tid + '|' + start.idx + '|' + start.lane + '|' + (start.depart || '') + '|' + ((opts && (opts.type === '貨物' || opts.dest === '宮原操')) ? 'F' : '');
+    const ck = start.tid + '|' + start.idx + '|' + start.lane + '|' + (start.depart || '') + '|' + ((opts && (opts.type === '貨物' || opts.dest === '宮原操')) ? 'F' : '') +
+        '|' + (opts && opts.dest ? (JUNCTION_DESTS.has(opts.dest) ? opts.dest : '#') : '');   // 直通は行先で選ぶ (lateral)
     if (_fwdCache.has(ck)) return _fwdCache.get(ck);
     const r = _forwardReach(start, opts);
     if (_fwdCache.size > 20000) _fwdCache.clear();
@@ -171,7 +184,8 @@ function _reversibleOnTrack(st, tid) {
     }
     return false;
 }
-const lineEndName = (dest) => (typeof lineEndForBeyond === 'function' && lineEndForBeyond(dest)) || dest;
+/* trackId … 新しい線区の線路の列車は、新しい線区の駅 (奈良・関西空港 …) へ線路図の中で着く (lineEndForBeyond の第2引数) */
+const lineEndName = (dest, trackId) => (typeof lineEndForBeyond === 'function' && lineEndForBeyond(dest, trackId)) || dest;
 const isDepotName = (n) => !!DEPOTS[n] || n === '宮原操' || n === '向日町操';
 
 /**
@@ -184,7 +198,7 @@ function judge(t) {
     const b = (tm.blocks[t.trackId] || [])[t.currBlockIndex];
     if (!b || b.x === -1000) return null;
     const here = stOf(b);
-    const dest = lineEndName(t.dest);
+    const dest = lineEndName(t.dest, t.trackId);
     const opts = { type: t.type, dest: t.dest };
     // 当駅止まり (着いている)
     if (here && here === dest) return null;
@@ -202,7 +216,7 @@ function judge(t) {
         if (wd && wd !== t.dir && !arrive.some(x => reversibleOnTrack(dest, x))) return '送り込み先で折り返せる線路に着けない (' + arrive.join('/') + ')';
         return null;
     }
-    if (t.type === '回送' && t.nextAction === 'depot' && !isDepotName(t.dest) && !FREIGHT_TERMINALS[t.dest] && !lineEndForBeyond(t.dest)) {
+    if (t.type === '回送' && t.nextAction === 'depot' && !isDepotName(t.dest) && !FREIGHT_TERMINALS[t.dest] && !lineEndForBeyond(t.dest, t.trackId)) {
         // 車両所でない駅への回送は、着いたら折り返すか、入区先へ延長しないと消える
         if (!arrive.some(x => reversibleOnTrack(dest, x))) return '回送の行先が車両所でなく、折り返せる線路にも着けない (' + arrive.join('/') + ')';
     }
@@ -216,6 +230,40 @@ const fails = [];
 function ok(c, msg, extra) { console.log((c ? '  OK   ' : '  NG   ') + msg + (extra !== undefined ? '  (' + extra + ')' : '')); if (!c) fails.push(msg); }
 
 /* ------------------------------------------------------------------ 1. 静的 */
+/* 新しい線区 (2026-12) の線路の列車に付けうる行先。新しい線区の線路でなければ null (点検を絞らない)。
+   getDestination・fallbackTerminal・nearestDepotAhead は、新しい線区の線路でも本線の行先 (京都・高槻・宮原操 …) を返す
+   (線区の担当が足すまで、新しい線区の列車の行先の決め方が無い)。その組み合わせは本線の列車には起きないので点検しない。
+   付けうる行先 = その線区の駅
+                + 直通・乗り移り (LINE_JUNCTIONS・LINE_TURNS) でつながった新しい線区の駅のうち、本線・既存の線区に同じ名前の駅が無いもの
+                  (阪和線の列車の「京都」は本線の京都で、奈良線の京都ではない)
+                + その線区から出る直通の行先 (大和路線→奈良線の京都、草津線→本線の京都方 など)。
+   はるか・くろしお の本線の行先 (HARUKA_MAIN_DESTS。新大阪より先) は Phase 2 なのでまだ入れない */
+const _newLineDests = new Map();
+let _oldNames = null;
+function newLineDestsOf(tid) {
+    const L0 = branchLineOfTrack(tid);
+    if (!L0 || !L0.isNew) return null;
+    if (_newLineDests.has(L0.key)) return _newLineDests.get(L0.key);
+    const isNewTrack = (x) => { const L = branchLineOfTrack(x); return !!(L && L.isNew); };
+    if (!_oldNames) {
+        _oldNames = new Set();
+        for (const x in tm.blocks) if (!isNewTrack(x)) tm.blocks[x].forEach(b => { if (stOf(b)) _oldNames.add(stOf(b)); });
+    }
+    const links = LINE_JUNCTIONS.concat(LINE_TURNS).filter(j => isNewTrack(j.from) && isNewTrack(j.to));
+    const comp = new Set([L0.key]);
+    for (let grew = true; grew;) {
+        grew = false;
+        links.forEach(j => {
+            const a = branchLineOfTrack(j.from).key, b = branchLineOfTrack(j.to).key;
+            if (comp.has(a) !== comp.has(b)) { comp.add(a); comp.add(b); grew = true; }
+        });
+    }
+    const out = new Set();
+    comp.forEach(k => { const L = BRANCH_LINE_BY_KEY[k]; for (const i in L.stations) if (k === L0.key || !_oldNames.has(L.stations[i])) out.add(L.stations[i]); });
+    LINE_JUNCTIONS.forEach(j => { if (branchLineOfTrack(j.from) === L0) j.dests.forEach(d => out.add(d)); });
+    _newLineDests.set(L0.key, out);
+    return out;
+}
 function staticCheck() {
     console.log('■ 静的な点検 (全駅 × 線路 × 番線 × 向き)');
     const bad = {};
@@ -244,11 +292,14 @@ function staticCheck() {
                         if (nd && nd.ahead) cand.add(nd.name);
                     }
                     cand.delete(st);
+                    // 新しい線区の線路では、その線区の列車に付けうる行先だけ (newLineDestsOf)
+                    const allow = newLineDestsOf(tid);
+                    if (allow) for (const d of [...cand]) if (!allow.has(d)) cand.delete(d);
                     for (const d of cand) {
-                        const dn = lineEndName(d);
+                        const dn = lineEndName(d, tid);
                         if (STATION_MAP[dn] === undefined && !isDepotName(dn)) continue;
                         if (!r.has(dn)) { note(st + ' ' + tid + ' ' + lb + '番 ' + type + ' → ' + d + ' に前方から行けない'); continue; }
-                        if (type === '普通' && !DEPOTS[dn] && ![...r.get(dn)].some(x => reversibleOnTrack(dn, x)) && !lineEndForBeyond(d))
+                        if (type === '普通' && !DEPOTS[dn] && ![...r.get(dn)].some(x => reversibleOnTrack(dn, x)) && !lineEndForBeyond(d, tid))
                             note(st + ' ' + tid + ' ' + lb + '番 普通 → ' + d + ' に着いても折り返せない線路にしか着けない');
                     }
                     // 行き止まりの番線
@@ -264,10 +315,20 @@ function staticCheck() {
     console.log('  点検した組み合わせ ' + cells + ' / 問題 ' + ks.length + '種類');
     return ks.length;
 }
-const staticBad = staticCheck();
+/* 静的な点検は getDestination・nearestDepotAhead を何度も呼び、乱数とゲームの状態 (行先の振り分けの数え方など) を動かす。
+   点検する組み合わせの数 (線区を足すと増える) で後の1日の動きがずれ、--seed をそろえても動的な結果を前と比べられなかった
+   (2026-12 新線を有効にしたとき、新線の列車が1本も走らないのに動的の不合格が増減した)。
+   そこで 1日走らせるときは動的を先に、静的を後に回し、静的は自分の乱数で引く (結果が走らせ方によらない) */
+function runStatic() {
+    const rnd = Math.random;
+    let a = 20261208;
+    Math.random = () => { a = (a * 1103515245 + 12345) >>> 0; return a / 4294967296; };
+    try { return staticCheck(); } finally { Math.random = rnd; }
+}
 
 /* ------------------------------------------------------------------ 2. 動的 */
 if (STATIC_ONLY) {
+    const staticBad = runStatic();
     console.log(staticBad ? '\n不合格 (静的) ' + staticBad + '種類' : '\nすべて合格');
 } else {
     console.log('■ 1日走らせる (' + HOURS + '時間)');
@@ -336,6 +397,7 @@ if (STATIC_ONLY) {
     for (const k in stuck) (k.indexOf('[障害') === 0 ? dist : calm)[k] = stuck[k];
     const nS = show('(i) 15分を超えて動けない (平常時)', calm);
     show('    同 (輸送障害・抑止のとき。参考)', dist);
+    const staticBad = runStatic();
     console.log('\n集計: 静的 ' + staticBad + '種類 / 行けない行先 ' + nU + ' / 消滅 ' + nR + ' / 15分超の停止 ' + nS);
     ok(staticBad === 0, '静的: すべての駅・線路・番線で、付きうる行先にたどり着ける', staticBad);
     ok(nU === 0, '動的: たどり着けない行先を付けない', nU);
