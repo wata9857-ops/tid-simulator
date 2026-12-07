@@ -235,8 +235,15 @@ const MERGED_STATIONS = NEW_LINES_ON ? {
     /* 大阪: 本線 3〜11 (本線の表のまま)、環状線 1 (内回り)・2 (外回り) (高架)、うめきた 21・22 (西九条方面)・23・24 (新大阪方面) (地下) */
     "大阪": { idx: 47, main: true, lines: {
         loop_e:  { table: "大阪 環状線", up: ["2"], down: ["1"] },
-        umeda_n: { table: "大阪 うめきた", up: ["24"], down: ["23"], arrUp: ["24"], arrDown: ["23", "22"] },
-        umeda_s: { table: "大阪 うめきた", up: ["21"], down: ["22"], arrUp: ["21"], arrDown: ["22", "23"] } } },
+        /* うめきた: 新大阪方の線 (UmedaN) が 23・24、西九条方の線 (UmedaS) が 21・22。
+           線路図・Super-TID でそれぞれの段に描き、梅田貨物線の線が大阪の枠の中で途切れないように表を2つに分ける */
+        umeda_n: { table: "大阪 うめきた 23・24", up: ["24"], down: ["23"], arrUp: ["24"], arrDown: ["23"] },
+        umeda_s: { table: "大阪 うめきた 21・22", up: ["21"], down: ["22"], arrUp: ["21"], arrDown: ["22"] } } },
+    /* 福島: 環状線の長円の左の端。京橋方・西九条方の両方の段にある1つの駅 (1 内回り・2 外回り)。
+       外回りは西九条方 (LoopW_Down) から着いて京橋方 (LoopE_Up) に移り、内回りはその逆 (LINE_TURNS) */
+    "福島": { idx: 46, lines: {
+        loop_w: { up: ["1"], down: ["2"] },
+        loop_e: { up: [], down: [], arrUp: ["2"], arrDown: ["1"] } } },
     /* 新大阪: 1 おおさか東線 久宝寺方面・はるか京都方面、2 くろしお・おおさか東線の一部、3 梅田貨物線 下り (はるか 関空方面・おおさか東線 大阪方面)。
        ★本線の表にも 1・2 がある (本線の下り外。実物の番号と食い違う。本線の担当が直す) */
     "新大阪": { idx: 48, main: true, lines: {
@@ -280,17 +287,22 @@ function mergedLayout(stName, trackY) {
         if (!r) { r = { keys: [], yUp: yU, yDown: yD, up: [], down: [], labels: [] }; rows.push(r); }
         r.keys.push(key);
         const sp = m.lines[key], tn = sp.table || stName;
-        (sp.up || []).forEach(lb => r.up.push({ label: lb, table: tn }));
-        (sp.down || []).forEach(lb => r.down.push({ label: lb, table: tn }));
+        (sp.up || []).forEach(lb => r.up.push({ label: lb, table: tn, key: key }));
+        (sp.down || []).forEach(lb => r.down.push({ label: lb, table: tn, key: key }));
     }
     const labelY = {};
     let top = Infinity, bottom = -Infinity;
     rows.forEach(r => {
-        // _Up の側の番線を _Up の線路から、_Down の側の番線を _Down の線路から並べ、段の上下線のあいだに等間隔に置く
-        const seq = r.up.concat(r.down.slice().reverse()), N = seq.length;
-        [[r.up, 0], [r.down, -1]].forEach(([arr, side]) => {
-            arr.forEach((e, j) => {
-                const k = side === 0 ? j : N - 1 - j;
+        /* 線区ごとにまとめて (天王寺: 環状線 → 阪和線)、_Up の線路から _Down の線路へ等間隔に並べる。
+           線区の中では _Up の側の番線 → _Down の側の番線 */
+        const seq = [];
+        r.keys.forEach(k => {
+            r.up.filter(e => e.key === k).forEach(e => seq.push(e));
+            r.down.filter(e => e.key === k).slice().reverse().forEach(e => seq.push(e));
+        });
+        const N = seq.length;
+        [[seq, 0]].forEach(([arr]) => {
+            arr.forEach((e, k) => {
                 const y = N > 1 ? r.yUp + (r.yDown - r.yUp) * k / (N - 1) : (r.up.length ? r.yUp : r.yDown);
                 const rule = STATION_PLATFORM_RULES[e.table];
                 const li = rule ? rule.labels.indexOf(e.label) : -1;
@@ -563,7 +575,7 @@ function singleUnitAt(trackId, blockIndex) {
     return null;
 }
 const TOTAL_WIDTH = (STATIONS.length * UNITS_PER_STATION * BLOCK_WIDTH) + 200;
-const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 2000 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
+const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 1800 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
 const INTERVALS = { "普通": 650, "快速": 1250, "新快速": 1100, "特急": 5400, "貨物": 1600, "回送": 7200 };
 /* ★回送は新快速と同じ格 (利用者の指摘 ⑤)。以前は 7 で何よりも先に通していたが、
      逆に新快速と同格にしておかないと「新快速が来るから回送が待避する」「回送が来るから新快速が待つ」の
