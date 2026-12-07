@@ -1624,7 +1624,19 @@ const TID_JUNCTIONS = {
     "山城多賀": { crossovers: [["Nara_Up", "Nara_Down", "r", "L"]] },
     "玉水":     { crossovers: [["Nara_Up", "Nara_Down", "l", "R"]] },
     "棚倉":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
-    "上狛":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] }
+    "上狛":     { crossovers: [["Nara_Up", "Nara_Down", "r", "L"], ["Nara_Up", "Nara_Down", "l", "R"]] },
+    /* ---------------- 草津線 草津〜柘植 (配線略図.net 草津線。docs/data/kusatsu-haisen.md)
+       全線単線。画面の左が柘植方、右が草津方 (Super-TID は左右が逆なので、インデックスの大きい柘植が左)。
+       交換駅 (手原・石部・三雲・甲南・甲賀) の両端の分岐は渡り線として描かない (そこで折り返せるかは未確定なので、
+       線路の定義 STATION_REVERSE_BY_CROSSOVER にも入れていない。tools/check_turnouts.js が両方の一致を見る)。
+       棒線の甲西・寺庄・油日は1線 (渡り線なし)。貴生川・柘植は両方向に発着できるので両渡りで描く。
+       車止め付きの短い側線 (安全側線の形) は描かない。 */
+    "三雲":     { stubs: [{ side: "R", from: "Kusatsu_Up", up: false, label: "三雲 保守用車側線" }] },
+    "貴生川":   { crossovers: [["Kusatsu_Up", "Kusatsu_Down", "x", "L"], ["Kusatsu_Up", "Kusatsu_Down", "x", "R"]],
+                  stubs: [{ side: "L", from: "Kusatsu_Down", up: true, label: "信楽高原鐵道 (線路はつながっていない)" }] },
+    "柘植":     { crossovers: [["Kusatsu_Up", "Kusatsu_Down", "x", "R"]],
+                  stubs: [{ side: "L", from: "Kusatsu_Up", up: false, label: "関西本線 加太方・新堂方 (非電化)" },
+                          { side: "L", from: "Kusatsu_Down", up: true, label: "柘植 留置線 (北側)" }] }
 };
 
 /**
