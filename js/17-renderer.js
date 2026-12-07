@@ -726,7 +726,11 @@ class Renderer {
     drawSuspensions(ctx, viewMin, viewMax) {
         const drawLine = (tid, s, e, col) => {
             const blks = this.game.trackMgr.blocks[tid];
-            if (!blks || s >= blks.length || e >= blks.length) return;
+            if (!blks) return;
+            /* ★区間の端が線路の外・小数 (新しい線区の夜間の線路閉鎖など) のときに blks[e] が無く、日付をまたぐと描画が止まっていた (2026-12) */
+            s = Math.max(0, Math.min(blks.length - 1, Math.round(Math.min(s, e))));
+            e = Math.max(0, Math.min(blks.length - 1, Math.round(Math.max(s, e))));
+            if (!blks[s] || !blks[e] || blks[s].x === -1000 && blks[e].x === -1000) return;
             if (blks[e].x < viewMin || blks[s].x > viewMax) return;
             ctx.strokeStyle = col; ctx.lineWidth = 10;
             ctx.beginPath(); ctx.moveTo(blks[s].x - 35, blks[s].y); ctx.lineTo(blks[e].x + 35, blks[s].y); ctx.stroke();
