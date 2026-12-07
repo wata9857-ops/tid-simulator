@@ -22,7 +22,7 @@ const lab = (st, tid) => {
     return b ? b.lanes.map((_, l) => platformLabelOf(st, tid, l)).join('/') : '(駅なし)';
 };
 const EXPECT = [
-    ['天満', 'LoopE_Up', '2'], ['天満', 'LoopE_Down', '1'], ['鶴橋', 'LoopE_Up', '2'], ['鶴橋', 'LoopE_Down', '1'],
+    ['天満', 'LoopE_Up', '2'], ['天満', 'LoopE_Down', '1'], ['寺田町', 'LoopE_Up', '2'], ['寺田町', 'LoopE_Down', '1'], ['鶴橋', 'LoopE_Up', '2'], ['鶴橋', 'LoopE_Down', '1'],
     ['野田', 'LoopW_Up', '1'], ['野田', 'LoopW_Down', '2'], ['弁天町', 'LoopW_Up', '1'], ['弁天町', 'LoopW_Down', '2'],
     ['安治川口', 'Sakurajima_Up', '2'], ['安治川口', 'Sakurajima_Down', '1'],
     ['桜島', 'Sakurajima_Up', '1/2'], ['桜島', 'Sakurajima_Down', '1/2']
@@ -36,7 +36,7 @@ const EXPECT_ARR = [
     ['大阪', 'LoopE_Up', '2'], ['大阪', 'LoopE_Down', '1'], ['京橋', 'LoopE_Up', '4'], ['京橋', 'LoopE_Down', '3'],
     ['西九条', 'LoopW_Up', '4'], ['西九条', 'LoopW_Down', '1'], ['西九条', 'Sakurajima_Down', '2・3'],
     ['新今宮', 'LoopW_Up', '1'], ['新今宮', 'LoopW_Down', '4'], ['今宮', 'LoopW_Up', '4'], ['今宮', 'LoopW_Down', '3'],
-    ['福島', 'LoopE_Up', '2'], ['福島', 'LoopW_Up', '1'], ['寺田町', 'LoopE_Up', '2'], ['寺田町', 'LoopW_Down', '2']
+    ['福島', 'LoopE_Up', '2'], ['福島', 'LoopW_Up', '1']
 ];
 const badA = EXPECT_ARR.filter(([st, tid, want]) => arr(st, tid) !== want).map(([st, tid, want]) => st + ' ' + tid + ' ' + arr(st, tid) + ' (期待 ' + want + ')');
 ok('乗り換え駅・両端で入れる番線', badA.length === 0, badA.join(' / ') || EXPECT_ARR.length + '件');
@@ -46,7 +46,7 @@ const shared = (st, a, b) => {
     return !!x && !!z && x.lanes === z.lanes;
 };
 ok('天王寺は環状線の上下と大和路線で番線を共有 (1つの駅)', shared('天王寺', 'LoopW_Up', 'LoopW_Down') && shared('天王寺', 'LoopW_Up', 'Yamatoji_Up'));
-ok('福島・寺田町は長円の両方の段で番線を共有', ['福島', '寺田町'].every(st => shared(st, 'LoopE_Up', 'LoopW_Down') && shared(st, 'LoopE_Down', 'LoopW_Up')));
+ok('福島は長円の両方の段で番線を共有', ['福島'].every(st => shared(st, 'LoopE_Up', 'LoopW_Down') && shared(st, 'LoopE_Down', 'LoopW_Up')));
 ok('大阪の環状線ホームは本線の大阪と別', (() => {
     const a = tm.blocks.LoopE_Up.find(y => y.stationIdx === loopIdx("大阪") && y.x !== -1000);
     const m = tm.blocks.Up_In.find(y => y.stationIdx === loopIdx("大阪") && y.x !== -1000);

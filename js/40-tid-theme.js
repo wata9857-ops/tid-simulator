@@ -117,9 +117,9 @@ const TID_ROWS = [
             TID_SHARED_ROWS[L.prefix + "_Down"] = "Sagano_Down";
             return;
         }
-        // 上下線のあいだは既存の分岐線 (72) より広く (利用者の指摘 2026-12「詰めすぎて見にくい」)
-        const up = { id: L.prefix + "_Up",   label: L.name + " " + L.upName,   dir: 1,  group: L.tidGroup, gap: 100 };
-        const dn = { id: L.prefix + "_Down", label: L.name + " " + L.downName, dir: -1, group: L.tidGroup, gap: 100 };
+        // 上下線のあいだは既存の分岐線 (72) より少し広く (利用者の指摘 2026-12「詰めすぎて見にくい」)
+        const up = { id: L.prefix + "_Up",   label: L.name + " " + L.upName,   dir: 1,  group: L.tidGroup, gap: 90 };
+        const dn = { id: L.prefix + "_Down", label: L.name + " " + L.downName, dir: -1, group: L.tidGroup, gap: 90 };
         const pair = [dn, up];
         // 同じ段を共有する線区 (阪和線と桜島線など) は、先の線区の行の高さを使う
         const first = BRANCH_LINES.find(M => M.isNew && M.row === L.row);
@@ -1440,6 +1440,24 @@ const TID_JUNCTIONS = {
     "園部":     { crossovers: [["Sagano_Down", "Sagano_Up", "x", "L"], ["Sagano_Down", "Sagano_Up", "x", "R"]],
                   stubs: [{ side: "R", from: "Sagano_Up", up: false, label: "山陰本線 船岡・福知山方 (単線)" },
                           { side: "R", from: "Sagano_Down", up: true, label: "園部 電留線" }] },
+    /* ---------------- 大和路線 (docs/data/yamatoji-haisen.md・docs/research/yamatoji.md)。画面の左が木津方、右が JR難波方。
+       Yamatoji_Up (上り 王寺・奈良方面) が上の線。今宮・新今宮・天王寺 (環状線の担当)・木津 (奈良線の担当) はここに書かない。
+       久宝寺のおおさか東線との直通は LINE_JUNCTIONS から足される (tidAddLineJunctions) */
+    "JR難波":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"]],
+                  stubs: [{ side: "R", from: "Yamatoji_Up", up: true, label: "JR難波 引上線 (1番の奥)" },
+                          { side: "R", from: "Yamatoji_Down", up: false, label: "JR難波 引上線 (4番の奥)" }] },
+    "平野":     { stubs: [{ side: "R", from: "Yamatoji_Down", up: false, label: "関西本線貨物支線 百済貨物ターミナル方" },
+                          { side: "L", from: "Yamatoji_Down", up: false, label: "城東貨物線 正覚寺(信)方" }] },
+    "久宝寺":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "r", "L"]],
+                  stubs: [{ side: "L", from: "Yamatoji_Down", up: false, label: "久宝寺 八尾方引上線" }] },
+    "柏原":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "l", "R"]],
+                  stubs: [{ side: "R", from: "Yamatoji_Down", up: false, label: "近鉄道明寺線 (1番)" }] },
+    "王寺":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"], ["Yamatoji_Up", "Yamatoji_Down", "x", "R"]],
+                  stubs: [{ side: "L", from: "Yamatoji_Down", up: false, label: "和歌山線 畠田方 (4・5番)" },
+                          { side: "R", from: "Yamatoji_Up", up: true, label: "王寺 電留線 (奈良支所王寺派出所)" }] },
+    "奈良":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"], ["Yamatoji_Up", "Yamatoji_Down", "x", "R"]],
+                  stubs: [{ side: "R", from: "Yamatoji_Down", up: false, label: "桜井線 京終方 (1番)" },
+                          { side: "L", from: "Yamatoji_Up", up: true, label: "佐保(信) 奈良支所方" }] },
     // 山科 — 湖西線との分岐
     /* ★山科 — 湖西線は駅の草津 (画面左) 側で分かれ、上り線は東海道本線を
        乗り越して外側線につながる (スクリーンショット(692).png / (703).png)。

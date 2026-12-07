@@ -82,6 +82,11 @@ function inspect(t) {
     const cars = vs.reduce((s, v) => s + v.cars, 0);
     const tid = t.trackId || '';
     const startIdx = STATION_MAP[t.startName];
+    /* 2026-12 に足した線区 (大和路線・環状線など。BRANCH_LINES の isNew) の線路の列車は、ここの規則 (本線・JR東西線・
+       JR宝塚線のもの) の対象外。形式・両数は新線の規則 (js/06-fleet.js の NEW_LINE_FLEET) が決め、各線区の検査が見る。
+       (奈良・木津は学研都市線の行先でもあるので、大和路線の 221系が「JR東西線は207系/321系のみ」に引っかかっていた) */
+    const nl = branchLineOfTrack(tid);
+    if (nl && nl.isNew) return;
 
     // 新しい線区 (環状線の京橋・鴫野など、東西線と同じ名前の駅がある) の線路の列車は東西線の規則の対象外
     const newLineTrk = !!(branchLineOfTrack(tid) && branchLineOfTrack(tid).isNew);
