@@ -537,6 +537,18 @@ class TidRenderer {
             const key = u.at + "|" + [u.from, u.to].sort().join("|");
             if (drawn[key]) return;
             drawn[key] = true;
+            if (u.toAt !== undefined) {
+                /* 駅の違う半円 (寺田町 ⇔ 天王寺)。画面は左右が逆なので、内部の +x の端は画面の左へふくらむ */
+                const xa = tidStationX(u.at), xb = tidStationX(u.toAt);
+                if (Math.max(xa, xb) < xMin - 400 || Math.min(xa, xb) > xMax + 400) return;
+                const r = Math.abs(yb - ya) / 2, edge = tidW(60);
+                const xl = Math.min(xa, xb) - edge - Math.max(tidW(40), r * 0.6);
+                ctx.strokeStyle = TID_COLORS.rail; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.moveTo(xa - edge, ya);
+                ctx.bezierCurveTo(xl, ya, xl, yb, xb - edge, yb);
+                ctx.stroke();
+                return;
+            }
             const x = tidStationX(u.at);
             if (x < xMin - 300 || x > xMax + 300) return;
             const blk = this.game.trackMgr.blocks[u.from];
@@ -721,10 +733,11 @@ class TidRenderer {
      */
     drawMergedFrame(ctx, stName, x, bands) {
         const tY = this.trackY, m = MERGED_STATIONS[stName];
+        if (m.plain) return;          // 1つの駅にしない駅 (京橋の環状線) は枠なし
         let top = Infinity, bot = -Infinity;
         for (const key in m.lines) {
             const L = BRANCH_LINE_BY_KEY[key];
-            if (!L) continue;
+            if (!L || m.lines[key].drawOn) continue;      // 別の帯へ下ろす線区は枠に入れない (斜めの線で入る)
             [L.prefix + "_Up", L.prefix + "_Down"].forEach(id => {
                 if (tY[id] === undefined) return;
                 top = Math.min(top, tY[id]); bot = Math.max(bot, tY[id]);
@@ -747,9 +760,18 @@ class TidRenderer {
             for (const key in m.lines) {
                 const L = BRANCH_LINE_BY_KEY[key];
                 if (!L || key === hostKey || (m.lines[key].table || stName) !== (m.lines[hostKey].table || stName)) continue;
+                const pull = m.lines[key].drawOn ? mergedPullOf(key) : null;
                 [[L.prefix + "_Up", 1], [L.prefix + "_Down", -1]].forEach(([id, d]) => {
                     const y = tY[id], y2 = hy[d];
                     if (y === undefined || y2 === undefined || y === y2) return;
+                    if (pull) {
+                        /* 端の駅を別の線区の帯で描く線区 (木津の学研都市線など) は、1つ手前の駅から実線で斜めに入れる */
+                        const fx = tidStationX(pull.from), sideX = x + (fx > x ? 1 : -1) * w / 2;
+                        ctx.save(); ctx.setLineDash([]); ctx.lineWidth = 4;
+                        ctx.beginPath(); ctx.moveTo(fx + (fx > x ? -1 : 1) * w / 2, y); ctx.lineTo(sideX, y2); ctx.stroke();
+                        ctx.restore();
+                        return;
+                    }
                     [-1, 1].forEach(side => {
                         ctx.beginPath(); ctx.moveTo(x + side * w / 2, y); ctx.lineTo(x + side * w * 0.42, y2); ctx.stroke();
                     });

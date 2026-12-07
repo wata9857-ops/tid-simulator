@@ -44,29 +44,25 @@ class TrackManager {
         // 赤穂線は JR宝塚線・JR東西線と横位置が重ならないので同じ段に描く
         this.trackY["Ako_Up"] = this.trackY["Fukuchi_Up"];
         this.trackY["Ako_Down"] = this.trackY["Fukuchi_Down"];
-        /* 2026-12 に足した線区 (js/03-stations.js の BRANCH_LINES の row)。JR東西線・学研都市線の下に並べる。
-             おおさか東線 (鴫野・放出で学研都市線のすぐ下)
-             → 環状線 京橋方 (外回り が上・内回り) → 梅田貨物線 (新大阪〜うめきた / うめきた〜西九条。長円の内側)
-             → 環状線 西九条方 (内回り・外回り が下) … 外回りを外側にして両端 (福島・寺田町) を丸くつなぐ (長円)
-             → 大和路線・奈良線 → 阪和線・桜島線 → 羽衣線・関西空港線
-           乗り換え駅 (天王寺・西九条・久宝寺・日根野・鳳 …) の線区が、なるべくとなりの段に来る並び
-           (あいだの段にその横位置の駅が無い。js/03-stations.js の MERGED_STATIONS)。
-           草津線は嵯峨野線の段 (row: "sagano") を使う。同じ段の線区どうしは横位置が重ならない
-           (端の1つの駅だけ重なってよい … 大和路線と奈良線の木津)。 */
-        /* [段, 上下線のあいだ, 次の段までのすき間]。利用者の指摘 (2026-12「詰めすぎて見にくい」) で広げた */
-        const NEW_ROWS = [["higashi", 150, 300], ["loopE", 120, 110], ["umedaN", 90, 90], ["umedaS", 90, 110],
-                          ["loopW", 120, 300], ["yamatoji", 150, 300], ["hanwa", 150, 300], ["kanku", 130, 300]];
+        /* 2026-12 に足した線区 (js/03-stations.js の BRANCH_LINES の row)。JR東西線・学研都市線の下に並べる
+           (利用者が選んだ並び 2026-12)。
+             おおさか東線・梅田貨物線 (新大阪〜うめきた) → 大和路線・奈良線 → 梅田貨物線 (うめきた〜西九条)・桜島線
+             → 環状線 西九条方・阪和線 → 環状線 京橋方・羽衣線・関西空港線
+           環状線の2段は上下に並べ、外回りを外側にする (西九条方の段は _Down = 外回りが上、京橋方の段は _Up = 外回りが下。flip)。
+           福島どうし・天王寺と寺田町を半円でつないで長円にする。同じ段の線区は横位置が重ならない (端の同じ駅1つだけは重なってよい)。
+           草津線は嵯峨野線の段 (row: "sagano") を使う。
+           [段, 上下線のあいだ, 次の段までのすき間, 上下を入れかえるか]。間隔は利用者の指摘 (「詰めすぎ」) で前の 1.2〜1.3倍 */
+        const NEW_ROWS = [["higashi", 140, 260], ["yamatoji", 140, 260], ["sakura", 140, 260],
+                          ["loopW", 160, 100, true], ["loopE", 120, 260, true]];   // 天王寺 (12本の番線) のぶん環状線 西九条方は広く
         // 放出の電留線 (学研都市線の下に描く) の下から始める
         if (BRANCH_LINES.some(L => L.isNew && L.row !== "sagano")) currentY += 140;
-        NEW_ROWS.forEach(([row, inner, after]) => {
+        NEW_ROWS.forEach(([row, inner, after, flip]) => {
             const lines = BRANCH_LINES.filter(L => L.isNew && L.row === row);
             if (!lines.length) return;
-            // _Up を上に描く (環状線は 外回り 京橋方 / 内回り 京橋方 / 内回り 西九条方 / 外回り 西九条方 の順になる)
             lines.forEach(L => {
-                this.trackY[L.prefix + "_Up"] = currentY;
-                this.trackY[L.prefix + "_Down"] = currentY + inner;
+                this.trackY[L.prefix + (flip ? "_Down" : "_Up")] = currentY;
+                this.trackY[L.prefix + (flip ? "_Up" : "_Down")] = currentY + inner;
             });
-            // 環状線の長円の中 (京橋方〜梅田貨物線〜西九条方) は狭く、ほかの線区のあいだは札と電留線のぶん広く
             currentY += inner + after;
         });
         BRANCH_LINES.filter(L => L.isNew && L.row === "sagano").forEach(L => {

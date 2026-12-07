@@ -117,9 +117,9 @@ const TID_ROWS = [
             TID_SHARED_ROWS[L.prefix + "_Down"] = "Sagano_Down";
             return;
         }
-        // 上下線のあいだは既存の分岐線 (72) より広く (利用者の指摘 2026-12「詰めすぎて見にくい」)
-        const up = { id: L.prefix + "_Up",   label: L.name + " " + L.upName,   dir: 1,  group: L.tidGroup, gap: 100 };
-        const dn = { id: L.prefix + "_Down", label: L.name + " " + L.downName, dir: -1, group: L.tidGroup, gap: 100 };
+        // 上下線のあいだは既存の分岐線 (72) より少し広く (利用者の指摘 2026-12「詰めすぎて見にくい」)
+        const up = { id: L.prefix + "_Up",   label: L.name + " " + L.upName,   dir: 1,  group: L.tidGroup, gap: 90 };
+        const dn = { id: L.prefix + "_Down", label: L.name + " " + L.downName, dir: -1, group: L.tidGroup, gap: 90 };
         const pair = [dn, up];
         // 同じ段を共有する線区 (阪和線と桜島線など) は、先の線区の行の高さを使う
         const first = BRANCH_LINES.find(M => M.isNew && M.row === L.row);
