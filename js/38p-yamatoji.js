@@ -305,11 +305,18 @@ Spawner.prototype.yjNextSlot = function (origin, dir, minLead, maxLead, accept) 
 };
 
 /** 列車に枠の種別・行先・番号を付けて、枠の時刻に出るよう待たせる */
+/** 天王寺の環状線ホームから内回りで出る列車は、天王寺で大和路線へ入らないように (天王寺の LoopW_Up → Yamatoji_Up の直通)、
+    いったん行先を西九条にしておき、環状線の京橋方 (LoopE_Down) に入ったら本来の行先に戻す (checkLogicUpdates) */
+function yjLoopUpDest(t, s) {
+    t.yjFinalDest = null;
+    if (s.origin === "天王寺" && s.dir === 1 && /^Loop/.test(s.track)) { t.yjFinalDest = s.dest; t.dest = "西九条"; }
+}
 /** 列車に枠の種類・行先を付ける (番号・状態は触らない) */
 function yjMark(t, s) {
     t.yjKind = s.kind;
     t.type = s.kind === "local" ? "普通" : "快速";
     t.dest = s.dest;
+    yjLoopUpDest(t, s);
     t.yjLoopRun = !!s.loopRun;
     t.yjLoopTurned = false;
     t.ureshi = !!s.ureshi;
@@ -322,6 +329,7 @@ function yjTakeSlot(t, s, startName, departAt, keepNo) {
     t.yjKind = s.kind;
     t.type = s.kind === "local" ? "普通" : "快速";
     t.dest = s.dest;
+    yjLoopUpDest(t, s);
     t.yjLoopRun = !!s.loopRun;
     t.yjLoopTurned = false;
     if (!keepNo) t.trainNo = sp.yjTrainNo(s.kind, s.dir);
@@ -481,9 +489,21 @@ function yjHide(t, poolName, readyAt) {
         /* 環状線を回る列車 (天王寺の環状線ホームから内回りで出て大和路線へ・新今宮から外回りで回って天王寺へ) は、
            線路と直通・乗り移りをたどって見る (以前の判定は天王寺の位置を取り違えて「着けない」とし、行先を草津に変えていた) */
         if (train && (train.yjKind || train.yjKaiso) && branchLineOfTrack(train.trackId) && train.state !== "in_depot") {
-            return lineReachable(this.game.trackMgr.blocks, train.trackId, Math.floor(train.currBlockIndex / UNITS_PER_STATION), train.dest);
+            const d = YJ_BEYOND.indexOf(train.dest) >= 0 ? "木津" : train.dest;   // 加茂行きは木津まで行ければよい
+            return lineReachable(this.game.trackMgr.blocks, train.trackId, Math.floor(train.currBlockIndex / UNITS_PER_STATION), d);
         }
         return prev.call(this, train);
+    };
+})();
+
+/* 大和路線の枠の列車の編成は奈良支所の 221系 (枠を受け持つときに決まっている)。環状線を回るあいだ行先が環状線の駅
+   (西九条・京橋・天王寺) になるので、「行先の線区の編成ではない」として当駅止まりに縮められないようにする
+   (js/27-operations.js の fixIllegalStock。環状線の行先だと森ノ宮の 323系の規則になる) */
+(function () {
+    const prev = OperationsManager.prototype.fixIllegalStock;
+    OperationsManager.prototype.fixIllegalStock = function (t) {
+        if (t && t.yjKind) return false;
+        return prev.apply(this, arguments);
     };
 })();
 
@@ -492,6 +512,10 @@ function yjHide(t, poolName, readyAt) {
     const prev = Train.prototype.checkLogicUpdates;
     Train.prototype.checkLogicUpdates = function () {
         prev.call(this);
+        if (this.yjFinalDest && this.trackId === "LoopE_Down" && this.state !== "finished") {
+            this.dest = this.yjFinalDest;
+            this.yjFinalDest = null;
+        }
         if (this.yjLoopRun && !this.yjLoopTurned && this.trackId === "LoopE_Up" && this.state !== "finished") {
             this.yjLoopTurned = true;
             this.dest = "天王寺";
