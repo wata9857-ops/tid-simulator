@@ -41,8 +41,13 @@ Train.prototype.checkHold = function (isStarting) {
         
         if (nextIdx >= 0 && nextIdx < aheadBlks.length) {
             let nextBlk = aheadBlks[nextIdx];
-            // 線路の無い区間へは進めない (線区の端)
-            if (nextBlk.x === -1000) return true;
+            // 線路の無い区間へは進めない (線区の端)。ただし直通・駅の違う乗り移りで別の線路へ出られるときは、その先が空いているかを見る
+            if (nextBlk.x === -1000) {
+                const br = this.departBridge ? this.departBridge() : null;
+                if (!br) return true;
+                if (this.game.trackMgr.isSuspended(br.track, br.idx, this)) return true;
+                return br.block.lanes.every(l => l !== null && l !== this);
+            }
             /* ★指令の着発番線変更。指定の番線が空くまでは手前で待つ
                (待ちの上限を過ぎると reservedEntry が予約を取りやめる)。 */
             if (this.viaSwitchHold()) return true;
@@ -1777,7 +1782,10 @@ const PLATFORM_OUTSIDE_LANE_DATA = { "山科": ["Up_Out", "Down_Out", "Kosei_Up"
    ■ 決まり
      ・学研都市線の快速は、徳庵・放出では普通を追い抜かない (待避の判定は PASSING_STATIONS)。
      ・放出の 2番・3番 に入れるのは、放出で始発・終着・折り返しをする列車
-       (放出の電留線に出入りする列車を含む) だけ。通る列車は 1番 (下り)・4番 (上り) に入る。
+       (放出の電留線に出入りする列車を含む) だけ。通る列車は 1番 (四条畷方面)・4番 (京橋方面) に入る。
+       ★2026-12 に放出をおおさか東線と1つの駅にしたとき、番線を実物どおりに直した (以前は 1番と4番・2番と3番が逆。
+         WP放出駅: 1 学研 四条畷方面 / 2 おおさか東線 久宝寺方面 / 3 おおさか東線 新大阪方面 / 4 学研 京橋方面。
+         js/03-stations.js の MERGED_STATIONS)
      ・徳庵の 3番 (下りの待避線) も、徳庵で運転を終える・折り返す列車だけが使う。
        通る列車は 2番に入る (ここで普通が待避線に入ると、快速が追い抜けてしまう)。
    ■ 詰まらないように
@@ -1785,7 +1793,7 @@ const PLATFORM_OUTSIDE_LANE_DATA = { "山科": ["Up_Out", "Down_Out", "Kosei_Up"
      互いに待ち合う形にはならない (2番・3番 を使う列車は通る列車を待たずに出入りできる)。
      徳庵だけは、輸送障害などで10分以上動けないときに限り 3番 を使ってよい。 */
 const LOCAL_USE_LANES = {
-    "放出": { Tozai_Up: ["3"], Tozai_Down: ["2"] },
+    "放出": { Tozai_Up: ["2"], Tozai_Down: ["3"] },
     "徳庵": { Tozai_Down: ["3"], relaxStuck: 600 }
 };
 
