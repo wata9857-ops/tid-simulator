@@ -136,6 +136,7 @@ ok('始発駅の発車の遅れ 中央値 3分以内・9割が15分以内', med 
 const st = g.kusatsuStats || {};
 console.log('  折り返し ' + (st.turned || 0) + ' / 駅泊 ' + (st.stabled || 0) + ' / 草津で入区 ' + (st.toDepot || 0) + ' / 草津へ回送 ' + (st.deadhead || 0) +
             ' / 新しく出した ' + (st.spawned || 0) + ' (うち離れた在庫から ' + (st.borrowed || 0) + ': ' + (st.borrowedAt || []).join(' ') + ')');
+if (st.why) console.log('  出せなかった理由 (最後) ' + JSON.stringify(st.why));
 ok('離れた在庫から出した列車 (編成の瞬間移動) は 1日6本以下', (st.borrowed || 0) <= 6, (st.borrowed || 0) + '本');
 
 head('走り');

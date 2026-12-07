@@ -415,23 +415,32 @@ Spawner.prototype.kusatsuSpawnSlot = function (s, ct) {
     /* 始発駅のホームが空いていなければ出さない (空くまで待つ)。以前は満線のまま生成して、置けなかった列車が消え、
        同じ枠を毎分出し直していた (土休日の草津17:40) */
     const ob = stationBlockOn(g, tid, s.from);
-    if (!ob || !ob.lanes.some(l => l === null)) return false;
+    const st = g.kusatsuStats = g.kusatsuStats || {};
+    const why = (r) => { (st.why = st.why || {})[s.from + " " + s.depStr] = r + " " + Math.round((ct - s.at) / 60) + "分"; return false; };
+    if (!ob || !ob.lanes.some(l => l === null))
+        return why("ホーム満線 [" + (ob ? ob.lanes.map(o => o ? (o.trainNo || "留置") + ":" + o.state + ":" + (o.dest || "") : "-").join(",") : "") + "]");
     let vs = g.fleet.assign(s.from, type, tid, s.dest, s.no, { noBorrow: true });
     let borrowed = false;
     if (!vs || !vs.length) { vs = g.fleet.assign(s.from, type, tid, s.dest, s.no, null); borrowed = true; }
-    if (!vs || !vs.length) return false;
-    const ok = g.addTrain({ type: type, dir: s.dir, trackId: tid, dest: s.dest, startName: s.from, name: s.no,
-                            nextAction: "turnback", vehicles: vs });
+    if (!vs || !vs.length) return why("編成なし");
+    /* 始発駅の留置場 (草津・京都) の出区待ちにはしない (ホームから枠の時刻に出す)。生成のあいだだけ留置場を隠す */
+    const saveDepot = DEPOTS[s.from];
+    delete DEPOTS[s.from];
+    let ok;
+    try {
+        ok = g.addTrain({ type: type, dir: s.dir, trackId: tid, dest: s.dest, startName: s.from, name: s.no,
+                          nextAction: "turnback", vehicles: vs });
+    } finally { if (saveDepot) DEPOTS[s.from] = saveDepot; }
     const t = ok === false ? null : g.trains.find(o => o.state !== "finished" && o.trainNo === s.no && o.vehicles === vs);
     if (!t || t.trackId !== tid || t.currBlockIndex !== ob.index) {
         // 始発駅のホームに置けなかった (出区待ちになった・別の所に置かれた) … 片づけて次の機会に
+        const info = ok === false ? "addTrain" : (t ? t.trackId + ":" + t.state + ":" + t.currBlockIndex + "/" + ob.index + ":" + t.lane : "見つからない");
         if (t) { const b = (g.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex]; if (b) freeOwnLane(b.lanes, t); depotRemove(t); t.state = "finished"; g.spawner.activeTrainNos.delete(t.trainNo); }
         g.fleet.release(s.from, vs);
         s.nextTry = ct + 120;
-        return false;
+        return why("置けない " + info + " [" + ob.lanes.map(o => o ? (o.trainNo || "留置") + ":" + o.state : "-").join(",") + "]");
     }
     kusatsuTakeSlot(t, s);
-    const st = g.kusatsuStats = g.kusatsuStats || {};
     st.spawned = (st.spawned || 0) + 1;
     if (borrowed) { st.borrowed = (st.borrowed || 0) + 1; (st.borrowedAt = st.borrowedAt || []).push(s.from + " " + s.depStr); }
     return true;
