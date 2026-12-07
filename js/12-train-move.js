@@ -56,6 +56,30 @@ const BEYOND_LINE_END = {
     /* ★関空特急はるか … 以前は「新大阪で打ち切り」(線路図の外) にしていた。2026-12 から新大阪 → 梅田貨物線 (うめきた) →
          西九条 → 環状線 → 天王寺 → 阪和線 を線路図の中で走る (js/03-stations.js の LINE_JUNCTIONS・LINE_TURNS) */
 };
+/**
+ * 線区の端の駅から、線路の続きの無い向きへ発車して別の線路へ出られるか (2026-12)。
+ *   ・直通 (LINE_JUNCTIONS) で別の線区へ出る (新大阪始発のおおさか東線の大阪 (うめきた) 行き → 梅田貨物線)
+ *   ・駅の違う乗り移り (LINE_TURNS の toAt。環状線の寺田町 ⇔ 天王寺 の半円)
+ * 出られれば { track, idx, block, turn } を返す。線区の端の判定 (lineEndAhead・checkHold) がここを見て、終点扱いにしない。
+ */
+Train.prototype.departBridge = function () {
+    const tm = this.game.trackMgr;
+    const blks = tm.blocks[this.trackId];
+    const cb = blks ? blks[this.currBlockIndex] : null;
+    if (!cb || cb.stationIdx === undefined || this.turnbackTrack) return null;
+    const nextIdx = this.currBlockIndex + this.dir;
+    const jt = lineJunctionTrack(this.trackId, cb.stationIdx, this.dest);
+    if (jt && trackDirOf(jt) === this.dir && tm.blocks[jt]) {
+        const b = tm.blocks[jt][nextIdx];
+        if (b && b.x !== -1000) return { track: jt, idx: nextIdx, block: b, turn: null };
+    }
+    if (blockStationName(cb) !== this.dest) {
+        const u = lineDepartTurnAt(this.trackId, cb.stationIdx);
+        const b = u && tm.blocks[u.to] ? tm.blocks[u.to][u.toAt * UNITS_PER_STATION] : null;
+        if (b && b.x !== -1000) return { track: u.to, idx: u.toAt * UNITS_PER_STATION, block: b, turn: u };
+    }
+    return null;
+};
 function lineEndForBeyond(dest, trackId) {
     /* ★新しい線区 (2026-12) の線路を走る列車は、行先が新しい線区の駅 (奈良・関西空港など) なら線路図の中で着ける。
          表の打ち切りは、学研都市線・本線から線路図の外として向かう列車のためのもの */
@@ -188,7 +212,7 @@ Train.prototype.relabelAtSharedJunction = function () {
 
 Train.prototype.move = function () {
         const blks = this.game.trackMgr.blocks[this.trackId];
-        const nextIdx = this.currBlockIndex + this.dir;
+        let nextIdx = this.currBlockIndex + this.dir;      // 駅の違う乗り移り (寺田町 ⇔ 天王寺) では下で付け替える
         /* ★引上線で向きを変える列車は、引上線へ入って戻るまで発車しない (渡り線が無いので、そのまま出るとワープになる) */
         if (this.sidingTurnPending && !isSidingTrack(this.trackId)) { this.state = "holding"; this.timer = 15; return; }
         if (nextIdx < 0 || nextIdx >= blks.length) { this.remove(); return; }
@@ -230,6 +254,7 @@ Train.prototype.move = function () {
            共有していて、線区の外はプレースホルダになっている。
            以前はここを素通りできてしまい、線路の無い場所を走り続ける
            列車が生まれていた。線区の端に着いたら、そこで運転を打ち切る。 */
+        let arcTurn = null;
         if (nextBlock.x === -1000) {
             /* ★線区の端の駅から、直通 (LINE_JUNCTIONS) で別の線区へ出る列車 (新大阪始発のおおさか東線の大阪行き →
                  梅田貨物線 など) は、出ていく線路の次のブロックへ進む */
@@ -238,11 +263,25 @@ Train.prototype.move = function () {
                 ? lineJunctionTrack(this.trackId, cb0.stationIdx, this.dest) : null;
             const jb0 = (jt0 && trackDirOf(jt0) === this.dir && this.game.trackMgr.blocks[jt0])
                 ? this.game.trackMgr.blocks[jt0][nextIdx] : null;
-            if (!jb0 || jb0.x === -1000) {
+            /* ★駅の違う乗り移り (LINE_TURNS の toAt。環状線の寺田町[60] ⇔ 天王寺[59])。線区の端の駅を発車して、
+                 半円の上を runSec 秒走り、向きを変えてもう半分の段の toAt の駅に入る */
+            const arc0 = (!jb0 && cb0 && cb0.stationIdx !== undefined && !this.turnbackTrack && blockStationName(cb0) !== this.dest)
+                ? lineDepartTurnAt(this.trackId, cb0.stationIdx) : null;
+            const ab0 = arc0 && this.game.trackMgr.blocks[arc0.to] ? this.game.trackMgr.blocks[arc0.to][arc0.toAt * UNITS_PER_STATION] : null;
+            if (ab0 && ab0.x !== -1000) {
+                const key0 = this.trackId + "@" + this.currBlockIndex;
+                if (this._arcRun !== key0) {          // 半円の上を走る時間 (この駅の閉塞を出るまで後続は手前で待つ)
+                    this._arcRun = key0;
+                    this.state = "holding"; this.timer = arc0.runSec || 90;
+                    return;
+                }
+                nextIdx = arc0.toAt * UNITS_PER_STATION;
+                nextBlock = ab0;
+                arcTurn = arc0;
+            } else if (!jb0 || jb0.x === -1000) {
                 this.endOfLineStop();
                 return;
-            }
-            nextBlock = jb0;
+            } else nextBlock = jb0;
         }
         let targetTrackId = this.trackId;
         const currentBlock = blks[this.currBlockIndex]; // ★追加
@@ -359,6 +398,18 @@ Train.prototype.move = function () {
              入れなかったとき (満線・見合わせなど) は向きを戻して手前で待つ (undoTurn)。 */
         let turned = false;
         const undoTurn = () => { if (turned) { this.dir = -this.dir; turned = false; } };
+        if (arcTurn) {
+            /* 駅の違う乗り移り (寺田町 ⇔ 天王寺)。着いた駅でさらに向きの変わる乗り移り (天王寺で外回り → 大和路線・阪和線) が
+               あれば、その線路に入る (向きは元に戻る) */
+            targetTrackId = arcTurn.to;
+            this.dir = -this.dir; turned = true;
+            const t2 = lineTurnAt(arcTurn.to, arcTurn.toAt, this.dest);
+            const b2 = t2 && t2.dests && this.game.trackMgr.blocks[t2.to] ? this.game.trackMgr.blocks[t2.to][nextIdx] : null;
+            if (b2 && b2.x !== -1000 && blockStationName(nextBlock) !== this.dest) {
+                targetTrackId = t2.to;
+                this.dir = -this.dir; turned = false;
+            }
+        } else
         if (nextBlock.stationIdx !== undefined && !this.turnbackTrack && targetTrackId === this.trackId &&
             blockStationName(nextBlock) !== this.dest) {   // 直通 (LINE_JUNCTIONS) で別の線区へ入る列車は乗り移らない
             const turn = lineTurnAt(this.trackId, nextBlock.stationIdx, this.dest);

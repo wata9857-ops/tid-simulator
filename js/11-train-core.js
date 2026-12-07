@@ -695,7 +695,8 @@ class Train {
                                          this.game.trackMgr.blocks[this.turnbackTrack])
                             ? this.game.trackMgr.blocks[this.turnbackTrack] : blks;
                         const aheadBlk = fwdBlks[this.currBlockIndex + this.dir];
-                        if (aheadBlk && aheadBlk.x === -1000) this.checkLogicUpdates();
+                        const bridged = aheadBlk && aheadBlk.x === -1000 && this.departBridge && this.departBridge();
+                        if (aheadBlk && aheadBlk.x === -1000 && !bridged) this.checkLogicUpdates();
                         if (this.state === "running") return;   // 転線できたら次のTickで走らせる
 
                         /* ★転線もできず前方に線路が無いなら、ここが線区の端。
@@ -710,7 +711,7 @@ class Train {
                              ・自分の終点に着いている
                              ・または前方に線路が無いまま10分以上動けていない
                            のどちらかに限る。 */
-                        if (aheadBlk && aheadBlk.x === -1000) {
+                        if (aheadBlk && aheadBlk.x === -1000 && !bridged) {
                             const hereName = blockStationName(blks[this.currBlockIndex]);
                             const atDest = hereName && (hereName === this.dest ||
                                                         STATION_MAP[this.dest] === undefined);
@@ -884,6 +885,8 @@ class Train {
 
     /** 進行方向の前方が線区の端 (線路の無い区間) か */
     lineEndAhead() {
+        // 線区の端の駅から直通・駅の違う乗り移り (寺田町 ⇔ 天王寺) で先へ出られるなら端ではない (js/12-train-move.js)
+        if (this.departBridge && this.departBridge()) return false;
         const own = this.game.trackMgr.blocks[this.trackId];
         const fwd = (this.turnbackTrack && this.game.trackMgr.blocks[this.turnbackTrack]) || own;
         if (!fwd) return false;
