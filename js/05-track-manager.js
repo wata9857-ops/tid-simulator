@@ -178,8 +178,10 @@ class TrackManager {
                         stName = bLine.stations[i];
                         /* 新しい線区で、別の線区・本線の番線の定義を持つ駅 (京橋・鴫野・放出・木津・天王寺 …) は、
                            その定義を借りると別の線区の番線が生えるので、配線図を取り込むまで1線にしておく */
-                        const ownRule = !bLine.isNew || stationBranchLine(stName) === bLine.key;
-                        laneCount = ownRule ? branchLanes(stName, trk.id, BRANCH_FALLBACK_LANES[bLine.key] && BRANCH_FALLBACK_LANES[bLine.key][i]
+                        // その線区の別の番線の表 (platKeys。天王寺の阪和線ホームなど) を持つ駅は、その表の数
+                        const pk = (bLine.platKeys && bLine.platKeys[stName] && STATION_PLATFORM_RULES[bLine.platKeys[stName]]) ? bLine.platKeys[stName] : null;
+                        const ownRule = !bLine.isNew || stationBranchLine(stName) === bLine.key || !!pk;
+                        laneCount = ownRule ? branchLanes(pk || stName, trk.id, BRANCH_FALLBACK_LANES[bLine.key] && BRANCH_FALLBACK_LANES[bLine.key][i]
                                                           ? BRANCH_FALLBACK_LANES[bLine.key][i].lanes : 1) : 1;
                         specialStation = true;
                     } else {
@@ -326,7 +328,8 @@ class TrackManager {
                 /* 新しい線区の線路は、その線区の駅でなければ共有に入れない (大阪の環状線・木津の大和路線など)。
                    配線図を取り込むまでは別の番線として持つ (本線の大阪の番線に環状線の列車が入らないように) */
                 const bl = branchLineOfTrack(trk.id);
-                if (bl && bl.isNew && stationBranchLine(st) !== bl.key) return;
+                if (bl && bl.isNew && stationBranchLine(st) !== bl.key &&
+                    !(bl.platKeys && Object.keys(bl.platKeys).some(k => bl.platKeys[k] === st))) return;
                 const b = (this.blocks[trk.id] || []).find(x => x.x !== -1000 &&
                     (x.isStation || x.hoppoStationName) && platKey(blockStationName(x), trk.id) === st);
                 if (b) hits.push({ trk: trk, b: b });

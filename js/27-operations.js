@@ -1579,6 +1579,11 @@ OperationsManager.prototype.canReach = function (train) {
     {
         const bl = branchLineOfTrack(tid);
         if (bl && bl.isNew) return lineReachable(this.game.trackMgr.blocks, tid, hereIdx, train.dest);
+        /* 本線から新しい線区の駅へ直通する列車 (京都・新大阪発のはるか・くろしお。新大阪で おおさか東線の段へ移る)。
+           LINE_JUNCTIONS・LINE_TURNS をたどってたどり着けるかを見る (線路図の外の行先は打ち切りの駅で見る) */
+        const dl = BRANCH_LINE_BY_KEY[stationBranchLine(lineEndForBeyond(train.dest, null) || train.dest)];
+        if (dl && dl.isNew && !onHoppo)
+            return lineReachable(this.game.trackMgr.blocks, tid, hereIdx, lineEndForBeyond(train.dest, null) || train.dest);
     }
 
     // 分岐線へ入る行先

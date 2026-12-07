@@ -550,8 +550,10 @@ const BRANCH_LINES = [
     { key: "loop_w",  prefix: "LoopW",   name: "大阪環状線", lo: 47, hi: 59, stations: LOOP_W_STATIONS_MAP,
       ends: { 47: { name: "大阪", lanes: 1 } }, pass: "環状線通過",
       upName: "内回り", downName: "外回り", row: "loopW", isNew: true, tidGroup: "大阪環状線 (西九条方)" },
+    /* 天王寺の阪和線の線路は頭端式ホーム (1〜9番) と、環状線から入る直通の 15番 (番線の表は「天王寺 阪和線」。js/38o-hanwa.js) */
     { key: "hanwa",   prefix: "Hanwa",   name: "阪和線",   lo: 59, hi: 93, stations: HANWA_STATIONS_MAP, ends: {},
-      pass: "阪和線通過", upName: "下り", downName: "上り", row: "hanwa", isNew: true, tidGroup: "阪和線・桜島線" },
+      pass: "阪和線通過", upName: "下り", downName: "上り", row: "hanwa", isNew: true, tidGroup: "阪和線・桜島線",
+      platKeys: { "天王寺": "天王寺 阪和線" } },
     { key: "sakurajima", prefix: "Sakurajima", name: "桜島線 (JRゆめ咲線)", lo: 53, hi: 56, stations: SAKURAJIMA_STATIONS_MAP, ends: {},
       pass: "桜島線通過", upName: "下り", downName: "上り", row: "hanwa", isNew: true, tidGroup: "阪和線・桜島線" },
     /* 関西本線は加茂 (名古屋方) が起点なので、木津へ向かう _Up (右) が上り */
@@ -569,8 +571,10 @@ const BRANCH_LINES = [
     { key: "nara",    prefix: "Nara",    name: "奈良線",   lo: 76, hi: 94, stations: NARA_STATIONS_MAP, ends: {},
       pass: "奈良線通過", upName: "上り", downName: "下り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線",
       platKeys: { "京都": "京都 奈良線", "木津": "木津 奈良線" } },
+    /* 鳳の羽衣線の線路は 5番 (番線の表は「鳳 羽衣線」。js/38o-hanwa.js) */
     { key: "hagoromo", prefix: "Hagoromo", name: "羽衣線", lo: 72, hi: 73, stations: HAGOROMO_STATIONS_MAP, ends: {},
-      pass: "羽衣線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線" },
+      pass: "羽衣線通過", upName: "下り", downName: "上り", row: "higashi", isNew: true, tidGroup: "おおさか東線・奈良線",
+      platKeys: { "鳳": "鳳 羽衣線" } },
     /* 草津線は柘植が起点なので、柘植[81] へ向かう _Up (右) が上り。段は嵯峨野線と共有 (嵯峨野線は 49〜64) */
     { key: "kusatsu", prefix: "Kusatsu", name: "草津線",   lo: 71, hi: 81, stations: KUSATSU_STATIONS_MAP,
       ends: { 71: { name: "草津", lanes: 1 } }, pass: "草津線通過",
@@ -601,6 +605,8 @@ function lineTrackId(lineOrTrack, dir) {
 /** 新しい線区 (isNew) の線路が、その線区の駅ではない駅 (本線・別の線区の駅) を通るか */
 function newLineForeignStation(stName, trackId) {
     const L = branchLineOfTrack(trackId);
+    // その線区の別の番線の表 (platKeys。天王寺の阪和線ホーム・大阪のうめきた地下ホームなど) を持つ駅は、その表を使う
+    if (L && L.platKeys && L.platKeys[stName] && STATION_PLATFORM_RULES[L.platKeys[stName]]) return false;
     return !!(L && L.isNew && stationBranchLine(stName) !== L.key);
 }
 /** 分岐線の線路の向き (_Up は 1、_Down は -1) */
@@ -708,6 +714,24 @@ const LINE_TURNS = [
     { at: 48, from: "Higashi_Down", to: "Up_Hoppo", dests: ["吹田タ", "吹田貨"] }     // 新大阪: おおさか東線 → 北方貨物線 (貨物)
 ];
 function HIGASHI_TURN_DESTS() { return _minus(HIGASHI_PLACES, "大阪").concat(YAMATOJI_EAST_PLACES); }
+/* 阪和線の直通 (はるか・くろしお。js/38o-hanwa.js)。
+   京都・新大阪 ⇔ (本線) ⇔ 新大阪 ⇔ (おおさか東線の段) ⇔ 大阪 (うめきた) ⇔ 西九条 ⇔ 天王寺 ⇔ 阪和線 ⇔ 日根野 ⇔ 関西空港。
+   新大阪で本線とおおさか東線の段を行き来する行を足し、阪和線・関西空港線から本線の駅へ向かう行先を
+   日根野・天王寺の直通に足す。和歌山より先 (きのくに線) は和歌山で線路図の外へ出る (BEYOND_LINE_END) */
+const KINOKUNI_BEYOND = ["海南", "湯浅", "御坊", "紀伊田辺", "白浜", "新宮"];
+LINE_JUNCTIONS.push(
+    { at: 48, from: "Down_Out", to: "Higashi_Down", dests: HANWA_PLACES.concat(KINOKUNI_BEYOND) },
+    { at: 48, from: "Higashi_Up", to: "Up_Out", dests: _minus(HARUKA_MAIN_DESTS, "新大阪") }
+);
+LINE_JUNCTIONS.forEach(j => {
+    if ((j.at === 84 && j.from === "Kanku_Down") || (j.at === 59 && j.from === "Hanwa_Down"))
+        HARUKA_MAIN_DESTS.forEach(d => { if (j.dests.indexOf(d) < 0) j.dests.push(d); });
+    if (j.at === 59 && j.from === "LoopW_Up" && j.to === "Hanwa_Up")
+        KINOKUNI_BEYOND.forEach(d => { if (j.dests.indexOf(d) < 0) j.dests.push(d); });
+});
+LINE_TURNS.forEach(u => {
+    if (u.at === 47 && u.from === "Higashi_Down" && u.dests) KINOKUNI_BEYOND.forEach(d => { if (u.dests.indexOf(d) < 0) u.dests.push(d); });
+});
 /**
  * trackId の線路の fromIdx の駅から、その線路の向きに進んで行先 dest に着けるか。
  * 途中の駅の直通 (LINE_JUNCTIONS) と乗り移り (LINE_TURNS) もたどる。行先の条件 (dests) は見ない
@@ -992,6 +1016,11 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
     }
     else if (stationBranchLine(stationName) === "sagano") {
         yPositions = [upOutY, downOutY];
+    }
+    /* ---- 線区のファイルで縦位置を書いた駅 (rule.ys(上り線の位置, 下り線の位置) が labels と同じ並びの縦位置を返す。
+       2026-12 の新しい線区。js/38o-hanwa.js など) */
+    else if (typeof STATION_PLATFORM_RULES[stationName].ys === "function") {
+        yPositions = STATION_PLATFORM_RULES[stationName].ys(upOutY, downOutY);
     }
     /* ---- 2026-12 に足した線区の駅 (仮。配線図を取り込むまで上下1線ずつ。STATION_PLATFORM_RULES の provisional) */
     else if (STATION_PLATFORM_RULES[stationName].provisional) {
