@@ -3,15 +3,16 @@
    ■ 線路と駅 (js/03-stations.js の YAMATOJI_STATIONS_MAP・Yamatoji_Up / Yamatoji_Down)
      Yamatoji_Up (画面の右・dir 1) が上り (王寺・奈良・木津方面)、Yamatoji_Down が下り (天王寺・JR難波方面)。
      番線・進路・渡り線は js/03-stations.js (STATION_PLATFORM_RULES の大和路線の表・STATION_ROUTES の王寺・奈良) と
-     js/40-tid-theme.js (TID_JUNCTIONS)。今宮・新今宮・天王寺 (環状線の担当)・木津 (奈良線の担当) の番線はここでは決めない。
+     js/40-tid-theme.js (TID_JUNCTIONS)。乗り換え駅 (今宮・新今宮・天王寺・久宝寺・木津) の番線は共通の表 (MERGED_STATIONS)。
      加茂は線路図の外。加茂行きは木津で線路図の外へ出て、加茂で折り返した扱いで木津から下りとして戻る。
 
    ■ 運転の形 (docs/data/yamatoji-tt.md の4点。平日 2026年10月3日改正)
      時刻表の列車ごとに「始発駅を出る枠」を作り、枠の時刻に出す。
        上り … 天王寺 (王寺・奈良方面) の表
                 普通・快速 → JR難波始発 (天王寺の時刻から JR難波〜天王寺の所要を引く)
-                大和路快速・区間快速 → 天王寺の環状線ホーム始発。内回り (京橋・大阪・西九条) で一周し、
-                                        新今宮で大和路線へ移る (天王寺の時刻から一周の所要を引く)
+                大和路快速・区間快速 → 天王寺の環状線ホーム始発。内回り (寺田町・京橋・大阪・福島・西九条) で一周し、
+                                        新今宮で大和路線へ移る (天王寺の時刻から一周の所要を引く)。天王寺の内回りの線から
+                                        そのまま大和路線へ入らないよう、京橋方に入るまで行先を西九条にしておく (yjLoopUpDest)
               奈良 (加茂方面) の表で、天王寺から来る列車に当たらないもの → 奈良始発の加茂行き
        下り … 奈良 (王寺・天王寺・大阪方面) の表 → 奈良始発 (時刻どおり)
                 大和路快速・区間快速 (行先「大阪方面」) は新今宮から環状線外回りへ入り、西九条・大阪・京橋を回って
@@ -142,6 +143,8 @@ function yjBlockName(g, t) {
     return b && isRealStationBlock(b) ? blockStationName(b) : null;
 }
 const YJ_BEYOND = ["加茂"];
+/** 奈良支所の留置場 (DEPOTS のキー)。奈良支所を1つにまとめると「平城山」(佐保から入出区)、それまでは「奈良」 */
+function yjDepot() { return (typeof DEPOTS !== "undefined" && DEPOTS["平城山"]) ? "平城山" : "奈良"; }
 /** 列車番号 (普通・大和路快速は K、区間快速は Y。上り (奈良方面) が偶数) */
 Spawner.prototype.yjTrainNo = function (kind, dir) {
     this.yjNoCounter = this.yjNoCounter || { local: 0, rapid: 0, section: 0, yamatoji: 0, kaiso: 0 };
@@ -355,7 +358,7 @@ function yjHide(t, poolName, readyAt) {
     sp.yjPools = sp.yjPools || { "天王寺": [], "加茂": [], "王寺": [] };
     /* 編成は奈良支所の在庫へ戻す (線路図の外で待つあいだも編成の数が合うように。出すときは奈良支所の在庫から取る)。
        列には「いつから使えるか」だけを残す */
-    try { g.fleet.release("奈良", t.vehicles); } catch (e) {}
+    try { g.fleet.release(yjDepot(), t.vehicles); } catch (e) {}
     sp.yjPools[poolName].push({ readyAt: readyAt, from: t.trainNo, kind: t.yjKind });
     t.vehicles = [];
     t.state = "finished";
@@ -384,7 +387,7 @@ function yjHide(t, poolName, readyAt) {
                 return;
             }
             // 引上線が埋まっている … そのまま大和路線へ回送 (天王寺で LoopE_Up → Yamatoji_Up)
-            this.yjToKaiso("奈良", "天王寺");
+            this.yjToKaiso(yjDepot() === "平城山" ? "平城山" : "奈良", "天王寺");
             return;
         }
         if (!isYamatojiTrack(this.trackId)) return prev.call(this);
@@ -420,7 +423,9 @@ function yjHide(t, poolName, readyAt) {
                 yjHide(this, "王寺", g.currentTime + 4 * 60);
                 return;
             }
-            // 車両所 (王寺電留・奈良支所) があれば入る。無ければ運用を終える
+            // 奈良 … 奈良支所へ。奈良支所が平城山 (佐保) にまとまったら、木津方へ向いている列車は平城山まで回送して入る
+            if (st === "奈良" && !DEPOTS[st] && DEPOTS["平城山"] && this.dir === 1) { this.yjToKaiso("平城山", st); return; }
+            // 車両所 (奈良支所) があれば入る。無ければ運用を終える
             this.yjKind = null; this.yjKaiso = false;
             if (DEPOTS[st]) { this.nextAction = "depot"; this.enterDepot(st); return; }
             this.remove();
@@ -530,7 +535,7 @@ Spawner.prototype.yjVehicles = function (origin, type, track, dest, name) {
     /* 留置場のある駅 (奈良) はその在庫から。JR難波・王寺・天王寺 (王寺電留・JR難波の引上線・天王寺の引上線は留置場として無い) は
        奈良支所の在庫から借りて始発駅に置く (割り切り。README) */
     const own = !!DEPOTS[origin];
-    const home = globalThis.__YJ_BORROW_FROM || (own ? origin : "奈良");
+    const home = globalThis.__YJ_BORROW_FROM || (own ? origin : yjDepot());
     let vs = null;
     try { vs = g.fleet.assign(home, type, track, dest, name, { noBorrow: own && !globalThis.__YJ_BORROW_FROM }); } catch (e) { vs = null; }
     return (vs && vs.length) ? vs : null;
@@ -554,7 +559,7 @@ Spawner.prototype.yjSpawnSlot = function (s, ct) {
     const t = ok !== false ? g.trains.find(o => o.state !== "finished" && o.trainNo === name) : null;
     if (!t) {
         this.activeTrainNos.delete(name);
-        try { g.fleet.release(DEPOTS[s.origin] ? s.origin : "奈良", vs); } catch (e) {}
+        try { g.fleet.release(DEPOTS[s.origin] ? s.origin : yjDepot(), vs); } catch (e) {}
         return false;
     }
     if (fromPool) this.yjPools[s.origin].splice(this.yjPools[s.origin].indexOf(fromPool), 1);
@@ -590,12 +595,12 @@ Spawner.prototype.yjKamoReturn = function (ct) {
         const g = this.game;
         const type = s.kind === "local" ? "普通" : "快速";
         const name = this.yjTrainNo(s.kind, -1);
-        const vs = this.yjVehicles("奈良", type, "Yamatoji_Down", s.dest, name);   // 木津は学研都市線の留置場なので奈良支所の在庫から
+        const vs = this.yjVehicles(yjDepot(), type, "Yamatoji_Down", s.dest, name);   // 奈良支所の在庫から
         if (!vs) { this.activeTrainNos.delete(name); continue; }
         const ok = g.addTrain({ type: type, dir: -1, trackId: "Yamatoji_Down", dest: s.dest, startName: "木津", name: name,
                                 nextAction: "turnback", vehicles: vs });
         const t = ok !== false ? g.trains.find(o => o.state !== "finished" && o.trainNo === name) : null;
-        if (!t) { this.activeTrainNos.delete(name); try { g.fleet.release("奈良", vs); } catch (e) {} continue; }
+        if (!t) { this.activeTrainNos.delete(name); try { g.fleet.release(yjDepot(), vs); } catch (e) {} continue; }
         yjTakeSlot(t, s, "木津", s.at - YJ_RUN.kizuToNara, true);
         t.yjFromKamo = true;
         pool.splice(i--, 1);
