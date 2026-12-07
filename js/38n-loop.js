@@ -687,7 +687,7 @@ Spawner.prototype.checkLoopSpawns = function (ct) {
      停車時間   … 35秒 (分岐線の駅は既定で60秒)
    で、一周 84閉塞 × 21秒 + 19駅 × 35秒 ≒ 40分 になる。
    ゆめ咲線は西九条〜桜島 4.1km・3目盛りで約7分 (閉塞の時間 0.8 倍)。 */
-const LOOP_RUN_FACTOR = 0.43, YUME_RUN_FACTOR = 0.8, LOOP_DWELL_SEC = 35;
+const LOOP_RUN_FACTOR = 0.3, YUME_RUN_FACTOR = 0.6, LOOP_DWELL_SEC = 30;
 (function () {
     const prev = Train.prototype.calcTravelTime;
     Train.prototype.calcTravelTime = function () {
