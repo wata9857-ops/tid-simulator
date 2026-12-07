@@ -452,13 +452,14 @@ class TidRenderer {
                 gaps.push([Math.min(xa, xb), Math.max(xa, xb)]);
                 ctx.save();
                 ctx.strokeStyle = TID_COLORS.rail; ctx.lineWidth = 4;
-                ctx.beginPath();
+                let prev = null;
                 for (let i = span[0]; i <= span[1]; i++) {
-                    const oy = overlayY(row.id, i, this.trackY);
+                    const oy = overlayY(row.id, i, this.trackY), yy = oy === null ? y : oy;
                     const px = tidStationX(i);
-                    if (i === span[0]) ctx.moveTo(px, oy === null ? y : oy); else ctx.lineTo(px, oy === null ? y : oy);
+                    // hideLead の区間 (新大阪・天王寺) の斜めの線は描かない (js/03-stations.js の overlayHideSeg)
+                    if (prev && !overlayHideSeg(row.id, prev.i, i)) { ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(px, yy); ctx.stroke(); }
+                    prev = { i: i, x: px, y: yy };
                 }
-                ctx.stroke();
                 ctx.restore();
             }
             gaps.sort((p, q) => p[0] - q[0]);
@@ -548,7 +549,8 @@ class TidRenderer {
         LINE_TURNS.forEach(u => {
             const ya = tY[u.from], yb = tY[u.to];
             if (ya === undefined || yb === undefined) return;
-            /* 半円は環状線の長円の両端 (福島・寺田町。arc) だけ。ほかの乗り移り (天王寺・うめきた・新大阪) は斜めの線 */
+            /* ★白いつなぎの線は環状線の半円 (arc) だけ (利用者の指摘 2026-12)。ほかの乗り移りの斜めの線は描かない */
+            if (!u.arc) return;
             if (!u.arc) {
                 const x0 = tidStationX(u.at);
                 if (x0 < xMin - 300 || x0 > xMax + 300 || ya === yb) return;
@@ -801,6 +803,8 @@ class TidRenderer {
                 if (!L || key === hostKey || (m.lines[key].table || stName) !== (m.lines[hostKey].table || stName)) continue;
                 if (overlayHostAt(key, m.idx)) continue;      // 寄せて描く線区は折れ線で入る (drawTracks)
                 const pull = m.lines[key].drawOn ? mergedPullOf(key) : null;
+                /* ★白いつなぎの線は 西木津→木津 (学研都市線) だけ。ほかの線区の帯から寄せる線は描かない (利用者の指摘 2026-12) */
+                if (key !== "tozai") continue;
                 [[L.prefix + "_Up", 1], [L.prefix + "_Down", -1]].forEach(([id, d]) => {
                     const y = tY[id], y2 = hy[d];
                     if (y === undefined || y2 === undefined || y === y2) return;

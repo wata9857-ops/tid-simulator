@@ -1858,6 +1858,7 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
    ★配線図を取り込んだら、各駅の TID_JUNCTIONS の書き起こしに置きかえる。 */
 (function () {
     LINE_JUNCTIONS.forEach(j => {
+        return;   /* ★線区どうしの直通の分岐の線は描かない (白いつなぎの線は環状線の半円と西木津→木津だけ。利用者の指摘 2026-12) */
         /* 本線・北方貨物線 ⇔ 新線 (新大阪の梅田貨物線・草津の草津線) は帯が遠く離れていて、斜めの線があいだの線区を
            横切るので描かない (1つの駅の枠でまとめる。js/41-tid-render.js の drawMergedFrame) */
         if (!isBranchTrack(j.from) || !isBranchTrack(j.to)) return;

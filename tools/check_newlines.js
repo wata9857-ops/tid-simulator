@@ -37,7 +37,7 @@ const PLAN = {
     hanwa:    '天王寺59 美章園60 南田辺61 鶴ケ丘62 長居63 我孫子町64 杉本町65 浅香66 堺市67 三国ケ丘68 百舌鳥69 上野芝70 津久野71 鳳72 富木73 北信太74 信太山75 和泉府中76 久米田77 下松78 東岸和田79 東貝塚80 和泉橋本81 東佐野82 熊取83 日根野84 長滝85 新家86 和泉砂川87 和泉鳥取88 山中渓89 紀伊90 六十谷91 紀伊中ノ島92 和歌山93',
     kanku:    '日根野84 りんくうタウン85 関西空港86',
     hagoromo: '鳳72 東羽衣73',
-    higashi:  '新大阪48 南吹田49 JR淡路50 城北公園通51 JR野江52 鴫野54 放出55 高井田中央56 JR河内永和57 JR俊徳道58 JR長瀬59 衣摺加美北60 新加美62 久宝寺63',
+    higashi:  '新大阪48 南吹田49 JR淡路50 城北公園通51 JR野江53 鴫野54 放出55 高井田中央56 JR河内永和57 JR俊徳道58 JR長瀬59 衣摺加美北60 新加美62 久宝寺63',
     sakurajima: '西九条53 安治川口54 ユニバーサルシティ55 桜島56',
     kusatsu:  '草津71 手原72 石部73 甲西74 三雲75 貴生川76 甲南77 寺庄78 甲賀79 油日80 柘植81'
 };
@@ -145,7 +145,7 @@ head('複々線の区間を となりの線区の段に寄せて描く (TRACK_OV
     ok('放出 (55) でおおさか東線の2線が学研都市線の上下のあいだ', between(hu55, tYm.Tozai_Up, tYm.Tozai_Down) && between(hd55, tYm.Tozai_Up, tYm.Tozai_Down), hu55 + ',' + hd55);
     const hu54 = overlayY('Higashi_Up', 54, tYm);
     ok('鴫野 (54) でおおさか東線は学研都市線の外側', !between(hu54, tYm.Tozai_Up, tYm.Tozai_Down), String(hu54));
-    ok('JR野江 (52)・高井田中央 (56) はおおさか東線の段', overlayY('Higashi_Up', 52, tYm) === tYm.Higashi_Up && overlayY('Higashi_Up', 56, tYm) === tYm.Higashi_Up);
+    ok('JR野江 (53)・高井田中央 (56) はおおさか東線の段', overlayY('Higashi_Up', 53, tYm) === tYm.Higashi_Up && overlayY('Higashi_Up', 56, tYm) === tYm.Higashi_Up);
     // 新今宮・今宮: 環状・関西・関西・環状 (大和路線が環状線の2線のあいだ)
     [57, 58].forEach(i => {
         const yu = overlayY('Yamatoji_Up', i, tYm), yd = overlayY('Yamatoji_Down', i, tYm);

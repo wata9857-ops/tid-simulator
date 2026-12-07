@@ -295,7 +295,8 @@ class Renderer {
                 eX = 100 + (L.hi * UNITS_PER_STATION) * BLOCK_WIDTH;
                 /* 端の駅を別の線区の段で描く線区 (木津の学研都市線・久宝寺のおおさか東線・西九条の桜島線。MERGED_STATIONS の drawOn) は、
                    1つ手前の駅から斜めにその段の駅へ入れる (尼崎と同じ形) */
-                const pull = L.isNew || L.key === "tozai" ? mergedPullOf(L.key) : null;
+                /* ★白いつなぎの線は 環状線の半円 と 西木津→木津 (学研都市線) だけ (利用者の指摘 2026-12)。ほかの線区は斜めに下ろさない */
+                const pull = L.key === "tozai" ? mergedPullOf(L.key) : null;
                 const PL = pull && BRANCH_LINE_BY_KEY[pull.to];
                 if (PL) {
                     const fx = 100 + (pull.from * UNITS_PER_STATION) * BLOCK_WIDTH + (pull.at > pull.from ? 60 : -60);
@@ -324,15 +325,14 @@ class Renderer {
                 if (Math.min(s0, b) > a) { ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(Math.min(s0, b), y); ctx.stroke(); }
                 if (b > Math.max(s1, a)) { ctx.beginPath(); ctx.moveTo(Math.max(s1, a), y); ctx.lineTo(b, y); ctx.stroke(); }
                 if (s1 >= xMin - 200 && s0 <= xMax + 200) {
-                    ctx.beginPath();
-                    let first = true;
+                    let prev = null;
                     for (let i = span[0]; i <= span[1]; i++) {
-                        if (px(i) < sX - 1 || px(i) > eX + 1) continue;
+                        if (px(i) < sX - 1 || px(i) > eX + 1) { prev = null; continue; }
                         const oy = overlayY(trk.id, i, tY);
                         const yy = (oy === null) ? y : oy;
-                        if (first) { ctx.moveTo(px(i), yy); first = false; } else ctx.lineTo(px(i), yy);
+                        if (prev && !overlayHideSeg(trk.id, prev.i, i)) { ctx.beginPath(); ctx.moveTo(px(prev.i), prev.y); ctx.lineTo(px(i), yy); ctx.stroke(); }
+                        prev = { i: i, y: yy };
                     }
-                    ctx.stroke();
                 }
                 return;
             }
@@ -485,7 +485,10 @@ class Renderer {
         const drawn = {};
         // 寄せて描く区間では、つなぎの線もその位置から引く
         const oy = (tid, pos) => { const v = overlayY(tid, pos, tY); return v === null ? tY[tid] : v; };
+        /* ★白いつなぎの線は 環状線の半円 (arc) だけを描く。直通 (LINE_JUNCTIONS) と半円でない乗り移りの線は描かない
+             (利用者の指摘 2026-12「環状線をつなぐ線と西木津〜木津の線以外の白い線は消す」) */
         LINE_TURNS.forEach(u => {
+            if (!u.arc) return;
             let ya = tY[u.from], yb = tY[u.to];
             if (ya === undefined || yb === undefined) return;
             if (!u.arc) { ya = oy(u.from, u.at); yb = oy(u.to, u.at + (trackDirOf(u.to) || 1)); }
@@ -530,6 +533,7 @@ class Renderer {
             ctx.stroke();
         });
         LINE_JUNCTIONS.forEach(j => {
+            return;   // 描かない (上の★)
             if (tY[j.from] === undefined || tY[j.to] === undefined) return;
             // 寄せて描く区間の中は半駅先まで (複々線の線路どうしを短くつなぐ)
             const ya = oy(j.from, j.at), yb = oy(j.to, j.at + (trackDirOf(j.to) || 1) * (overlaySpan(j.to) || overlaySpan(j.from) ? 0.5 : 1));
