@@ -115,7 +115,7 @@ TT_SERVICE_END.kusatsu = 24.0;
 
 /* ------------------------------------------------------------------ 編成の規則
    草津線を走る普通は京都支所の 221系・223系 (4両以上)。網干の 8両の列車 (KUSATSU_ABOSHI_NOS・網干行き) は網干の 223系/225系 8両。
-   回送は京都支所・網干。js/24-service-rules.js の表の東西線の規則の前に足す */
+   回送は京都支所・網干。js/24-service-rules.js の表の新線の規則 (new-line) の前に足す */
 (function () {
     const isKus = (c) => (c.trackId || "").indexOf("Kusatsu") === 0 ||
         KUSATSU_PLACES.indexOf(c.startName) >= 0 || KUSATSU_PLACES.indexOf(c.dest) >= 0;
@@ -134,7 +134,9 @@ TT_SERVICE_END.kusatsu = 24.0;
                             pred: (v) => v.group === "WORK" || v.group === "ABOSHI" || (VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v))),
                             minCars: 1, label: "草津線の回送" }) }
     ];
-    const at = SERVICE_RULES.findIndex(r => r.id === "tozai");
+    /* 新線の規則 (new-line。草津線は京都支所 4両以上) より前に置く (網干の 8両の運用と、京都直通の列車が本線を走るあいだも見るため) */
+    let at = SERVICE_RULES.findIndex(r => r.id === "new-line");
+    if (at < 0) at = SERVICE_RULES.findIndex(r => r.id === "tozai");
     SERVICE_RULES.splice(at < 0 ? 0 : at, 0, ...rules);
 })();
 

@@ -3114,6 +3114,36 @@ python tools/build_fleet_data.py
   * 草津線の走る時間は、時刻表より短い (検査の「着時刻と時刻表の差」)。駅ごとの時刻は貴生川だけ合わせている。
   * 京都直通が琵琶湖線内で外側線・内側線のどちらを走るかは未確定 (内側線を走らせている)。ワンマン運転・大雨の運転規制 (貴生川〜柘植だけの見合わせ) は入れていない。
 
+### 新線の車両所と編成 (線区の担当が使う入口)
+
+| 留置場 (DEPOTS のキー) | 位置・線路 (DEPOTS の line) | 車両所グループ (v.group) | 編成 |
+|---|---|---|---|
+| `森ノ宮` | 環状線 loop_e 54 (`LoopE`) | `MORINOMIYA` (モリ) | 323系 8両 LS01〜LS22 |
+| `日根野` | 阪和線 84 (`Hanwa`) | `HINENO` (ヒネ) | 225系5000/5100番台 HF4xx/HF6xx・223系0/2500番台 HE4xx (4両・6両) |
+| `奈良` | 大和路線 74 (`Yamatoji`) | `NARA` (ナラ) | 221系 NA4xx/NC6xx/NB8xx (4・6・8両)・205系 NE4xx (4両) |
+| `草津` (既存) | 本線 | `KYOTO` (キト) を少し置く | 草津線の 221系・223系 (京都支所の既存の編成) |
+
+* 編成は `docs/data/fleet-new.md` から `python tools/build_fleet_new.py` で `js/02-fleet-data.js` の「新線の編成」の印のあいだに書く。
+* 編成を取る: `game.spawner.assignVehicles(始発, 種別, 線路ID, 行先, 列車番号, { noBorrow: true })` (= `game.fleet.assign`)。
+  線路IDが新線の線路 (`LoopE_*`・`Hanwa_*`・`Kanku_*`・`Yamatoji_*`・`Nara_*`・`Higashi_*`・`Sakurajima_*`・`Hagoromo_*`・`Kusatsu_*`) なら
+  `SERVICE_RULES` の `new-line` の規則 (東西線の規則より前) が車両所を決める。行先の線区 → 線路の線区 → 始発駅の線区の順に、森ノ宮以外が見つかればそれ
+  (環状線の線路の関空快速は日根野、大和路快速は奈良)。
+  * `assignVehicles('日根野', '快速', 'Hanwa_Down', '天王寺')` → 日根野の 225系/223系 4両＋4両
+  * `assignVehicles('日根野', '普通', 'Kanku_Up', '関西空港')` → 日根野の 4両
+  * `assignVehicles('奈良', '快速', 'Yamatoji_Down', 'JR難波')` → 奈良の 221系 6両以上 / `('奈良', '普通', 'Nara_Up', '京都')` → 221系か 205系
+  * `assignVehicles('森ノ宮', '普通', 'LoopE_Up', '天王寺')` → 323系 8両
+  * `assignVehicles('草津', '普通', 'Kusatsu_Up', '柘植')` → 京都支所の 221系/223系
+* 形式・最低両数は `js/06-fleet.js` の `NEW_LINE_FLEET` (線区 key ごとの `groups`・`depot`・`pred.local/rapid`・`minCars.local/rapid`)。ここを直せばよい。
+* `noBorrow` を付けると、その駅の留置場の編成だけを使う。留置場の無い駅 (天王寺・京橋など) では取れないので、車両所から送り込みの回送を出す。
+  付けなければ本拠の車両所から借りる (編成が線路を走らずに現れる)。
+* 留置場から出る線路は `depotTrackId` の既定では `Hanwa_*`・`Yamatoji_*`・`LoopE_*`。日根野から関西空港線、奈良から奈良線へ出るときは線路IDを呼び出し側で渡す。
+* 特急形は通勤形の在庫に入れない (`js/24-service-rules.js` の `EXPRESS_FLEET`)。`haruka` は 281系 6両 HA601〜609 と増結の 271系/281系 3両 (いまは `addonRate: 0` で増結しない)。
+  `kuroshio` は 287系 HC・289系 HD・283系 HB の 6両 13本と 3両 9本 (列車名に「くろしお」、または行先が和歌山・白浜・新宮など)。日根野の構内に居る。
+* 構内図は模式図 (`depotSchematicGeom`)。配線略図を取り込んだら `DEPOT_GEOM` を書き直す。
+* 検査: `node tools/harness.js tools/check_fleet_new.js`。
+* 割り切り: 奈良支所は学研都市線用の「木津」(奈良支所 (佐保)、明石の 207系・321系) と、大和路線用の「奈良」の2つに分けたまま。
+  学研都市線の奈良行きは木津へ読み替えたまま (`fleetHomeOf`)。線路IDが新線のときだけ「奈良」を使う (`fleetHomeOnTrack`)。
+
 ### 残り作業
 
 * Phase 1 (線区ごと。`line-builder` の担当): 配線図どおりの番線・電留線/車両基地・編成・時刻表どおりの列車・検査。

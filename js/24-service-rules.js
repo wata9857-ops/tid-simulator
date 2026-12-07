@@ -41,7 +41,36 @@ const EXPRESS_FLEET = {
         group: "HINENO", base: "吹田総合車両所日根野支所",
         type: "281系", cars: 6,
         ids: ["HA601", "HA602", "HA603", "HA604", "HA605", "HA606", "HA607", "HA608", "HA609"],
-        notes: "関西空港連絡特急「はるか」専用編成。281系6両固定。"
+        notes: "関西空港連絡特急「はるか」専用編成。281系6両固定。",
+        /* 増結の3両 (docs/data/fleet-new.md)。271系 HA651〜HA656 と 281系 HA631〜HA633。
+           typeOf … ids のうち形式が type と違うもの。
+           ★addonRate 0 … いまは増結しない (京都〜新大阪の はるか は6両のまま。阪和線の担当が 9両の運用を決めたら上げる) */
+        addonRate: 0,
+        addon: {
+            type: "271系", cars: 3,
+            ids: ["HA651", "HA652", "HA653", "HA654", "HA655", "HA656", "HA631", "HA632", "HA633"],
+            typeOf: { HA631: "281系", HA632: "281系", HA633: "281系" },
+            notes: "はるかの増結用 3両編成 (271系・281系)。"
+        }
+    },
+    /* 阪和線・きのくに線の特急「くろしお」(日根野支所)。6両 (283系 HB・287系 HC・289系 HD) と増結の3両。
+       実物は形式ごとに運用が分かれるが、ここでは同じ在庫からとる (増結は同じ形式とは限らない)。 */
+    kuroshio: {
+        match: "くろしお",
+        label: "特急くろしお",
+        group: "HINENO", base: "吹田総合車両所日根野支所",
+        type: "287系", cars: 6,
+        ids: ["HC601", "HC602", "HC603", "HC604", "HC605", "HC606",
+              "HD601", "HD602", "HD603", "HD604", "HD605", "HB601", "HB602"],
+        typeOf: { HD601: "289系", HD602: "289系", HD603: "289系", HD604: "289系", HD605: "289系",
+                  HB601: "283系", HB602: "283系" },
+        notes: "紀勢本線特急「くろしお」。287系・289系・283系 6両。",
+        addon: {
+            type: "287系", cars: 3,
+            ids: ["HC631", "HC632", "HC633", "HC634", "HC635", "HD631", "HD632", "HB631", "HB632"],
+            typeOf: { HD631: "289系", HD632: "289系", HB631: "283系", HB632: "283系" },
+            notes: "くろしおの増結用 3両編成 (287系・289系・283系)。"
+        }
     },
     thunderbird: {
         match: "サンダーバード",
@@ -115,8 +144,12 @@ const EXPRESS_FLEET = {
      出すときは、その列車の始発駅から近い場所に居る編成を優先して使う。
    home の数は起動時に置いておく本数 (残りは away)。 */
 const EXPRESS_STABLE = {
-    haruka:      { depots: ["向日町操"], map: { "京都": "向日町操", "新大阪": "日根野", "大阪": "日根野" },
-                   start: { "向日町操": 3 }, away: "日根野" },
+    /* 日根野 (吹田総合車両所日根野支所) は 2026-12 に線路図の留置場になった (js/04-depots.js)。
+       線路図の外 (away) に居る扱いだった編成は、日根野の構内に居る */
+    haruka:      { depots: ["向日町操", "日根野"], map: { "京都": "向日町操", "新大阪": "日根野", "大阪": "日根野", "関西空港": "日根野", "天王寺": "日根野" },
+                   start: { "向日町操": 3 }, addonStart: {}, away: "日根野" },
+    kuroshio:    { depots: ["日根野"], map: { "新大阪": "日根野", "大阪": "日根野", "天王寺": "日根野", "京都": "日根野", "和歌山": "日根野" },
+                   start: { "日根野": 6 }, away: "白浜" },
     thunderbird: { depots: ["向日町操", "宮原操", "敦賀"], map: { "京都": "向日町操", "大阪": "宮原操", "新大阪": "宮原操" },
                    start: { "向日町操": 6, "宮原操": 3, "敦賀": 3 }, away: "金沢" },
     kounotori:   { depots: ["向日町操", "宮原操"], map: { "大阪": "宮原操", "新大阪": "宮原操" },
@@ -381,7 +414,9 @@ function serviceContext(startName, type, trackId, dest, trainNo) {
         isSagano: trackId.indexOf("Sagano") >= 0 ||
                   SAGANO_PLACES.indexOf(startName) >= 0 || SAGANO_PLACES.indexOf(dest) >= 0,
         isFukuchi: trackId.indexOf("Fukuchi") >= 0 ||
-                   FUKUCHI_PLACES.indexOf(startName) >= 0 || FUKUCHI_PLACES.indexOf(dest) >= 0
+                   FUKUCHI_PLACES.indexOf(startName) >= 0 || FUKUCHI_PLACES.indexOf(dest) >= 0,
+        // 2026-12 に足した線区の列車なら、その線区の車両の決まり (js/06-fleet.js の NEW_LINE_FLEET)
+        newLine: (typeof newLineFleetFor === "function") ? newLineFleetFor(startName, trackId, dest) : null
     };
 }
 
@@ -420,6 +455,28 @@ const SERVICE_RULES = [
         profile: (c) => ({ groups: [], pred: () => true, minCars: 1,
                            express: expressKeyFromName(c.trainNo),
                            label: "特急回送" })
+    },
+    {
+        id: "new-line",
+        label: "2026-12 に足した線区 (環状線・桜島線は森ノ宮の323系、阪和線・関西空港線・羽衣線は日根野の225系/223系、" +
+               "大和路線・奈良線・おおさか東線は奈良の221系/205系、草津線は京都支所の221系/223系)",
+        /* ★東西線の規則より前に置く。奈良・木津・放出・京橋は TOZAI_PLACES にもあるので、
+             後ろに置くと大和路線・おおさか東線の列車が「東西線・学研都市線 (207系/321系の7両)」になる。
+           本線・既存の分岐線の線路を走る列車はここへ来ない (newLineFleetFor が null) */
+        when: (c) => !!c.newLine,
+        profile: (c) => {
+            const nl = c.newLine;
+            if (c.type === "回送" || c.type === "臨時") {
+                return { groups: nl.groups.concat(["WORK"]),
+                         pred: (v) => v.group === "WORK" || nl.pred.local(v) || nl.pred.rapid(v),
+                         minCars: 1, label: "新線の回送 (" + nl.key + ")", newLine: nl.key };
+            }
+            const local = c.type === "普通";
+            return { groups: nl.groups.slice(),
+                     pred: local ? nl.pred.local : nl.pred.rapid,
+                     minCars: local ? nl.minCars.local : nl.minCars.rapid,
+                     label: "新線 (" + nl.key + ")", newLine: nl.key };
+        }
     },
     {
         id: "tozai",
@@ -631,6 +688,8 @@ function expressKeyFor(trainNo, dest, startName) {
     // 列車名が付いていない特急は行先から推定する
     if (dest === "敦賀" || startName === "敦賀") return "thunderbird";
     if (dest === "鳥取" || startName === "鳥取") return "hakuto";
+    if (dest === "関西空港" || startName === "関西空港") return "haruka";
+    if (["和歌山", "白浜", "新宮", "紀伊田辺"].indexOf(dest) >= 0 || startName === "和歌山") return "kuroshio";
     if (dest === "城崎温泉" || dest === "豊岡" || dest === "福知山") return "kounotori";
     return EXPRESS_FALLBACK;
 }
@@ -651,7 +710,7 @@ class ExpressFleetPool {
         for (const key in EXPRESS_FLEET) {
             const spec = EXPRESS_FLEET[key];
             this.pools[key] = spec.ids.map(id => {
-                const v = new Vehicle(spec.type, id, spec.cars, spec.notes, spec.base, spec.group);
+                const v = new Vehicle((spec.typeOf && spec.typeOf[id]) || spec.type, id, spec.cars, spec.notes, spec.base, spec.group);
                 v.expressKey = key;
                 v.isExpress = true;   // 通勤形の在庫集計から外すための目印
                 this.all.push(v);
@@ -660,7 +719,7 @@ class ExpressFleetPool {
             this.addons[key] = [];
             if (spec.addon) {
                 this.addons[key] = spec.addon.ids.map(id => {
-                    const v = new Vehicle(spec.addon.type, id, spec.addon.cars,
+                    const v = new Vehicle((spec.addon.typeOf && spec.addon.typeOf[id]) || spec.addon.type, id, spec.addon.cars,
                                           spec.addon.notes, spec.base, spec.group);
                     v.expressKey = key;
                     v.isExpress = true;
@@ -676,7 +735,11 @@ class ExpressFleetPool {
                 const slots = [];
                 for (const at in st.start) for (let i = 0; i < st.start[at]; i++) slots.push(at);
                 this.pools[key].forEach((v, i) => { v.at = slots[i] || st.away; });
-                this.addons[key].forEach((v, i) => { v.at = slots[i] || st.away; });
+                // 増結編成の起動時の居場所 (addonStart が無ければ start と同じ)
+                const aslots = [];
+                const ast = st.addonStart || st.start;
+                for (const at in ast) for (let i = 0; i < ast[at]; i++) aslots.push(at);
+                this.addons[key].forEach((v, i) => { v.at = aslots[i] || st.away; });
             }
         }
     }
@@ -819,7 +882,7 @@ const ServiceRules = {
         if (!base) return null;
         const out = [base];
         // 多客期(朝夕)の増結。サンダーバード・こうのとりのみ。
-        if (spec.addon && Math.random() < 0.25) {
+        if (spec.addon && Math.random() < (spec.addonRate !== undefined ? spec.addonRate : 0.25)) {
             const add = this.expressPool.take(key, true, startName);
             if (add) out.push(add);
         }

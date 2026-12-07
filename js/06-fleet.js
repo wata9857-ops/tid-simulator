@@ -32,7 +32,13 @@ const VEH = {
     is207:      (v) => v.type.indexOf("207系") >= 0,
     is321:      (v) => v.type.indexOf("321系") >= 0,
     // 6000番台 = 221系性能に抑えた車両。新快速・快速の運用には入れない。
-    is6000:     (v) => v.type.indexOf("6000番台") >= 0 || v.notes.indexOf("221系性能") >= 0
+    is6000:     (v) => v.type.indexOf("6000番台") >= 0 || v.notes.indexOf("221系性能") >= 0,
+    // 2026-12 に足した線区の車両所 (NEW_LINE_FLEET)
+    isMorinomiya: (v) => v.group === "MORINOMIYA",  // 323系 (森ノ宮支所)
+    isHineno:   (v) => v.group === "HINENO",     // 225系5000/5100番台・223系0/2500番台 (日根野支所)
+    isNara:     (v) => v.group === "NARA",       // 221系・205系 (奈良支所)
+    is323:      (v) => v.type.indexOf("323系") >= 0,
+    is205:      (v) => v.type.indexOf("205系") >= 0
 };
 
 // ------------------------------------------------------------------ 併結できる組み合わせ
@@ -49,6 +55,8 @@ function vehCoupleFamily(v) {
     if (!v || !v.type) return "?";
     if (VEH.is207(v)) return "207";
     if (VEH.is321(v)) return "321";
+    if (VEH.is323(v)) return "323";
+    if (VEH.is205(v)) return "205";
     if (VEH.is221(v) || VEH.is223(v) || VEH.is225(v)) return "EMU";
     return v.type;
 }
@@ -63,6 +71,8 @@ function vehCoupleProblem(vehicles) {
         if (vehCoupleFamily(v) !== fam) return `${vehicles[0].type}と${v.type}は併結できない`;
     }
     if (fam === "321") return "321系は7両固定で併結しない";
+    if (fam === "323") return "323系は8両固定で併結しない";
+    if (fam === "205") return "205系 (奈良支所) は4両で併結しない";
     const ok = COUPLE_TOTALS[fam];
     if (ok ? ok.indexOf(cars) < 0 : (cars > 12 || cars === 11)) return `${cars}両の組成は無い`;
     return "";
@@ -188,15 +198,79 @@ const FLEET_BASES = [
     /* ★琵琶湖線の普通は網干の223系・225系 (と宮原の6000番台)。明石の207系・321系は
          京都より東の運用を持たないので、草津・野洲・米原には滞泊させない
          (以前は米原に 207系・321系が20本前後溜まっていた)。 */
-    { name: "草津",     groups: ["ABOSHI"],                         weight: 5 },
+    /* 草津には草津線 (京都支所の 221系・223系) も滞泊する (2026-12 新線)。京都支所の在庫の割り当ては小さく */
+    { name: "草津",     groups: ["ABOSHI", "KYOTO"],                weight: 5, weightBy: { KYOTO: 3 } },
     { name: "野洲",     groups: ["ABOSHI", "MIYAHARA"],             weight: 12 },
     { name: "米原",     groups: ["ABOSHI"],                         weight: 12 },
     { name: "敦賀",     groups: ["ABOSHI"],                         weight: 6 },
     { name: "近江今津", groups: ["KYOTO"],                          weight: 8 },
     /* 嵯峨野線の園部の電留線 (吹田総合車両所京都支所 園部派出)。221系・223系が夜を明かし、
        朝の京都方面の始発になる (js/04-depots.js の "園部") */
-    { name: "園部",     groups: ["KYOTO"],                          weight: 9 }
+    { name: "園部",     groups: ["KYOTO"],                          weight: 9 },
+    /* ---- 2026-12 に足した線区の車両所 (js/04-depots.js の DEPOTS)。それぞれ1グループだけを受け持つ。
+       ほかの留置場はこれらのグループを受け入れないので、新線の編成が本線の留置場へ散らばることも、
+       本線の編成がここへ配られることもない (借り出しも groups を見るので起きない)。 */
+    { name: "森ノ宮",   groups: ["MORINOMIYA"],                     weight: 1 },   // 吹田総合車両所森ノ宮支所 (環状線 loop_e 54)
+    { name: "日根野",   groups: ["HINENO"],                         weight: 1 },   // 吹田総合車両所日根野支所 (阪和線 84)
+    { name: "奈良",     groups: ["NARA"],                           weight: 1 }    // 吹田総合車両所奈良支所 (大和路線 74)
 ];
+
+/* ------------------------------------------------------------------ 新しい線区の車両 (2026-12)
+   線区 (BRANCH_LINES の key) → その線区の列車に入れる車両所グループと、滞泊する留置場。
+     groups   … 使える車両所グループ (優先順)
+     depot    … 本拠の留置場 (FLEET_BASES / DEPOTS の名前)
+     pred     … 形式の条件 (local = 普通、rapid = 普通以外の営業列車)
+     minCars  … 最低両数 (足りなければ同じ車両所の編成を併結する)
+   どの車両所を使うかは「行先の線区 → 走る線路の線区 → 始発駅の線区」の順に見て、
+   森ノ宮以外の車両所が見つかればそれ (環状線を走る大和路快速・関空快速は奈良・日根野の車両)。
+   規則は js/24-service-rules.js の SERVICE_RULES の "new-line" (東西線の規則より前) が使う。
+   ★両数・形式は線区の担当が時刻表に合わせて直してよい (ここだけ直せば済む)。 */
+const NEW_LINE_FLEET = {
+    loop_e:     { groups: ["MORINOMIYA"], depot: "森ノ宮", pred: { local: (v) => VEH.is323(v), rapid: (v) => VEH.is323(v) }, minCars: { local: 8, rapid: 8 } },
+    loop_w:     { groups: ["MORINOMIYA"], depot: "森ノ宮", pred: { local: (v) => VEH.is323(v), rapid: (v) => VEH.is323(v) }, minCars: { local: 8, rapid: 8 } },
+    sakurajima: { groups: ["MORINOMIYA"], depot: "森ノ宮", pred: { local: (v) => VEH.is323(v), rapid: (v) => VEH.is323(v) }, minCars: { local: 8, rapid: 8 } },
+    hanwa:      { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 8 } },
+    kanku:      { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 8 } },
+    hagoromo:   { groups: ["HINENO"], depot: "日根野", pred: { local: (v) => VEH.is223(v) || VEH.is225(v), rapid: (v) => VEH.is223(v) || VEH.is225(v) }, minCars: { local: 4, rapid: 4 } },
+    yamatoji:   { groups: ["NARA"], depot: "奈良", pred: { local: (v) => VEH.is221(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 6 } },
+    higashi:    { groups: ["NARA"], depot: "奈良", pred: { local: (v) => VEH.is221(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 6 } },
+    // 205系 (奈良支所 NE編成) は奈良線の普通だけ
+    nara:       { groups: ["NARA"], depot: "奈良", pred: { local: (v) => VEH.is221(v) || VEH.is205(v), rapid: (v) => VEH.is221(v) }, minCars: { local: 4, rapid: 4 } },
+    // 草津線は京都支所の 221系・223系 (既存の KYOTO)。草津の電留線に一部を置く
+    kusatsu:    { groups: ["KYOTO"], depot: "草津", pred: { local: (v) => VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v)), rapid: (v) => VEH.isKyoto(v) && (VEH.is221(v) || VEH.is223(v)) }, minCars: { local: 4, rapid: 4 } }
+};
+/** 新しい線区の車両所グループ (初期化・集計で使う) */
+const NEW_LINE_GROUPS = ["MORINOMIYA", "HINENO", "NARA"];
+
+/** 新しい線区 (isNew) の key。線路IDから引く。無ければ null */
+function newLineKeyOfTrack(trackId) {
+    const L = (typeof branchLineOfTrack === "function") ? branchLineOfTrack(trackId) : null;
+    return (L && L.isNew) ? L.key : null;
+}
+/** 新しい線区 (isNew) の key。駅名から引く (2つ以上の線区にある駅は表の先の線区)。本線・既存の分岐線の駅は null */
+function newLineKeyOfStation(name) {
+    if (!name || typeof stationBranchLine !== "function") return null;
+    const k = stationBranchLine(name);
+    return (k && BRANCH_LINE_BY_KEY[k] && BRANCH_LINE_BY_KEY[k].isNew) ? k : null;
+}
+
+/**
+ * その列車が新しい線区の車両を使うなら、NEW_LINE_FLEET の項目 (+ key) を返す。無ければ null。
+ *   ・新しい線区の線路 (LoopE_Up・Hanwa_Down など) を走る列車
+ *   ・線路の指定が無いときは、始発駅が新しい線区の駅の列車
+ * 本線・既存の分岐線 (Tozai_* など) の線路を走る列車は、行先が新しい線区の駅でも対象にしない
+ * (学研都市線の奈良行きは東西線の規則のまま)。
+ */
+function newLineFleetFor(startName, trackId, dest) {
+    const tk = newLineKeyOfTrack(trackId);
+    const sk = newLineKeyOfStation(startName);
+    if (!tk && (trackId || !sk)) return null;
+    const dk = newLineKeyOfStation(dest);
+    const keys = [dk, tk, sk].filter(k => k && NEW_LINE_FLEET[k]);
+    if (!keys.length) return null;
+    const pick = keys.find(k => NEW_LINE_FLEET[k].groups[0] !== "MORINOMIYA") || keys[0];
+    return Object.assign({ key: pick, trackLine: tk || sk }, NEW_LINE_FLEET[pick]);
+}
 
 // 借り出しを試す留置場の数(近い順)。これを超えたら増備編成の検討へ進む。
 const FLEET_MAX_BORROW = 6;
@@ -207,7 +281,11 @@ const FLEET_RESERVE = {
     ABOSHI:   { max: 10, type: "223系2000番台",   prefix: "V",  from: 90, cars: 4, base: "網干総合車両所" },
     AKASHI:   { max: 10, type: "321系",           prefix: "D",  from: 40, cars: 7, base: "網干総合車両所明石支所" },
     MIYAHARA: { max: 4,  type: "223系6000番台",   prefix: "MA", from: 30, cars: 4, base: "網干総合車両所宮原支所" },
-    KYOTO:    { max: 4,  type: "221系",           prefix: "K",  from: 30, cars: 4, base: "吹田総合車両所京都支所" }
+    KYOTO:    { max: 4,  type: "221系",           prefix: "K",  from: 30, cars: 4, base: "吹田総合車両所京都支所" },
+    // 2026-12 の新線の車両所は増備しない (max 0。編成表の本数だけで回す)
+    MORINOMIYA: { max: 0, type: "323系0番台",     prefix: "LS", from: 90, cars: 8, base: "吹田総合車両所森ノ宮支所" },
+    HINENO:   { max: 0,  type: "225系5000番台",   prefix: "HF", from: 490, cars: 4, base: "吹田総合車両所日根野支所" },
+    NARA:     { max: 0,  type: "221系0番台",      prefix: "NA", from: 490, cars: 4, base: "吹田総合車両所奈良支所" }
 };
 
 // ------------------------------------------------------------------ 路線判定
@@ -266,6 +344,16 @@ function fleetHomeOf(startName) {
     if (startName === "守山" || startName === "近江八幡" || startName === "能登川") return "野洲";
     if (startName === "彦根" || startName === "坂田") return "米原";
     return startName;
+}
+
+/**
+ * 線路が分かっているときの、車両を出す留置場。
+ * 新しい線区の線路で、始発駅が留置場の名前 (日根野・奈良・森ノ宮) ならそこ。
+ * ★奈良は学研都市線の読み替え (奈良 → 木津) があるので、大和路線の線路なら奈良支所の「奈良」にする。
+ */
+function fleetHomeOnTrack(startName, trackId) {
+    if (newLineKeyOfTrack(trackId) && FLEET_BASES.some(b => b.name === startName)) return startName;
+    return fleetHomeOf(startName);
 }
 
 /** 駅インデックス(位置の代用)。操車場や線内に描画していない駅も解決する */
@@ -393,6 +481,7 @@ class FleetManager {
         this.pools = {};        // 留置場名 -> Vehicle[]
         this.all = [];          // 全編成 (統計・検証用)
         this.reserveUsed = { ABOSHI: 0, AKASHI: 0, MIYAHARA: 0, KYOTO: 0 };
+        NEW_LINE_GROUPS.forEach(g => { this.reserveUsed[g] = 0; });
         this.baseIndex = {};    // 留置場名 -> 駅インデックス
         this.borrowCount = 0;   // 借り出し回数 (デバッグ用)
         this.reserveCount = 0;  // 増備した本数 (デバッグ用)
@@ -408,6 +497,7 @@ class FleetManager {
         this.all = [];
         this.baseIndex = {};
         this.reserveUsed = { ABOSHI: 0, AKASHI: 0, MIYAHARA: 0, KYOTO: 0 };
+        NEW_LINE_GROUPS.forEach(g => { this.reserveUsed[g] = 0; });
 
         FLEET_BASES.forEach(b => {
             this.pools[b.name] = [];
@@ -417,6 +507,7 @@ class FleetManager {
 
         // グループごとに編成を集めてシャッフル (= 起動ごとに留置位置が変わる)
         const byGroup = { ABOSHI: [], AKASHI: [], MIYAHARA: [], KYOTO: [] };
+        NEW_LINE_GROUPS.forEach(g => { byGroup[g] = []; });
         EXCEL_VEHICLES.forEach(v => {
             const veh = new Vehicle(v.t, v.i, v.c, v.n, v.b, v.g);
             if (v.pair) veh.pair = v.pair.slice();     // 207系の固定の組み合わせ (4両＋3両)
@@ -521,6 +612,8 @@ class FleetManager {
 
     /** 指定留置場の待機編成 (表示用) */
     poolAt(name) {
+        // 留置場の名前そのものなら、その在庫 (奈良は学研都市線では木津へ読み替えるが、奈良支所の留置場でもある)
+        if (DEPOTS[name] && this.pools[name]) return this.pools[name];
         return this.pools[fleetHomeOf(name)] || this.pools[name] || [];
     }
 
@@ -576,9 +669,12 @@ class FleetManager {
     samePlaceBases(home) {
         const hIdx = this.baseIndex[home];
         const out = [];
+        /* 新しい線区の留置場は、同じ番号でも線区が違えば別の場所 (奈良[74] と 野洲・祝園[74]) */
+        const nl = (n) => newLineKeyOfStation(n) || "";
         FLEET_BASES.forEach(b => {
             if (!this.pools[b.name]) return;
             if (b.name === home) { out.push(b.name); return; }
+            if ((nl(home) || nl(b.name)) && nl(home) !== nl(b.name)) return;
             if (hIdx !== undefined && this.baseIndex[b.name] === hIdx) out.push(b.name);
         });
         if (out.indexOf(home) < 0 && this.pools[home]) out.unshift(home);
@@ -730,7 +826,7 @@ class FleetManager {
             return ServiceRules.takeFreight(startName, dest);
         }
 
-        const home = fleetHomeOf(startName);
+        const home = fleetHomeOnTrack(startName, trackId);
         const vehicles = [];
 
         // --- 新快速など、両数の組み合わせが決まっている運用
