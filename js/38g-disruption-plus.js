@@ -585,6 +585,9 @@ class ExpressCancel {
     /** 走っている特急の前方の、いちばん近い打ち切れる駅 (行先より手前。無ければ null) */
     nextStop(t) {
         const g = this.game, blks = g.trackMgr.blocks[t.trackId] || [];
+        /* ★新しい線区 (梅田貨物線・環状線・阪和線など) の線路の上では打ち切らない。駅の名前を本線の駅で読み、うめきた (大阪) で
+             はるかを打ち切って、折り返せずに居座らせ終電を詰まらせていた (2026-12) */
+        { const L = typeof branchLineOfTrack === "function" ? branchLineOfTrack(t.trackId) : null; if (L && L.isNew) return null; }
         for (let i = t.currBlockIndex + t.dir; i >= 0 && i < blks.length; i += t.dir) {
             const b = blks[i];
             if (!b || b.x === -1000) break;
@@ -600,6 +603,7 @@ class ExpressCancel {
     /** 区間運休: その駅で運転を打ち切る (着いたら留置線へ入るか、回送で車両所へ) */
     cutAt(t, st, z) {
         const g = this.game;
+        { const L = typeof branchLineOfTrack === "function" ? branchLineOfTrack(t.trackId) : null; if (L && L.isNew) return; }   // 新しい線区の上では打ち切らない (上の nextStop)
         const oldDest = t.dest;
         t.shortTurnPrev = { dest: t.dest, nextAction: t.nextAction, isFinalStop: t.isFinalStop };
         t.dest = st;

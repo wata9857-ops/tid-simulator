@@ -602,7 +602,11 @@ Train.prototype.checkLateNightDestination = function () {
 
         // 22:30～翌4:00 以外はチェックしない
         if (currentAbsH < 22.5) return;
-        
+        /* ★新しい線区 (2026-12) の線路の上では使わない。駅名を本線の STATIONS で読むので、梅田貨物線のはるか・くろしおの行先を
+             本線と同じ位置の「大阪」に変え、うめきたで折り返せずに居座って終電が詰まっていた (利用者の指摘「終電の進路開通不可」)。
+             新しい線区は線区ごとに終電・夜間留置の処理を持つ (js/38n〜38s) */
+        { const L = typeof branchLineOfTrack === "function" ? branchLineOfTrack(this.trackId) : null; if (L && L.isNew) return; }
+
         // 既に入庫予定、または行先が既に車庫駅の場合はスキップ
         if (this.nextAction === "depot" || this.dest.includes("操") || this.dest.includes("貨")) return; 
         
