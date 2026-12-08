@@ -556,18 +556,10 @@ function higashiOwnsTurn(t, st) {
                  (配線略図 939・953。八尾方の下り本線 → 3番 の片渡りだけ)。枠の 40分前から 3番をふさぐと、
                  直通快速が八尾方で止まり、後ろの大和路線の下りが 20分以上動けなくなった (種 20260922 の 8:50)。
                  実物は引上線で待つので、3番へ据え付けるのは枠の 5分前から (それまでは 2番で待つ) */
-            if (s.at - now > 300) { this.timer = Math.min(60, Math.max(15, s.at - now - 300)); return; }
-            /* 直通快速 (大阪行き) が八尾方から 3番へ近づいているときは先に通す (3番を取らない) */
+            /* ★2026-12 (利用者の指摘「久宝寺の手前で大渋滞」): 枠の5分前まで 2番で待たせると 2番がふさがり、後ろのおおさか東線の列車が
+                 久宝寺に入れずに詰まっていた。また、引上線 (SIDINGS["久宝寺"]) へはおおさか東線の線路の端の先なので入れず、2番に居座っていた。
+                 2番に着いたらすぐ 3番へ移る (直通快速 (大阪行き) が八尾方から 3番へ近づいているときだけ待つ) */
             if (higashiRapidApproachingKyuhoji(g)) { this.timer = 30; return; }
-            /* ★2026-12: 八尾方の引上線 (SIDINGS["久宝寺"]・Sid_Kyuhoji) へ実際に入り、向きを変えて 3番へ戻る (js/35-sidings.js)。
-                 以前は 2番から 3番へその場で移していた (引上線は描くだけ) */
-            if (SIDINGS["久宝寺"]) {
-                this.higashiClaim = null;
-                higashiTakeSlot(this, s);
-                this.dir = -1; this.turnbackTrack = "Higashi_Down";
-                this.sidingTurnPending = "久宝寺"; this.turnbackAt = "久宝寺";
-                return;
-            }
             if (!higashiPulloutKyuhoji(this)) {
                 this.timer = 30;
                 // 3番が空かないまま枠の時刻を過ぎた … 枠を手放して奈良へ

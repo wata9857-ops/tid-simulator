@@ -24,7 +24,7 @@ HIGASHI_MID_STATIONS.forEach(n => ok(n + ' は 2番 = 久宝寺方面・1番 = �
 /* 乗り換えの駅は1つの駅の共通の番線の表 (MERGED_STATIONS)。おおさか東線の線路から入れる番線 (進路の表) を見る */
 const arr = (st, tid) => { const k = platKey(st, tid); const d = STATION_ROUTES[k]; return d && d.arrive && d.arrive[tid] ? d.arrive[tid].join('/') : '(なし)'; };
 ok('鴫野 は 1番 = 久宝寺方面・2番 = 大阪方面', arr('鴫野', 'Higashi_Up') === '1' && arr('鴫野', 'Higashi_Down') === '2', arr('鴫野', 'Higashi_Up') + ' | ' + arr('鴫野', 'Higashi_Down'));
-ok('放出 は 2番 = 久宝寺方面・3番 = 大阪方面 (学研都市線と1つの駅)', arr('放出', 'Higashi_Up') === '2' && arr('放出', 'Higashi_Down') === '3' &&
+ok('放出 は 1番 = 久宝寺方面・3番 = 大阪方面 (学研都市線と1つの駅。2026-12 利用者の指摘で実物どおりに)', arr('放出', 'Higashi_Up') === '1' && arr('放出', 'Higashi_Down') === '3' &&
    stationBlockOn(G, 'Higashi_Up', '放出').lanes === stationBlockOn(G, 'Tozai_Up', '放出').lanes);
 ok('久宝寺 は 2番着・3番発 (大和路線と1つの駅)', arr('久宝寺', 'Higashi_Up') === '2' && arr('久宝寺', 'Higashi_Down') === '3');
 ok('大阪 (うめきた) は 新大阪方から 23・22番に着く', arr('大阪', 'UmedaN_Down') === '23/22', arr('大阪', 'UmedaN_Down'));

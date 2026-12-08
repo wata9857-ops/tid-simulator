@@ -79,7 +79,7 @@ const STATION_PLATFORM_RULES = {
     "向日町": { labels:["1","2","3","4","上待"], lanes:[true,true,true,true,false] }, "向日町操": { labels:["上外","上り着発1","上り着発2","上内","下内","下外","下り着発1","下り着発2"], lanes:[false,false,false,false,false,false,false,false], type:"yard" }, "桂川": { labels:["上外","2","1","下外"], lanes:[false,true,true,false] }, "西大路": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
     "京都": { labels:["下通","0","2","3","4","5","6","7"], lanes:[false,true,true,true,true,true,true,true] },
     "山科": { labels:["上通","3","2","下通"], lanes:[false,true,true,false] }, "大津": { labels:["1","2","3","4"], lanes:[true,true,true,true] }, "膳所": { labels:["1","2","3","4","上待","下待"], lanes:[true,true,true,true,false,false] }, "石山": { labels:["4","3","2","1","上待","下待"], lanes:[true,true,true,true,false,false] }, "瀬田": { labels:["4","3","2","1"], lanes:[true,true,true,true] },
-    "南草津": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "草津": { labels:["上通","6","5","4","3","下通","2"], lanes:[false,true,true,true,true,false,true] }, "栗東": { labels:["2","1"], lanes:[true,true] }, "守山": { labels:["2","1"], lanes:[true,true] }, "野洲": { labels:["上待","3","2","1"], lanes:[false,true,true,true] },
+    "南草津": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "草津": { labels:["上通","6","5","4","3","下通","2","1"], lanes:[false,true,true,true,true,false,true,true] }, "栗東": { labels:["2","1"], lanes:[true,true] }, "守山": { labels:["2","1"], lanes:[true,true] }, "野洲": { labels:["上待","3","2","1"], lanes:[false,true,true,true] },
     "篠原": { labels:["2","1"], lanes:[true,true] }, "近江八幡": { labels:["上待","3","2","1"], lanes:[false,true,true,true] }, "安土": { labels:["3","2","1"], lanes:[true,true,true] }, "能登川": { labels:["3","2","1"], lanes:[true,true,true] }, "稲枝": { labels:["2","1"], lanes:[true,true] },
     "河瀬": { labels:["3","2","1"], lanes:[true,true,true] }, "南彦根": { labels:["2","1"], lanes:[true,true] }, "彦根": { labels:["2","1"], lanes:[true,true] }, "米原": { labels:["8","7","6","5","4","3","2","1"], lanes:[true,true,true,true,true,true,true,true] }, "坂田": { labels:["2","1"], lanes:[true,true] },
     "田村": { labels:["2","1"], lanes:[true,true] }, "長浜": { labels:["4","3","2","1"], lanes:[true,true,true,true] }, "虎姫": { labels:["2","1"], lanes:[true,true] }, "河毛": { labels:["2","1"], lanes:[true,true] }, "高月": { labels:["2","1"], lanes:[true,true] },
@@ -331,8 +331,10 @@ const MERGED_STATIONS = NEW_LINES_ON ? {
     /* 草津: 草津線のホームは 1 (京都方が行き止まり)・2 (草津線から京都方面へ東海道本線下りへ出られる)。
        草津線の担当 (js/38s-kusatsu.js): 草津線の列車は 1・2 のどちらにも着いて折り返すので、2 も草津線の表に持つ
        (★本線の表にも 2 がある (本線の下り外。実物は同じ線)。線路図の上では別のレーン。草津〜柘植の時刻表は 1・2 を交互に使う) */
-    "草津": { idx: 71, main: true, lines: {
-        kusatsu: { table: "草津 草津線", up: ["1"], down: ["2"], arrUp: ["1", "2"], arrDown: ["2", "1"] } } }
+    /* ★草津線は本線の草津のホーム (下り外の 2番と、京都方が行き止まりの 1番) を共有する (新大阪と同じ mainKey)。
+         京都・向日町からの営業回送が渡り線で本線と草津線を行き来できるように (利用者の指摘 2026-12)。進路は STATION_ROUTES["草津"] */
+    "草津": { idx: 71, main: true, mainShared: true, lines: {
+        kusatsu: { mainKey: "Down_Out" } } }
 } : {};
 /* 大阪環状線の長円の左の端 (福島[46])。京橋方の段と西九条方の段の両方にあり、外回り・内回りの列車が
    向きを変えて通り抜ける (LINE_TURNS)。どちらの段のブロックも同じ2線を使う (右の端は 天王寺[59] ⇔ 寺田町[60] の半円)。
@@ -1036,7 +1038,7 @@ const BRANCH_LINES = [
     { key: "kusatsu", prefix: "Kusatsu", name: "草津線",   lo: 71, hi: 81, stations: KUSATSU_STATIONS_MAP,
       ends: { 71: { name: "草津", lanes: 2 } }, pass: "草津線通過",
       upName: "上り", downName: "下り", row: "sagano", isNew: true, tidGroup: "嵯峨野線",
-      platKeys: { "草津": "草津 草津線" } }   // 草津線のホーム (1・2番。MERGED_STATIONS の「草津」)
+      platKeys: {} }   // 草津線のホームは本線の草津の 1・2番 (MERGED_STATIONS の「草津」の mainKey)
 ].filter(L => NEW_LINES_ON || !L.isNew);
 const BRANCH_LINE_BY_KEY = {}, BRANCH_LINE_BY_PREFIX = {};
 BRANCH_LINES.forEach(L => { BRANCH_LINE_BY_KEY[L.key] = L; BRANCH_LINE_BY_PREFIX[L.prefix] = L; });
@@ -1665,7 +1667,8 @@ function stationLaneBaseYs(stationName, upOutY, upInY, downInY, downOutY) {
              下り内 … 4番 / 上り内 … 5番 / 上り外 … 6番・上り通過線 (ホーム無し)
            草津線の1番 (京都方が行き止まり) はこの線路図の範囲外 (草津線を持たない)。
            ラベルの並びは ["上通","6","5","4","3","下通","2"]。 */
-        yPositions = [upOutY-18, upOutY+8, upInY, downInY, downOutY-18, downOutY+8, downOutY+30];
+        // ★1番 (草津線。京都方が行き止まり) を足した (草津線のホームを本線と共有。利用者の指摘 2026-12)
+        yPositions = [upOutY-18, upOutY+8, upInY, downInY, downOutY-18, downOutY+8, downOutY+30, downOutY+52];
     }
     else if (stationName === "野洲") {
         /* 配線略図 (スクリーンショット(760).png。左 = 篠原方、上 = 下り側)。
@@ -1950,7 +1953,7 @@ function stationMainLaneCount(stName, trackId) {
     if (stName === "向日町操") return (trackId === "Up_Out" || trackId === "Down_Out") ? 3 : 1;
     // 高画質の配線略図で読み直した駅 (2026-10)。内側線は1線ずつ、外側線は着発線・通過線を含めた本数
     if (stName === "高槻") return isInner ? 1 : 2;
-    if (stName === "草津") return isInner ? 1 : (trackId === "Down_Out" ? 3 : 2);
+    if (stName === "草津") return isInner ? 1 : (trackId === "Down_Out" ? 4 : 2);   // 下り外 … 3・下通・2・1 (1 は草津線)
     if (stName === "野洲") return trackId === "Up_Out" ? 3 : 1;
     if (stName === "西宮" || stName === "茨木") return isInner ? 1 : 2;
     if (stName === "摩耶") return isInner ? 1 : (trackId === "Up_Out" ? 2 : 1);
@@ -3263,6 +3266,16 @@ Object.assign(STATION_ROUTES, {
 });
 Object.assign(STATION_PLATFORM_USE, {
     "新大阪": { "特急": { normal: ["4", "9", "10", "1", "3", "2"] } }
+});
+/* 草津の進路 (草津線のホームを本線と共有。2026-12)。本線の列車は 1番に入らない。草津線の列車は 2・1番。
+   2番は本線の下り外と同じホームで、京都・向日町からの営業回送は渡り線でここへ入って草津線と行き来する */
+Object.assign(STATION_ROUTES, {
+    "草津": {
+        arrive: { Up_Out: ["上通", "6"], Up_In: ["5"], Down_In: ["4"], Down_Out: ["3", "下通", "2"],
+                  Kusatsu_Up: ["2", "1"], Kusatsu_Down: ["1", "2"] },
+        depart: { Up_Out: ["上通", "6"], Up_In: ["5"], Down_In: ["4"], Down_Out: ["3", "下通", "2"],
+                  Kusatsu_Up: ["1", "2"], Kusatsu_Down: ["1", "2"] }
+    }
 });
 
 /** 番線の対応表から、その線路の列車が使うレーンの並びを返す (共有の駅は共有のぶん) */
