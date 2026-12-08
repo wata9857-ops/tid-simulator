@@ -621,10 +621,21 @@ function hanwaTurn(t, stName) {
 /* ------------------------------------------------------------------ 編成 */
 /** 編成を用意する。その駅の留置場 → 日根野・鳳 (日根野支所) の順に探し、無ければ借りる (編成担当の日根野支所が入るまでの受け皿) */
 function hanwaVehicles(g, start, type, trackId, dest, name, cars) {
-    let vs = null;
+    let vs = null, from = start;
     for (const at of [start, "日根野", "鳳"]) {
         vs = g.fleet.assign(at, type, trackId, dest, name, { noBorrow: true });
-        if (vs && vs.length) break;
+        if (vs && vs.length) { from = at; break; }
+    }
+    /* 4両 (関空快速・紀州路快速の部分列車) を頼んだのに 6両などが来たら返して、4両の編成を探し直す
+       (6両が部分列車になって日根野で 6+4・6+6 の10〜12両になっていた。2026-12) */
+    if (cars === 4 && vs && vs.length && vs.reduce((a, v) => a + v.cars, 0) !== 4) {
+        try {
+            g.fleet.release(from, vs);
+            const prof = g.fleet.profileFor(start, type, trackId, dest, name);
+            const one = g.fleet.findOne(fleetHomeOf(start), prof, 4, [], true, false);
+            vs = (one && one[0] && one[0].cars === 4) ? [one[0]] : null;
+        } catch (e) { vs = null; }
+        if (!vs) return null;
     }
     if (!vs || !vs.length) vs = g.fleet.assign(start, type, trackId, dest, name, null);
     if (!vs || !vs.length) return null;
