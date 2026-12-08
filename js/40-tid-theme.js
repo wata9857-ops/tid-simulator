@@ -1892,3 +1892,9 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
 
 /* 新しい線区の快速の色 (直通快速・関空快速・紀州路快速。js/38t-newline-names.js) */
 if (typeof NEWLINE_TYPE_COLORS !== "undefined") Object.assign(TID_TYPE_COLORS, NEWLINE_TYPE_COLORS);
+
+/* 安治川口タ (安治川口の北側の貨物駅。js/38u-ajikawa.js) の札 */
+if (typeof AJIKAWA_ON !== "undefined" && AJIKAWA_ON) {
+    const d = TID_JUNCTIONS["安治川口"] || (TID_JUNCTIONS["安治川口"] = {});
+    d.stubs = (d.stubs || []).concat([{ side: "L", from: "Sakurajima_Up", up: true, label: "安治川口タ (貨物駅)" }]);
+}
