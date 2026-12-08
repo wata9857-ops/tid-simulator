@@ -394,6 +394,19 @@ function higashiTakeSlot(t, s) {
 function higashiToNara(t, why) {
     const g = t.game;
     const old = t.trainNo;
+    /* ★大阪・新大阪で運用を終えた編成は、放出の電留線に空きがあれば放出へ入れる (奈良支所まで大和路線を回送すると、
+         久宝寺で大和路線へ入るところで大和路線の列車とぶつかって詰まっていた。利用者の指摘 2026-12「東線の回送は放出へ」) */
+    const here0 = higashiHere(t);
+    if ((here0 === "大阪" || here0 === "新大阪") && t.dir === 1 && higashiHanatenDepotRoom(g) && !t.higashiRapid) {
+        higashiNewNo(t, higashiDeadNo(g, 1));
+        t.type = "回送"; t.dest = "放出"; t.nextAction = "depot"; t.higashiHanatenDepot = true;
+        t.startName = here0;
+        t.higashi = true; t.higashiSlot = null; t.higashiStable = false;
+        higashiReady(t, 120);
+        g.ops.stats.higashiToHanaten = (g.ops.stats.higashiToHanaten || 0) + 1;
+        g.ui.updateBanner(`【おおさか東線】${old} は${here0}で運用を終え、${t.trainNo} (回送) として放出の電留線へ入ります。`, "banner-blue");
+        return;
+    }
     higashiNewNo(t, higashiDeadNo(g, 1));
     const dep = higashiDepot();
     t.type = "回送"; t.dest = dep || "奈良"; t.nextAction = dep ? "depot" : "remove";
@@ -442,7 +455,7 @@ const HIGASHI_STABLE_MAX = { "大阪": 1, "放出": 2 };
 /* ★2026-12 (利用者の指示): 学研都市線の放出の電留線 (DEPOTS["放出"]) に、おおさか東線の 221系を夜に少しだけ置いてよい
    (学研都市線の 207系/321系の留置の邪魔にならない範囲)。放出で夜を明かす編成は、電留線に空きがあれば入区し、
    翌朝の放出始発 (higashiSpawnSlot) は放出の在庫から 221系を引く (higashiTakeStock)。 */
-const HIGASHI_HANATEN_DEPOT_MAX = 2;
+const HIGASHI_HANATEN_DEPOT_MAX = 4;   // ★2026-12 利用者の指示「東線の車両が放出を自由に使えるように」(2 → 4。学研都市線のぶんは1本空ける)
 function higashiHanatenDepotRoom(g) {
     const dep = DEPOTS["放出"];
     if (!dep) return false;
@@ -478,6 +491,8 @@ function higashiOwnsTurn(t, st) {
     Train.prototype.executeTurnBack = function () {
         const g = this.game;
         const st = higashiHere(this);
+        // 放出の電留線へ入る回送 (higashiToNara)
+        if (st === "放出" && this.type === "回送" && this.higashiHanatenDepot && this.dest === "放出") { this.enterDepot("放出"); return; }
         if (!higashiOwnsTurn(this, st)) return prev.call(this);
         // 奈良支所へ帰る回送が久宝寺で止まった … 大和路線へ載せ直して発車を待つ (行き来を繰り返さない)
         if (this.type === "回送" && st === "久宝寺" && this.dest === (higashiDepot() || "奈良")) {
