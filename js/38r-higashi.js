@@ -194,6 +194,13 @@ function higashiTakeStock(g, st, type, trackId, dest, name) {
         g.fleet.all.push(v);
         vs = [v];
     }
+    /* ★直通快速は 8両だけ (利用者の指摘 2026-12「直通快速が久宝寺でおおさか東線へ入らず難波まで走る」)。
+         大和路線の線路 (奈良) で編成を選ぶと大和路線の規則で 6両が付き、久宝寺でおおさか東線に入ったところで
+         運用違反として打ち切られて (fixIllegalStock)、大和路線を走り続けていた。8両が無ければ出さない (1分後に試し直す) */
+    if (vs && vs.length && type === "快速" && vs.reduce((n, v) => n + (v.cars || 0), 0) !== 8) {
+        try { g.fleet.release(st, vs); } catch (e) { }
+        vs = null;
+    }
     return (vs && vs.length) ? vs : null;
 }
 
@@ -746,7 +753,7 @@ Spawner.prototype.checkHigashiSpawns = function (ct) {
         if (ct > r.at + 1800) { r.done = true; r.missed = true; continue; }
         if (ct < (r.nextTry || 0)) continue;
         r.nextTry = ct + 60;
-        const vs = higashiTakeStock(g, "奈良", "快速", "Yamatoji_Down", "大阪", r.name);
+        const vs = higashiTakeStock(g, "奈良", "快速", "Higashi_Down", "大阪", r.name);   // おおさか東線の規則 (8両) で選ぶ
         if (!vs) continue;
         const t = higashiPlace(g, { type: "快速", dir: -1, trackId: "Yamatoji_Down", st: "奈良", dest: "大阪", name: r.name,
                                     vehicles: vs, timer: 60 });
@@ -867,3 +874,15 @@ Spawner.prototype.higashiPlaceInitial = function (ct) {
 /* 奈良からの回送 (送り込み) と直通快速は、大和路線の上でも おおさか東線の印を持ったまま走る。
    行先の見張り (js/27-operations.js の fixUnreachableDest) は、久宝寺の直通 (LINE_JUNCTIONS) をたどって見るので
    そのままでよい。大和路線から来た列車は久宝寺で Higashi_Down に移る */
+
+/* ★直通快速 (奈良支所の 221系 8両) は大和路線の上でも おおさか東線の規則で見る (2026-12 利用者の指摘「直通快速が久宝寺で
+     おおさか東線へ入らず難波まで走る」)。大和路線の規則では 8両が運用違反になり奈良で、6両だと久宝寺で、
+     行先を縮められて (fixIllegalStock) 大和路線を走り続けていた */
+(function () {
+    const prev = OperationsManager.prototype.fixIllegalStock;
+    OperationsManager.prototype.fixIllegalStock = function (t) {
+        if (t && t.higashiRapid && t.vehicles && t.vehicles.length &&
+            t.vehicles.every(v => v.group === "NARA") && t.vehicles.reduce((n, v) => n + (v.cars || 0), 0) === 8) return false;
+        return prev.apply(this, arguments);
+    };
+})();

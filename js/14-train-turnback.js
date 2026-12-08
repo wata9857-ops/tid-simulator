@@ -145,7 +145,9 @@ Train.prototype.executeTurnBack = function () {
              戻ってから次の運用に入る。
                大阪着 → 宮原方へ回送 → 宮原で方転 → 大阪方へ戻る → 発車
              編成は線路の上を走るので、行路もつながったままになる。 */
-        if (this.nextAction !== "depot" && !this.serviceChange &&
+        /* ★本線の大阪・新大阪だけ (2026-12 利用者の指摘: 環状線の大阪に着いた列車が宮原操行きの回送になり、
+             環状線から出られずに回り続けていた)。新線の線路 (環状線・梅田貨物線・おおさか東線) の列車は扱わない */
+        if (this.nextAction !== "depot" && !this.serviceChange && !newLineKeyOfTrack(this.trackId) &&
             ["大阪", "新大阪"].indexOf(stName) >= 0 &&
             ["普通", "快速", "新快速"].indexOf(this.type) >= 0) {
             const oldNo = this.trainNo;

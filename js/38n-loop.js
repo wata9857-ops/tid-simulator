@@ -400,7 +400,8 @@ function loopToDepot(t, here) {
         const hereInfo = (isLoopTrack(this.trackId) || isYumeTrack(this.trackId)) ? loopHere(this) : null;
         /* 環状線・ゆめ咲線で折り返す普通・回送は、ほかの処理から来た列車でもこの線区の列車として扱う
            (以前は本線の折り返しの処理に回り、本線の行先 (西明石・高槻) が付いてその場で消えていた) */
-        if (hereInfo && !loopOwned(this) && (this.type === "普通" || this.type === "回送") &&
+        if (hereInfo && !loopOwned(this) && (this.type === "普通" || this.type === "回送" ||
+            (this.type === "快速" && !this.yjKind && !this.hanwaKind && !this.higashiRapid)) &&
             ["天王寺", "大阪", "京橋", "西九条", "桜島"].indexOf(hereInfo.name) >= 0 && !this.workRun) this.loopSvc = true;
         if (!hereInfo || !loopOwned(this)) return prev.call(this);
         const here = hereInfo.name;

@@ -1,0 +1,173 @@
+/* 新線の非常時の運転整理 (SuperTID 非常時運転整理規程 Ver.1.0。2026-12 利用者の指定)
+
+   見合わせの区間 (trackMgr.manualSuspensions) から、どの線区のどこが止まっているかを 15秒ごとに見て、
+   走っている列車の行先・種別を直し、これから出す列車 (枠) を取りやめる。区間が開いたら自然に元へ戻る
+   (枠は時刻が来たものから順に出るので、一斉には出ない)。
+
+   A 環状線 … 大和路快速・区間快速は JR難波 (天王寺〜JR難波が止まっていれば久宝寺) 止まり、4本に1本取りやめ。
+              環状線の普通は2本に1本取りやめ。関空・紀州路快速は天王寺止まり (環状線からの枠は天王寺から出す)、
+              環状線からの枠は2本に1本取りやめ。はるか・くろしおは運休
+   B 大和路線 … 環状線から大和路線へ入る快速は天王寺止まり・環状線始発の大和路線の枠は取りやめ。おおさか東線の直通快速は運休
+              (走っているものは久宝寺止まり)
+   C-1 日根野〜関西空港 … 分割・併結をやめて全編成を和歌山へ (紀州路快速)。関西空港発の枠・はるかは取りやめ
+   C-2 日根野〜和歌山   … 分割・併結をやめて全編成を関西空港へ (関空快速)。くろしおは取りやめ
+   C-3 天王寺〜日根野   … 関空・紀州路快速の枠は取りやめ。はるか・くろしおは運休。環状線への直通は天王寺止まり
+   区間の手前での折り返し・抑止は、これまでどおり見合わせの共通の処理 (js/26-incidents.js ほか) が受け持つ */
+
+const NL_EMG_LOOP_DEST = (n) => LOOP_PLACES.indexOf(n) >= 0 && ["天王寺", "新今宮", "今宮"].indexOf(n) < 0;
+
+/** いま止まっている線区・区間 */
+function nlEmgCompute(g) {
+    const U = UNITS_PER_STATION, hn = 84;
+    const tn = lineStationIdx("yamatoji", "天王寺"), jn = lineStationIdx("yamatoji", "JR難波");
+    const s = { loop: false, yamatoji: false, yjNamba: false, kanku: false, hanwaMid: false, hanwaSouth: false, higashi: false };
+    (g.trackMgr.manualSuspensions || []).forEach(r => {
+        const tid = r.trackId || "", a = Math.floor(r.start / U), z = Math.ceil(r.end / U);
+        if (/^Loop/.test(tid)) s.loop = true;
+        else if (/^Yamatoji_/.test(tid)) {
+            s.yamatoji = true;
+            if (tn !== undefined && jn !== undefined && z >= Math.min(tn, jn) && a <= Math.max(tn, jn)) s.yjNamba = true;
+        }
+        else if (/^Kanku_/.test(tid)) s.kanku = true;
+        else if (/^Hanwa_/.test(tid)) { if (a < hn) s.hanwaMid = true; if (z > hn) s.hanwaSouth = true; }
+        else if (/^Higashi_/.test(tid)) s.higashi = true;
+    });
+    s.any = s.loop || s.yamatoji || s.kanku || s.hanwaMid || s.hanwaSouth;
+    return s;
+}
+function nlEmg(g) { return (g && g.nlEmgState) || {}; }
+function nlEmgNote(g, key, msg) {
+    g.nlEmgNoted = g.nlEmgNoted || {};
+    if (g.nlEmgNoted[key]) return;
+    g.nlEmgNoted[key] = true;
+    if (g.ui) g.ui.updateBanner("【新線 運転整理】" + msg, "banner-orange");
+}
+/** その枠を取りやめるか (阪和線の枠) */
+function nlEmgCancelHanwa(g, s) {
+    const e = nlEmg(g);
+    if (!e.any) return false;
+    const haruka = s.kind === "haruka" || s.kind === "harukaUp", kuro = s.kind === "kuro" || s.kind === "kuroUp";
+    if (haruka && (e.loop || e.hanwaMid || e.kanku)) return true;
+    if (kuro && (e.loop || e.hanwaMid || e.hanwaSouth)) return true;
+    if (e.kanku && s.kind === "kankuUp") return true;
+    if (e.hanwaMid && (s.kind === "loop" || s.kind === "kankuUp" ||
+                       (s.kind === "tn" && (s.kishuDest || s.hanwaKind === "関空快速" || s.hanwaKind === "紀州路快速")))) return true;
+    // 環状線の障害: 環状線からの関空・紀州路快速 (天王寺から出す) を2本に1本 (天王寺の満線を防ぐ)
+    if (e.loop && s.kind === "loop") { g.nlEmgCnt = (g.nlEmgCnt || 0) + 1; return g.nlEmgCnt % 2 === 0; }
+    return false;
+}
+
+/* ------------------------------------------------------------------ 枠の取りやめ */
+(function () {
+    // 阪和線: 枠を受け持たせる前に見る
+    const prevNext = Spawner.prototype.hanwaNextSlot;
+    Spawner.prototype.hanwaNextSlot = function (kinds, minLead, maxLead, filter) {
+        const g = this.game;
+        return prevNext.call(this, kinds, minLead, maxLead, (s) => !nlEmgCancelHanwa(g, s) && (!filter || filter(s)));
+    };
+    const prevStep = Spawner.prototype.hanwaSlotStep;
+    Spawner.prototype.hanwaSlotStep = function (ct) {
+        const g = this.game;
+        if (nlEmg(g).any && ct >= (this.hanwaStepNext || 0)) {
+            hanwaAllSlots(this).forEach(s => {
+                if (s.done || hanwaHolder(s) || hanwaSlotAt(s) - ct > 1800) return;
+                if (nlEmgCancelHanwa(g, s)) { s.done = true; s.cancelled = true; hanwaNote(g, "emgCancel", s, null); }
+            });
+        }
+        return prevStep.call(this, ct);
+    };
+    // 大和路線
+    const prevYj = Spawner.prototype.yjSpawnSlot;
+    Spawner.prototype.yjSpawnSlot = function (s, ct) {
+        const e = nlEmg(this.game);
+        if ((e.loop || e.yamatoji) && /^Loop/.test(s.track || "") && s.kind !== "local") { s.done = true; s.cancelled = true; return false; }
+        if (e.loop && s.kind !== "local") {
+            if (NL_EMG_LOOP_DEST(s.dest)) s.dest = e.yjNamba ? "久宝寺" : "JR難波";
+            this.nlEmgYj = (this.nlEmgYj || 0) + 1;
+            if (this.nlEmgYj % 4 === 0) { s.done = true; s.cancelled = true; return false; }
+        }
+        return prevYj.call(this, s, ct);
+    };
+    // 環状線の普通: 2本に1本
+    const prevLoop = Spawner.prototype.loopSpawnSlot;
+    Spawner.prototype.loopSpawnSlot = function (s, ct) {
+        if (nlEmg(this.game).loop && !s.nlEmgSeen) {
+            s.nlEmgSeen = true;
+            this.nlEmgLoop = (this.nlEmgLoop || 0) + 1;
+            if (this.nlEmgLoop % 2 === 0) { s.done = true; s.cancelled = true; return false; }
+        }
+        return prevLoop.call(this, s, ct);
+    };
+    // おおさか東線の直通快速 (B)
+    const prevHg = Spawner.prototype.checkHigashiSpawns;
+    Spawner.prototype.checkHigashiSpawns = function (ct) {
+        if (nlEmg(this.game).yamatoji) {
+            (this.higashiRapidDown || []).forEach(r => { if (!r.done && ct >= r.at) { r.done = true; r.cancelled = true; } });
+            const day = Math.floor(ct / 86400);
+            (this.higashiSlotsOf ? this.higashiSlotsOf(day) : []).forEach(s => {
+                if (s.rapid && !s.done && !higashiSlotHolder(s) && s.at - ct < 1800) { s.done = true; s.cancelled = true; }
+            });
+        }
+        return prevHg.call(this, ct);
+    };
+})();
+
+/* ------------------------------------------------------------------ 走っている列車の整理 */
+function nlEmgFixTrain(g, t, e) {
+    if (t.state === "finished" || t.state === "in_depot") return;
+    const tid = t.trackId || "", U = UNITS_PER_STATION, B = g.trackMgr.blocks;
+    const here = Math.round(t.currBlockIndex / U);
+    const reach = (dest) => lineReachable(B, tid, here, dest);
+    // A: 大和路線の快速系 (環状線へ向かう) → JR難波 / 久宝寺
+    if (e.loop && t.yjKind && t.yjKind !== "local" && /^Yamatoji_/.test(tid) && NL_EMG_LOOP_DEST(t.dest)) {
+        const d = !e.yjNamba && reach("JR難波") ? "JR難波" : "久宝寺";
+        if (reach(d)) { t.dest = d; t.yjLoopRun = false; t.yjFinalDest = null; nlEmgNote(g, "yjA", "環状線の見合わせのため、大和路快速・区間快速は JR難波 (または久宝寺) 発着とします。"); }
+    }
+    // A・C-3: 阪和線から環状線への直通 → 天王寺止まり
+    if ((e.loop || e.hanwaMid) && tid === "Hanwa_Down" && (t.hanwaLoopUp || NL_EMG_LOOP_DEST(t.dest))) {
+        t.hanwaLoopUp = false; t.dest = "天王寺";
+        nlEmgNote(g, "hwA", "環状線への直通を中止し、関空快速・紀州路快速は天王寺止まりとします。");
+    }
+    // B: 環状線から大和路線へ入る快速系 → 天王寺止まり、直通快速 (おおさか東線) → 久宝寺止まり
+    if (e.yamatoji && t.yjKind && t.yjKind !== "local" && /^Loop/.test(tid) && !NL_EMG_LOOP_DEST(t.dest) && t.dest !== "天王寺" && reach("天王寺")) {
+        t.dest = "天王寺"; t.yjFinalDest = null;
+        nlEmgNote(g, "yjB", "大和路線の見合わせのため、環状線から大和路線への直通を中止します。");
+    }
+    if (e.yamatoji && t.higashiRapid && /^Higashi_/.test(tid) && t.dir === 1 && t.dest !== "久宝寺" && reach("久宝寺")) {
+        t.dest = "久宝寺";
+        nlEmgNote(g, "hgB", "大和路線の見合わせのため、おおさか東線の直通快速は運転を取りやめます (久宝寺止まり)。");
+    }
+    // C-1 / C-2: 日根野の分割・併結をやめて、全編成を片方へ
+    if ((e.kanku || e.hanwaSouth) && !(e.kanku && e.hanwaSouth) && /^(Hanwa|Kanku)_/.test(tid)) {
+        const toKix = e.hanwaSouth;
+        const rapid = t.hanwaKind === "関空快速" || t.hanwaKind === "紀州路快速";
+        if (t.hanwaSplit) t.hanwaSplit = null;
+        if (t.hanwaJoin) { const s = t.hanwaJoin; if (t.hanwaRole && s[t.hanwaRole] === t) s[t.hanwaRole] = null; t.hanwaJoin = null; t.hanwaRole = null; }
+        if (rapid && tid === "Hanwa_Up" && here < 84) {
+            const d = toKix ? "関西空港" : "和歌山";
+            if (t.dest !== d && reach(d)) { t.dest = d; t.hanwaKind = toKix ? "関空快速" : "紀州路快速"; }
+        }
+        nlEmgNote(g, toKix ? "c2" : "c1", toKix ? "日根野〜和歌山の見合わせのため、関空・紀州路快速は分割せず全編成を関西空港行きとします。"
+                                              : "日根野〜関西空港の見合わせのため、関空・紀州路快速は分割せず全編成を和歌山行きとします。");
+    }
+}
+(function () {
+    const prev = Spawner.prototype.update;
+    Spawner.prototype.update = function (currentTime) {
+        const g = this.game;
+        if (currentTime >= (g.nlEmgNext || 0)) {
+            g.nlEmgNext = currentTime + 15;
+            const was = g.nlEmgState;
+            g.nlEmgState = nlEmgCompute(g);
+            if (was && was.any && !g.nlEmgState.any) {
+                g.nlEmgNoted = {};
+                if (g.ui) g.ui.updateBanner("【新線 運転整理】見合わせが解除されました。枠の時刻の来た列車から順に通常の運転へ戻します。", "banner-blue");
+            }
+            if (g.nlEmgState.any) {
+                try { g.trains.forEach(t => nlEmgFixTrain(g, t, g.nlEmgState)); }
+                catch (err) { console.error("新線の運転整理: " + err + " " + (err.stack || "")); }
+            }
+        }
+        return prev.call(this, currentTime);
+    };
+})();

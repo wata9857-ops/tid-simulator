@@ -566,6 +566,8 @@ Spawner.prototype.hanwaNextSlot = function (kinds, minLead, maxLead, filter) {
         if (d < 0) continue;
         for (const s of this.hanwaSlotsOf(d)) {
             if (s.done || kinds.indexOf(s.kind) < 0 || hanwaHolder(s) || (filter && !filter(s))) continue;
+            // 普通の待ちが始発駅まで及んでいるあいだは普通の枠を受け持たせない (hanwaLocalOriginBlocked)
+            if (s.type === "普通" && (s.kind === "tn" || s.kind === "hn") && hanwaLocalOriginBlocked(this.game, s.kind)) continue;
             const lead = hanwaSlotAt(s) - now;
             if (lead < minLead || lead > maxLead) continue;
             if (!best || hanwaSlotAt(s) < hanwaSlotAt(best)) best = s;
@@ -1296,6 +1298,10 @@ Spawner.prototype.hanwaSlotStep = function (ct) {
         if (stab) continue;
         if (ct > at + 1800) { s.done = true; s.missed = true; hanwaNote(g, "missed", s, null); continue; }
         if (ct < s.nextTry) continue;
+        /* 普通の待ちが始発駅まで及んでいれば、その普通は出さない (利用者の指定 2026-12。非常時も同じ) */
+        if (s.type === "普通" && (s.kind === "tn" || s.kind === "hn") && ct >= at - 240 && hanwaLocalOriginBlocked(g, s.kind)) {
+            s.done = true; s.cancelled = true; hanwaNote(g, "cancel", s, null); continue;
+        }
         switch (s.kind) {
             case "tn": {
                 /* 天王寺には車両所が無い。着く上りで足りないときは、日根野支所 (鳳派出所) から送り込みの回送を出す */
@@ -1512,38 +1518,152 @@ Spawner.prototype.hanwaStableStep = function (ct) {
     };
 })();
 
-/* ------------------------------------------------------------------ 普通の間隔 (2026-12 利用者の指摘)
-   杉本町・上野芝などで普通が通過待ち・接続待ちで長く止まっていた。待避駅と次の待避駅のあいだには普通を1本だけにする:
-   待避駅に止まっている普通は、次の待避駅までのあいだ (次の待避駅を含む) に別の普通が居るあいだは発車せず、
-   いまの待避駅で後続の快速・特急の通過を待つ。輸送障害の最中 (game.isEmergency・見合わせ中) は使わない。
-   待ちの上限は 8分 (それを過ぎたら出る)
-   ★試したら普通の長い停車が 9 → 31本、日根野の併結が 40 → 15回と悪くなったので、ふだんは使わない (globalThis.__HW_LOCAL_RULE で入れる) */
+/* ------------------------------------------------------------------ 阪和線の普通の待避 (2026-12 利用者の指定。上野芝周辺の渋滞)
+   阪和線 (Hanwa_Up/Down) の普通が駅で発車するかどうかは、この決まりだけで決める (本線用の待避・続行間隔の判定は通さない)。
+   見るのは閉塞の空き・信号の故障・見合わせだけ。
+   (1) すぐ後ろの列車が優等 (快速・特急など)
+       (1-1) 次の待避駅に優等より遅れて着く見込み → 優等が追い抜くまで待つ
+       (1-2) 追いつかれない → すぐ発車
+   (2) すぐ後ろの列車が普通
+       (2-1) その普通が (1-1) で待っている → その普通が待っている優等で (1) を当てはめる
+       (2-2) こちらへ向かって来ている → すぐ発車して次の待避駅へ
+   (3) この駅で2本以上に抜かれたら、後続にかかわらずすぐ発車
+       (ただし優等が1つ手前の閉塞か同じ駅に居るときは先に通す)
+   待ちの上限は 18分。待ちが始発駅 (天王寺・日根野) まで及んだら、その方向の普通の枠は出さない (hanwaLocalOriginBlocked) */
 const HANWA_OVERTAKE_STATIONS = ["天王寺", "鶴ケ丘", "杉本町", "上野芝", "鳳", "和泉府中", "東岸和田", "東貝塚", "熊取", "日根野", "長滝", "和泉砂川", "紀伊", "和歌山"];
-function hanwaLocalAhead(t) {
-    const g = t.game, here = hanwaHere(t);
-    if (!here || HANWA_OVERTAKE_STATIONS.indexOf(here) < 0) return false;
-    const hi = hanwaIdx(here);
-    // 進む向きの次の待避駅
-    const nexts = HANWA_OVERTAKE_STATIONS.map(n => hanwaIdx(n)).filter(i => i !== undefined && (i - hi) * t.dir > 0)
-                                       .sort((a, b) => (a - b) * t.dir);
-    if (!nexts.length) return false;
-    const nxt = nexts[0], U = UNITS_PER_STATION;
-    const from = hi * U, to = nxt * U;
-    return g.trains.some(o => o !== t && o.state !== "finished" && o.state !== "in_depot" && o.trackId === t.trackId &&
-                              o.type === "普通" && o.dir === t.dir &&
-                              (o.currBlockIndex - from) * t.dir > 0 && (to - o.currBlockIndex) * t.dir >= 0);
+const HANWA_LOCAL_WAIT_MAX = 18 * 60;   // 待ちの上限 [秒]
+const HANWA_DWELL_EST = 40;             // 途中駅の停車の見込み [秒]
+function hanwaIsLocal(t) { return !!t && t.type === "普通" && (t.trackId === "Hanwa_Up" || t.trackId === "Hanwa_Down"); }
+function hanwaIsHigher(o, t) { return o.type !== "普通" && o.type !== "貨物" && o.getPriority() > t.getPriority(); }
+/** 進む向きの次の待避駅の閉塞番号 (無ければ -1) */
+function hanwaNextOvertakeIdx(t) {
+    const U = UNITS_PER_STATION, here = Math.floor(t.currBlockIndex / U);
+    let best = -1;
+    HANWA_OVERTAKE_STATIONS.forEach(n => {
+        const i = hanwaIdx(n);
+        if (i === undefined || (i - here) * t.dir <= 0) return;
+        if (best < 0 || (i - best) * t.dir < 0) best = i;
+    });
+    return best < 0 ? -1 : best * U;
+}
+/** すぐ後ろの列車 (同じ線路・同じ向き。同じ駅の別の番線で発車前の列車を含む) */
+function hanwaFollower(t, skip) {
+    const g = t.game, blks = g.trackMgr.blocks[t.trackId], U = UNITS_PER_STATION;
+    for (let k = 0; k <= U * 12; k++) {
+        const b = blks[t.currBlockIndex - t.dir * k];
+        if (!b) break;
+        for (const o of b.lanes) {
+            if (!o || o === t || o.dir !== t.dir || o.state === "finished" || (skip && skip.indexOf(o) >= 0)) continue;
+            if (k === 0 && o.hasDeparted && o.state === "running") continue;
+            return { train: o, back: k };
+        }
+    }
+    return null;
+}
+/** 列車 o が閉塞 idx に着くまでの見込み [秒] */
+function hanwaEta(o, idx) {
+    const U = UNITS_PER_STATION, run = BLOCK_RUN_SEC[o.type] || BLOCK_RUN_SEC["普通"];
+    const n = (idx - o.currBlockIndex) * o.dir;
+    if (n <= 0) return 0;
+    let sec = n * run + ((o.state === "stopped" || o.state === "holding" || o.state === "waiting_start") ? Math.max(0, o.timer) : 0);
+    for (let i = o.currBlockIndex + o.dir; (idx - i) * o.dir > 0; i += o.dir) {
+        if (i % U) continue;
+        const b = (o.game.trackMgr.blocks[o.trackId] || [])[i];
+        if (b && isRealStationBlock(b) && hanwaStopsAt(o, blockStationName(b), o.trackId)) sec += HANWA_DWELL_EST;
+    }
+    return sec;
+}
+/** 優等 e に次の待避駅の手前で追いつかれるか (1-1) */
+function hanwaCaughtBy(t, e, nxt) {
+    return hanwaEta(e, nxt) <= hanwaEta(t, nxt) + (BLOCK_RUN_SEC[e.type] || 40);
+}
+/** 待つなら待つ相手の優等、待たないなら null */
+function hanwaLocalYieldTo(t) {
+    const nxt = hanwaNextOvertakeIdx(t);
+    if (nxt < 0) return null;
+    const blks = t.game.trackMgr.blocks[t.trackId];
+    // (3) 2本以上に抜かれたら、優等が1つ手前の閉塞か同じ駅に居るときだけ待つ
+    if ((t._hwPassed || 0) >= 2) {
+        for (const k of [0, 1]) {
+            const b = blks[t.currBlockIndex - t.dir * k];
+            const e = b && b.lanes.find(o => o && o !== t && o.dir === t.dir && o.state !== "finished" && hanwaIsHigher(o, t) &&
+                                             !(k === 0 && o.hasDeparted && o.state === "running"));
+            if (e) return e;
+        }
+        return null;
+    }
+    const f = hanwaFollower(t);
+    if (!f) return null;
+    let e = f.train;
+    if (!hanwaIsHigher(e, t)) {
+        // (2-1) 後ろの普通が優等を待っている → その優等で (1)。 (2-2) 向かって来ている → 発車
+        if (!(e.type === "普通" && e._hwYield && e._hwWaitFor && e._hwWaitFor.state !== "finished")) return null;
+        e = e._hwWaitFor;
+        if (e.trackId !== t.trackId || (e.currBlockIndex - t.currBlockIndex) * t.dir > 0) return null;
+    }
+    return hanwaCaughtBy(t, e, nxt) ? e : null;   // (1-1) / (1-2)
+}
+/** この駅で抜かれた本数を数える (後ろ・同じ駅に居た優等が前へ出たら1本) */
+function hanwaCountPassed(t, here) {
+    if (t._hwAt !== here) { t._hwAt = here; t._hwPassed = 0; t._hwWait = 0; t._hwSeen = []; }
+    const my = t.currBlockIndex;
+    (t._hwSeen || []).forEach(o => {
+        if (o.trackId === t.trackId && (o.currBlockIndex - my) * t.dir > 0) t._hwPassed++;
+        else if (o.trackId !== t.trackId || o.state === "finished") { /* 別の線路へ・終わった … 数えない */ }
+    });
+    const blks = t.game.trackMgr.blocks[t.trackId], seen = [];
+    for (let k = 0; k <= UNITS_PER_STATION * 3; k++) {
+        const b = blks[my - t.dir * k];
+        if (!b) break;
+        b.lanes.forEach(o => { if (o && o !== t && o.dir === t.dir && hanwaIsHigher(o, t)) seen.push(o); });
+    }
+    t._hwSeen = seen;
+}
+/** 普通の待ちが始発駅 (天王寺・日根野) まで及んでいるか。kind … "tn" (天王寺発の下り) / "hn" (日根野発の上り) */
+function hanwaLocalOriginBlocked(g, kind) {
+    const tid = kind === "tn" ? "Hanwa_Up" : "Hanwa_Down", dir = kind === "tn" ? 1 : -1;
+    const o0 = hanwaIdx(kind === "tn" ? "天王寺" : "日根野"), U = UNITS_PER_STATION;
+    // 始発駅から進む向きの最初の待避駅まで
+    let o1 = -1;
+    HANWA_OVERTAKE_STATIONS.forEach(n => { const i = hanwaIdx(n); if (i !== undefined && (i - o0) * dir > 0 && (o1 < 0 || (i - o1) * dir < 0)) o1 = i; });
+    if (o1 < 0) return false;
+    return g.trains.some(t => t.state !== "finished" && t.trackId === tid && t._hwYield &&
+                              (t.currBlockIndex - o0 * U) * dir >= 0 && (o1 * U - t.currBlockIndex) * dir >= 0);
 }
 (function () {
     const prev = Train.prototype.checkHold;
     Train.prototype.checkHold = function (isStarting) {
-        if (globalThis.__HW_LOCAL_RULE && this.type === "普通" && /^Hanwa_/.test(this.trackId || "") && !this.game.isEmergency &&
-            (this.state === "stopped" || this.state === "holding") && hanwaLocalAhead(this)) {
-            this._hwLocalWait = (this._hwLocalWait || 0) + CONFIG.TICK_SEC;
-            if (this._hwLocalWait < 480 && !this.game.trackMgr.isSuspended(this.trackId, this.currBlockIndex + this.dir, this)) {
-                this._routineHold = true;
-                return true;
-            }
-        } else this._hwLocalWait = 0;
-        return prev.call(this, isStarting);
+        const blks = this.game.trackMgr.blocks[this.trackId];
+        const here = hanwaIsLocal(this) && blks ? hanwaHere(this) : "";
+        if (!here || here === this.dest || this.turnbackTrack || this.workStops || this.trackReservation ||
+            !(this.state === "stopped" || this.state === "holding" || this.state === "waiting_start")) {
+            this._hwYield = false; this._hwWaitFor = null;
+            return prev.call(this, isStarting);
+        }
+        const nextIdx = this.currBlockIndex + this.dir, nextBlk = blks[nextIdx];
+        if (!nextBlk || nextBlk.x === -1000) { this._hwYield = false; return prev.call(this, isStarting); }
+        this._routineHold = false;
+        // 閉塞の空き・信号の故障・見合わせ (これは必ず守る)
+        if (this.game.signals && this.game.signals.hasFault(this.trackId, nextIdx)) { this.signalAspect = "R"; return true; }
+        if (this.game.trackMgr.isSuspended(this.trackId, nextIdx, this)) return true;
+        // 始発駅で発車前の普通は、待ちが始発駅まで及んでいるあいだは出さない
+        if (!this.hasDeparted && ((here === "天王寺" && this.dir === 1) || (here === "日根野" && this.dir === -1)) &&
+            hanwaLocalOriginBlocked(this.game, this.dir === 1 ? "tn" : "hn")) { this._routineHold = true; return true; }
+        hanwaCountPassed(this, here);
+        let e = null;
+        if (HANWA_OVERTAKE_STATIONS.indexOf(here) >= 0 && (this._hwWait || 0) < HANWA_LOCAL_WAIT_MAX) e = hanwaLocalYieldTo(this);
+        this._hwYield = !!e; this._hwWaitFor = e;
+        if (e) {
+            this._hwWait = (this._hwWait || 0) + CONFIG.TICK_SEC;
+            this._routineHold = true;
+            return true;
+        }
+        // 鳳 (羽衣線)・日根野 (関西空港線) で別の線路へ移る列車は、移る先の線路の閉塞で見る (move と同じ)
+        const jt = blks[this.currBlockIndex] && lineJunctionTrack(this.trackId, blks[this.currBlockIndex].stationIdx, this.dest);
+        if (jt && jt !== this.trackId) {
+            const jb = (this.game.trackMgr.blocks[jt] || []).find(b => (nextBlk.stationIdx !== undefined && b.stationIdx === nextBlk.stationIdx) || Math.abs(b.x - nextBlk.x) < 20);
+            return jb ? this.findFreeLane(jb, jt) < 0 : prev.call(this, isStarting);
+        }
+        return this.findFreeLane(nextBlk) < 0;
     };
 })();

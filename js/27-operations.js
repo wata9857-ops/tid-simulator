@@ -2327,6 +2327,16 @@ OperationsManager.prototype.checkShortTurns = function (ct) {
                 // 行先が折り返し駅より手前なら、もともと支障まで行かない
                 const db = stationBlockOn(g, t.trackId, t.dest);
                 if (db && (db.index - tb.index) * dir <= 0) continue;
+                /* ★支障の手前の駅で別の線区へ移る列車 (久宝寺でおおさか東線へ入る直通快速など) も支障まで行かない
+                     (2026-12 利用者の指摘「直通快速が久宝寺でおおさか東線へ入らず難波まで走る」) */
+                if (!db) {
+                    let leaves = false;
+                    for (let i = t.currBlockIndex; (edge - i) * dir >= 0 && !leaves; i += dir) {
+                        const b = blks[i];
+                        if (b && b.stationIdx !== undefined && lineJunctionTrack(z.trackId, b.stationIdx, t.dest)) leaves = true;
+                    }
+                    if (leaves) continue;
+                }
                 if (kept < keep) { kept++; continue; }
                 // 折り返し駅に着くころには解けている見込みなら、そのまま先へ行かせる (これより後ろの列車も同じ)
                 if (shortTurnEta(t, tb.index) > z.remain) break;

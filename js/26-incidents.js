@@ -862,6 +862,10 @@ function parallelTracks(trackId) {
     if (trackId.indexOf("Fukuchi") === 0) return ["Fukuchi_Up", "Fukuchi_Down"];
     if (trackId.indexOf("Tozai") === 0) return ["Tozai_Up", "Tozai_Down"];
     if (trackId.indexOf("Hoppo") >= 0) return ["Up_Hoppo", "Down_Hoppo"];
+    /* ★新線 (Hanwa_Up・Yamatoji_Down・LoopW_Up など) はその線区の上下だけ (2026-12 利用者の指摘:
+         新線の障害なのに、同じ閉塞番号の本線で見合わせ・防護無線が掛かっていた) */
+    const m = /^([A-Za-z]+)_(Up|Down)$/.exec(trackId);
+    if (m && m[1] !== "Up" && m[1] !== "Down") return [m[1] + "_Up", m[1] + "_Down"];
     return ["Up_Out", "Up_In", "Down_In", "Down_Out"];
 }
 

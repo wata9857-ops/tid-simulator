@@ -143,6 +143,12 @@ function yjBlockName(g, t) {
     return b && isRealStationBlock(b) ? blockStationName(b) : null;
 }
 const YJ_BEYOND = ["加茂"];
+/* ★線路図の外の行先 (加茂) を、大和路線へ入る直通 (環状線・おおさか東線 → Yamatoji_Up) の行先に足す (2026-12 利用者の指摘:
+     環状線を一周した加茂行きが天王寺で大和路線へ移らず、環状線を回り続けていた。LINE_JUNCTIONS の dests に加茂が無かった) */
+LINE_JUNCTIONS.forEach(j => {
+    if (j.to === "Yamatoji_Up" && j.dests && j.dests.indexOf("奈良") >= 0)
+        YJ_BEYOND.forEach(n => { if (j.dests.indexOf(n) < 0) j.dests = j.dests.concat([n]); });
+});
 /** 奈良支所の留置場 (DEPOTS のキー)。奈良支所を1つにまとめると「平城山」(佐保から入出区)、それまでは「奈良」 */
 function yjDepot() { return (typeof DEPOTS !== "undefined" && DEPOTS["平城山"]) ? "平城山" : "奈良"; }
 /** 列車番号 (普通・大和路快速は K、区間快速は Y。上り (奈良方面) が偶数) */
