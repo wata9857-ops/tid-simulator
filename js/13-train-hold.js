@@ -1806,7 +1806,7 @@ const PLATFORM_OUTSIDE_LANE_DATA = { "山科": ["Up_Out", "Down_Out", "Kosei_Up"
      互いに待ち合う形にはならない (2番・3番 を使う列車は通る列車を待たずに出入りできる)。
      徳庵だけは、輸送障害などで10分以上動けないときに限り 3番 を使ってよい。 */
 const LOCAL_USE_LANES = {
-    "放出": { Tozai_Up: ["2"], Tozai_Down: ["3"] },
+    "放出": { Tozai_Up: ["1"], Tozai_Down: ["3"] },   // 学研都市線の普通が待避で使うおおさか東線のホーム (1・3番。2026-12 番号を実物どおりに)
     "徳庵": { Tozai_Down: ["3"], relaxStuck: 600 }
 };
 

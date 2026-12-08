@@ -587,7 +587,7 @@ function higashiOwnsTurn(t, st) {
                 /* おおさか東線の列車は 2番 (久宝寺方面)・3番 (大阪方面) にしか着けないので、夜を明かす編成は渡り線で
                    1番 (学研都市線の上り。実物も放出止まりの1本が1番で夜を明かす) へ移す。1番が埋まっていれば 2番 */
                 const b = g.trackMgr.blocks[this.trackId][this.currBlockIndex];
-                for (const lb of ["1", "2"]) {
+                for (const lb of ["2", "1"]) {   // 2 学研都市線の上り (木津方面)・1 おおさか東線 久宝寺方面 (2026-12 番号を実物どおりに)
                     const l = higashiLane("放出", this.trackId, lb);
                     if (!b || l < 0 || b.lanes[l] !== null) continue;
                     freeOwnLane(b.lanes, this); b.lanes[l] = this; this.lane = l;
@@ -767,9 +767,9 @@ Spawner.prototype.higashiSlotStep = function (ct) {
                 }
                 if (t.higashiStable && ct >= s.at - 900) {
                     // 放出の 1番で夜を明かした編成は、渡り線で 3番 (または 2番) へ移ってから発車を待つ
-                    if (s.st === "放出" && ["2", "3"].indexOf(higashiLabelOf(t)) < 0) {
+                    if (s.st === "放出" && ["1", "3"].indexOf(higashiLabelOf(t)) < 0) {
                         const b = g.trackMgr.blocks[t.trackId][t.currBlockIndex];
-                        const to = ["3", "2"].map(lb => higashiLane("放出", t.trackId, lb)).find(l => l >= 0 && b.lanes[l] === null);
+                        const to = ["3", "1"].map(lb => higashiLane("放出", t.trackId, lb)).find(l => l >= 0 && b.lanes[l] === null);
                         if (to === undefined) continue;
                         freeOwnLane(b.lanes, t); b.lanes[to] = t; t.lane = to;
                     }
@@ -845,7 +845,7 @@ Spawner.prototype.higashiPlaceInitial = function (ct) {
         }
     };
     put("大阪", "UmedaN_Up", ["22", "23"], HIGASHI_STABLE_MAX["大阪"]);
-    put("放出", "Higashi_Down", ["3", "2"], HIGASHI_STABLE_MAX["放出"]);
+    put("放出", "Higashi_Down", ["3", "1"], HIGASHI_STABLE_MAX["放出"]);
 };
 
 (function () {
