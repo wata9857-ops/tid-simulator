@@ -377,6 +377,8 @@ function trainDestLabel(t) {
    阪和線の頭端に着く列車は 6・7番 (普通)・8・9番・2・3番 / 4・5番 (快速系)・1番 (Wikipedia 天王寺駅のりば)。
    天王寺の番線の使い分けの表 (STATION_PLATFORM_USE["天王寺"]) は環状線・大和路線と共有なので、阪和線の分はここで選ぶ */
 const HANWA_TN_HEAD = ["1", "2・3", "4・5", "6・7", "8・9"];
+/* 通過線のある待避駅 (阪和線) */
+const HANWA_PASS_TRACK_STATIONS = ["鶴ケ丘", "杉本町", "上野芝", "和泉府中", "東岸和田", "東貝塚", "熊取", "長滝", "和泉砂川", "紀伊"];
 const HANWA_TURN_LANES = { "鳳": ["3", "1"], "日根野": ["1", "3"], "熊取": ["1"], "和泉府中": ["1"], "東岸和田": ["1"],
                            "東貝塚": ["1"], "和泉砂川": ["4"] };
 (function () {
@@ -414,6 +416,20 @@ const HANWA_TURN_LANES = { "鳳": ["3", "1"], "日根野": ["1", "3"], "熊取":
             // 阪和線から天王寺止まり
             if (this.trackId === "Hanwa_Down" && this.dest === "天王寺")
                 return pick(this.type === "普通" || this.type === "回送" ? ["6・7", "8・9", "2・3", "4・5", "1"] : ["2・3", "4・5", "1", "6・7", "8・9"]);
+        }
+        /* ★待避駅 (通過線のある駅) では、止まる列車はホームのある線だけ・通過する列車は通過線を先に (2026-12 利用者の指摘:
+             上野芝などで普通が通過線に入って止まり続け、後ろの普通・快速まで止まっていた) */
+        if (HANWA_PASS_TRACK_STATIONS.indexOf(st) >= 0 && /^Hanwa_/.test(this.trackId || "") && st !== this.dest) {
+            const stops = this.type !== "回送" && this.type !== "貨物" && typeof this.passengerStopsAt === "function" && this.passengerStopsAt(st);
+            const tid = this.trackId;
+            const lanesOf = (wantPlat) => {
+                const out = [];
+                for (let l = 0; l < block.lanes.length; l++) if (block.lanes[l] === null && !!isPlatformLane(st, tid, l) === wantPlat && canArriveAt(st, tid, l)) out.push(l);
+                return out;
+            };
+            if (stops) { const p = lanesOf(true); return p.length ? p[0] : -1; }
+            const thr = lanesOf(false);
+            if (thr.length) return thr[0];
         }
         return prev.call(this, block, toTrack);
     };
@@ -524,8 +540,17 @@ Spawner.prototype.hanwaSlotsOf = function (day) {
         s.name = s.exp + no[s.exp][up ? 1 : 0] + "号";
         no[s.exp][up ? 1 : 0] += 2;
     });
-    return (this.hanwaDays[day] = list);
+    /* ★普通を4本に1本間引く (利用者の指摘 2026-12「阪和線の本数が多すぎる」。シミュレーターの線路の容量では
+         時刻表どおりの本数だと待避駅で普通が詰まり、快速の併結にも響いていた)。快速・関空/紀州路快速・特急は間引かない */
+    const cnt = { tn: 0, hn: 0 };
+    const thinned = list.filter(sl => {
+        if (sl.type !== "普通" || (sl.kind !== "tn" && sl.kind !== "hn")) return true;
+        cnt[sl.kind]++;
+        return cnt[sl.kind] % HANWA_LOCAL_THIN !== 0;
+    });
+    return (this.hanwaDays[day] = thinned);
 };
+const HANWA_LOCAL_THIN = 4;   // 普通は この本数に1本 間引く
 function hanwaHolder(s) {
     const t = s.holder;
     return (t && t.state !== "finished" && t.hanwaSlot === s) ? t : null;
@@ -1038,9 +1063,18 @@ function hanwaJoinStep(t) {
             return;
         } else if (add && add.length) { try { g.fleet.release("日根野", add); } catch (e) { /* そのまま */ } }
     }
-    // 来た方だけで出る
+    /* ★片方 (4両) だけで環状線へは入らない (環状線へ乗り入れるのは8両だけ。利用者の指摘 2026-12)。
+         相手も日根野支所の4両も無いときは、4両のまま 天王寺 (阪和線の頭端ホーム) 止まりにする */
     t.hanwaJoin = null; t.hanwaArrAt = 0;
-    if (!hanwaHolder(s)) { t.hanwaSlot = s; s.holder = t; }
+    if (s.dest === "京橋" || t.hanwaLoopUp) {
+        hanwaClear(t);
+        hanwaRename(t, "快速", "天王寺", null, "日根野");
+        t.hanwaKind = t.hanwaRole === "kanku" ? "関空快速" : "紀州路快速";
+        t.hanwaLoopUp = false;
+        t.nextAction = "hanwa_turn";
+        t.timer = Math.max(t.timer || 0, 60);
+        if (other) { other.hanwaJoin = null; other.hanwaLate = s; }
+    } else if (!hanwaHolder(s)) { t.hanwaSlot = s; s.holder = t; }
     g.hanwaJoinAlone = (g.hanwaJoinAlone || 0) + 1;
     hanwaNote(g, other ? "alone-late" : "alone-none", s, t);
 }
@@ -1472,5 +1506,41 @@ Spawner.prototype.hanwaStableStep = function (ct) {
             this.hagoromoStep(currentTime);
         } catch (e) { console.error("阪和線の生成: " + e + " " + (e.stack || "")); }
         return r;
+    };
+})();
+
+/* ------------------------------------------------------------------ 普通の間隔 (2026-12 利用者の指摘)
+   杉本町・上野芝などで普通が通過待ち・接続待ちで長く止まっていた。待避駅と次の待避駅のあいだには普通を1本だけにする:
+   待避駅に止まっている普通は、次の待避駅までのあいだ (次の待避駅を含む) に別の普通が居るあいだは発車せず、
+   いまの待避駅で後続の快速・特急の通過を待つ。輸送障害の最中 (game.isEmergency・見合わせ中) は使わない。
+   待ちの上限は 8分 (それを過ぎたら出る)
+   ★試したら普通の長い停車が 9 → 31本、日根野の併結が 40 → 15回と悪くなったので、ふだんは使わない (globalThis.__HW_LOCAL_RULE で入れる) */
+const HANWA_OVERTAKE_STATIONS = ["天王寺", "鶴ケ丘", "杉本町", "上野芝", "鳳", "和泉府中", "東岸和田", "東貝塚", "熊取", "日根野", "長滝", "和泉砂川", "紀伊", "和歌山"];
+function hanwaLocalAhead(t) {
+    const g = t.game, here = hanwaHere(t);
+    if (!here || HANWA_OVERTAKE_STATIONS.indexOf(here) < 0) return false;
+    const hi = hanwaIdx(here);
+    // 進む向きの次の待避駅
+    const nexts = HANWA_OVERTAKE_STATIONS.map(n => hanwaIdx(n)).filter(i => i !== undefined && (i - hi) * t.dir > 0)
+                                       .sort((a, b) => (a - b) * t.dir);
+    if (!nexts.length) return false;
+    const nxt = nexts[0], U = UNITS_PER_STATION;
+    const from = hi * U, to = nxt * U;
+    return g.trains.some(o => o !== t && o.state !== "finished" && o.state !== "in_depot" && o.trackId === t.trackId &&
+                              o.type === "普通" && o.dir === t.dir &&
+                              (o.currBlockIndex - from) * t.dir > 0 && (to - o.currBlockIndex) * t.dir >= 0);
+}
+(function () {
+    const prev = Train.prototype.checkHold;
+    Train.prototype.checkHold = function (isStarting) {
+        if (globalThis.__HW_LOCAL_RULE && this.type === "普通" && /^Hanwa_/.test(this.trackId || "") && !this.game.isEmergency &&
+            (this.state === "stopped" || this.state === "holding") && hanwaLocalAhead(this)) {
+            this._hwLocalWait = (this._hwLocalWait || 0) + CONFIG.TICK_SEC;
+            if (this._hwLocalWait < 480 && !this.game.trackMgr.isSuspended(this.trackId, this.currBlockIndex + this.dir, this)) {
+                this._routineHold = true;
+                return true;
+            }
+        } else this._hwLocalWait = 0;
+        return prev.call(this, isStarting);
     };
 })();
