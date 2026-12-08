@@ -816,3 +816,15 @@ if (typeof DEP_BOARD_BRANCH !== "undefined") {
         return prevReach.call(this, train);
     };
 })();
+
+/* ★送り込みの回送 (loopFeeder) は、行先 (天王寺・大阪) に着いても消さずに枠を受け持たせる。
+     回送は行先に着くと既定で「運用を終えて消す」(js/12-train-move.js) になるので、天王寺・大阪で消えて
+     その枠を受け持つ列車が居なくなり、さらに次の送り込みを出す、を繰り返していた (12時間で約100本。利用者の指摘 2026-12) */
+(function () {
+    const prev = Train.prototype.move;
+    Train.prototype.move = function () {
+        const r = prev.apply(this, arguments);
+        if (this.loopFeeder && this.nextAction === "remove" && this.state === "stopped") this.nextAction = "turnback";
+        return r;
+    };
+})();
