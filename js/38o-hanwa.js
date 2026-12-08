@@ -1494,9 +1494,21 @@ Spawner.prototype.hanwaPlaceInitial = function (ct) {
 /* 駅泊の部分列車 … 出る時刻 (部分列車の時刻) の15分前に列車番号を付ける */
 Spawner.prototype.hanwaStableStep = function (ct) {
     for (const t of this.game.trains) {
-        if (t.state === "finished" || !t.hanwaStable || !t.hanwaStableRole) continue;
+        if (t.state === "finished" || !t.hanwaStable) continue;
         const s = t.hanwaStableSlot;
-        if (!s || s.done) { t.hanwaStable = false; continue; }
+        /* ★駅泊の列車の扱い (2026-12 利用者の指摘「日をまたいだあと和歌山・鳳などで列車番号の無い列車が朝になっても動かない」)。
+             駅泊の待ち (1時間) が枠より先に切れると、番号の無い「留置」のまま枠の行先 (和歌山など) へ走り出し、
+             着いた先で枠を取られて二度と動かなかった。
+             ・枠がまだ先 … 発車を待たせ続ける
+             ・枠が終わった・別の列車が受け持った … 駅泊をやめて、その駅の折り返しの扱い (hanwaTurnBack) に戻す */
+        const mine = s && !s.done && (t.hanwaStableRole ? s[t.hanwaStableRole] === t : (!s.holder || s.holder === t));
+        if (!mine) {
+            t.hanwaStable = false; t.hanwaStableSlot = null; t.hanwaStableRole = null;
+            if (t.state !== "running") { t.state = "turning_back"; t.timer = 30; t.nextAction = "hanwa_turn"; }
+            continue;
+        }
+        if (t.state === "waiting_start" && t.timer < 120) t.timer = 600;
+        if (!t.hanwaStableRole) continue;
         if (ct >= hanwaPartAt(s, t.hanwaStableRole) - 900) {
             t.hanwaStable = false;
             hanwaTakePart(t, s, t.hanwaStableRole, hanwaHere(t));
