@@ -203,3 +203,43 @@ function newLineDestOk(startName, dest, dir, trackId) {
         return newLineDestOk(startName, d, dir, trackId) ? d : newLineFallbackDest(dir, startName, trackId);
     };
 })();
+
+/* ------------------------------------------------------------------ 環状線を一周する快速の行先 (2026-12 利用者の指摘)
+   阪和線の関空快速・紀州路快速と大和路線の大和路快速・区間快速・快速は、天王寺から環状線を一周して天王寺へ戻り、
+   そのまま阪和線・大和路線の次の下りになる。内部の行先は京橋 (京橋で次の下りの枠を受け持つ) だが、京橋止まりではないので
+   画面 (列車の札・列車情報・発車標) には「天王寺」と出す */
+function newLineLoopRun(t) {
+    if (!t || t.dest !== "京橋") return false;
+    if (t.hanwaLoopUp || t.hanwaKind) return true;
+    if (t.yjKind && t.yjKind !== "local") return true;
+    return t.type === "快速" && !!(typeof branchLineOfTrack === "function" && branchLineOfTrack(t.trackId) && branchLineOfTrack(t.trackId).isNew);
+}
+if (typeof trainDestLabel === "function") {
+    const prevDL = trainDestLabel;
+    trainDestLabel = function (t) {
+        if (newLineLoopRun(t)) return "天王寺";
+        return prevDL(t);
+    };
+} else {
+    trainDestLabel = function (t) { return newLineLoopRun(t) ? "天王寺" : (t && t.dest) || ""; };
+}
+
+/* 環状線の上の列車の行先の表記 (2026-12 利用者の指摘): 京橋行き・桜島方面以外は「内回り」「外回り」と出す
+   (環状運転の普通・環状線を一周する快速。どちらも天王寺・大阪行きと出すと見分けにくい)。向きは走っている線路の向き
+   (BRANCH_LINES の loop_e: _Up 外回り / _Down 内回り、loop_w: _Up 内回り / _Down 外回り) */
+function loopCircleLabel(t) {
+    const L = t && typeof branchLineOfTrack === "function" ? branchLineOfTrack(t.trackId) : null;
+    if (!L || (L.key !== "loop_e" && L.key !== "loop_w")) return null;
+    if (t.dest === "京橋" && !newLineLoopRun(t)) return null;            // 京橋止まり
+    if (SAKURAJIMA_PLACES.indexOf(t.dest) >= 0 || t.type === "回送" || t.type === "特急" || t.type === "貨物") return null;
+    // 環状線の外へ抜ける列車 (加茂・奈良・関西空港・和歌山行きなど) はその行先のまま
+    if (LOOP_PLACES.indexOf(t.dest) < 0 && !newLineLoopRun(t)) return null;
+    return /_Up$/.test(t.trackId) ? L.upName : L.downName;
+}
+{
+    const prevDL2 = trainDestLabel;
+    trainDestLabel = function (t) {
+        const c = loopCircleLabel(t);
+        return c || prevDL2(t);
+    };
+}

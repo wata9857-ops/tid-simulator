@@ -605,7 +605,7 @@ function departureBoardData(game, stName, maxRows) {
             return {
                 train: t, dep: e.dep, sched: sched, label: DEP_BOARD_ROW_LABELS[i] || "",
                 typeLabel: (t.type === "特急" ? (t.trainNo || "特急") : trainTypeLabel(t)),
-                colorKey: trainColorKey(t), dest: t.dest || "", cars: depBoardCars(t),
+                colorKey: trainColorKey(t), dest: (typeof trainDestLabel === "function" ? trainDestLabel(t) : t.dest) || "", cars: depBoardCars(t),
                 platform: etaPlatformOf(snap, e), delayMin: delayMin, notes: notes, here: !!e.here,
                 // 普通は行先に「○○方面」を付けない (利用者の指摘 2026-12)
                 // 学研都市線・福知山線の列車も「○○方面」を付けない (下の東西線経由・宝塚方面新三田だけ。利用者の指摘 2026-12)
