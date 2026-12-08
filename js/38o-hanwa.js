@@ -815,7 +815,7 @@ function hanwaTurnBack(t) {
         const two = (t.vehicles || []).length >= 2;
         const s = sp.hanwaNextSlot(["tn"], 4 * 60, 45 * 60, x => !x.kishuDest || two);
         if (s) { hanwaTake(t, s, st); return true; }
-        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "天王寺").length < 3) {
+        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "天王寺").length < 4) {
             const m = sp.hanwaNextSlot(["tn"], 4 * 60, 9 * 3600);
             if (m) return hanwaStable(t, m, st);
         }
@@ -841,7 +841,7 @@ function hanwaTurnBack(t) {
         if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
         const j = sp.hanwaNextSlot(["join"], 0, 75 * 60, s => hanwaPartFree(s, "kishu") && hanwaPartAt(s, "kishu") >= now - 300);
         if (j && (t.vehicles || []).reduce((a, v) => a + v.cars, 0) === 4) return hanwaTakePart(t, j, "kishu", st);   // 部分列車は4両だけ
-        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "和歌山").length < 3) {
+        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "和歌山").length < 4) {
             const m = sp.hanwaNextSlot(["join"], 30 * 60, 9 * 3600, s => hanwaPartFree(s, "kishu"));
             if (m && (t.vehicles || []).reduce((a, v) => a + v.cars, 0) === 4) return hanwaStable(t, m, st, "kishu");
         }
