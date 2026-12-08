@@ -1889,3 +1889,6 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
         def.junctions = (def.junctions || []).concat([[j.from, j.to, "out", (trackDirOf(j.from) === 1) ? "L" : "R"]]);
     });
 })();
+
+/* 新しい線区の快速の色 (直通快速・関空快速・紀州路快速。js/38t-newline-names.js) */
+if (typeof NEWLINE_TYPE_COLORS !== "undefined") Object.assign(TID_TYPE_COLORS, NEWLINE_TYPE_COLORS);
