@@ -69,3 +69,80 @@ if (typeof CONFIG !== "undefined" && CONFIG.colors) {
         if (!CONFIG.colors[k]) CONFIG.colors[k] = { bg: NEWLINE_TYPE_COLORS[k].bg, text: NEWLINE_TYPE_COLORS[k].text === "#FFFFFF" ? "#fff" : "#000" };
     }
 }
+
+/* ------------------------------------------------------------------ 発車標 (js/38m-eta.js)。2026-12 に足した線区の面
+   路線記号と色は JR西日本の路線記号 (阪和線 R・関西空港線 S・大和路線 Q・奈良線 D・おおさか東線 F・草津線 C)。
+   up … インデックスの大きい方 (_Up の線路) へ向かう面、down … その逆 */
+if (typeof DEP_BOARD_BRANCH !== "undefined") {
+    Object.assign(DEP_BOARD_BRANCH, {
+        hanwa:    { s: "R", c: "#F39800", name: "阪和線",       up: "日根野・和歌山方面",   down: "天王寺・大阪方面" },
+        kanku:    { s: "S", c: "#1E50A2", name: "関西空港線",   up: "関西空港方面",         down: "日根野・天王寺方面" },
+        hagoromo: { s: "R", c: "#F39800", name: "羽衣線",       up: "東羽衣方面",           down: "鳳・天王寺方面" },
+        yamatoji: { s: "Q", c: "#009944", name: "大和路線",     up: "王寺・奈良方面",       down: "天王寺・JR難波方面" },
+        nara:     { s: "D", c: "#8C6E3F", name: "奈良線",       up: "宇治・京都方面",       down: "木津・奈良方面" },
+        higashi:  { s: "F", c: "#2B5FAB", name: "おおさか東線", up: "放出・久宝寺方面",     down: "新大阪・大阪方面" },
+        kusatsu:  { s: "C", c: "#77B729", name: "草津線",       up: "貴生川・柘植方面",     down: "草津・京都方面" }
+    });
+}
+if (typeof DEP_BOARD_MAJOR !== "undefined") {
+    ["天王寺", "奈良", "和歌山", "関西空港", "日根野", "鳳", "久宝寺", "王寺", "木津", "宇治", "西九条", "新今宮", "JR難波", "放出"]
+        .forEach(n => { if (DEP_BOARD_MAJOR.indexOf(n) < 0) DEP_BOARD_MAJOR.push(n); });
+}
+if (typeof DEP_BOARD_EN !== "undefined") Object.assign(DEP_BOARD_EN, {
+    "天王寺": "Tennōji", "和歌山": "Wakayama", "日根野": "Hineno", "関西空港": "Kansai Airport", "東羽衣": "Higashi-Hagoromo",
+    "鳳": "Ōtori", "王寺": "Ōji", "奈良": "Nara", "JR難波": "JR Namba", "宇治": "Uji", "久宝寺": "Kyūhōji",
+    "貴生川": "Kibukawa", "柘植": "Tsuge", "新大阪": "Shin-Ōsaka"
+});
+if (typeof DEP_BOARD_KIND_COLOR !== "undefined") Object.assign(DEP_BOARD_KIND_COLOR, {
+    "大和路快速":  { lcd: "#F08300", led: "#FF9A1F" },
+    "みやこ路快速": { lcd: "#F08300", led: "#FF9A1F" },
+    "区間快速":    { lcd: "#1E8E5A", led: "#52D17A" },
+    "直通快速":    { lcd: "#1B2A6B", led: "#6E8BFF" },
+    "関空快速":    { lcd: "#0B6FC4", led: "#4FA8FF" },
+    "紀州路快速":  { lcd: "#F2A900", led: "#FFC233" },
+    "関空快速・紀州路快速": { lcd: "#0B6FC4", led: "#4FA8FF" }
+});
+/* 奈良行きの「東西線経由」は、学研都市線・JR東西線の列車だけ (大和路線・おおさか東線・奈良線の奈良行きは「奈良」だけ。利用者の指摘 2026-12) */
+if (typeof depBoardTozaiVia === "function") {
+    const prevVia = depBoardTozaiVia;
+    depBoardTozaiVia = function (plan, k, stName) {
+        const t = plan && plan.train;
+        if (t && t.dest === "奈良" && !/^Tozai_/.test(t.trackId || "")) return false;
+        return prevVia(plan, k, stName);
+    };
+}
+
+/* 面の方面 (「王寺・奈良方面」など) を、その駅から先の主な駅で決める (奈良で「王寺・奈良方面」と出ていた。2026-12) */
+const NEWLINE_BOARD_HUBS = {
+    hanwa:    ["天王寺", "鳳", "日根野", "和歌山"],
+    kanku:    ["日根野", "関西空港"],
+    hagoromo: ["鳳", "東羽衣"],
+    yamatoji: ["JR難波", "天王寺", "王寺", "奈良", "木津"],
+    nara:     ["木津", "宇治", "京都"],
+    higashi:  ["新大阪", "放出", "久宝寺"],
+    kusatsu:  ["草津", "貴生川", "柘植"]
+};
+/* その先 (線路図の外・直通の先) の行き先を足す方面 */
+const NEWLINE_BOARD_BEYOND = {
+    "yamatoji|1": "加茂", "yamatoji|-1": "", "hanwa|-1": "大阪", "higashi|-1": "大阪", "nara|-1": "奈良",
+    "kusatsu|-1": "京都", "kanku|-1": "天王寺", "hagoromo|-1": "天王寺"
+};
+if (typeof depBoardPanelInfo === "function") {
+    const prevInfo = depBoardPanelInfo;
+    depBoardPanelInfo = function (name, key) {
+        const r = prevInfo(name, key);
+        const [fam, ds] = key.split("|"), d = Number(ds);
+        const hubs = NEWLINE_BOARD_HUBS[fam];
+        const pos = depBoardPos(fam, name);
+        if (!hubs || pos === undefined) return r;
+        const ahead = hubs.filter(h => { const p = depBoardBranchPos(fam, h); return p !== undefined && h !== name && (p - pos) * d > 0; })
+                          .sort((a, b) => (depBoardBranchPos(fam, a) - depBoardBranchPos(fam, b)) * d);
+        const extra = NEWLINE_BOARD_BEYOND[key];
+        let names = ahead.slice(0, 1).concat(ahead.length > 1 ? [ahead[ahead.length - 1]] : []);
+        if (extra && names.indexOf(extra) < 0 && extra !== name) names = names.length ? [names[0], extra] : [extra];
+        if (!names.length) return r;
+        const to = names.join("・") + "方面";
+        r.label = [to, depBoardEn(to)];
+        return r;
+    };
+}
