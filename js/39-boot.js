@@ -7,6 +7,7 @@
    「SignalSystem is not defined」で落ちていた。 */
 
 const game = new GameSystem();
+globalThis.game = game;   // 新線の行先の確認 (js/38t・38o) は globalThis.game を見る。検証 (tools/harness.js) と同じにする
 
 window.onload = () => game.init();
 

@@ -542,8 +542,10 @@ Spawner.prototype.hanwaSlotsOf = function (day) {
     });
     /* ★普通を4本に1本間引く (利用者の指摘 2026-12「阪和線の本数が多すぎる」。シミュレーターの線路の容量では
          時刻表どおりの本数だと待避駅で普通が詰まり、快速の併結にも響いていた)。快速・関空/紀州路快速・特急は間引かない */
-    const cnt = { tn: 0, hn: 0 };
+    /* ★特急 (はるか・くろしお) も上下それぞれ2本に1本 間引く (利用者の指摘 2026-12「はるか・くろしおが多すぎる」) */
+    const cnt = { tn: 0, hn: 0, haruka: 0, harukaUp: 0, kuro: 0, kuroUp: 0 };
     const thinned = list.filter(sl => {
+        if (sl.exp && cnt[sl.kind] !== undefined) return (++cnt[sl.kind]) % HANWA_EXPRESS_THIN !== 0;
         if (sl.type !== "普通" || (sl.kind !== "tn" && sl.kind !== "hn")) return true;
         cnt[sl.kind]++;
         return cnt[sl.kind] % HANWA_LOCAL_THIN !== 0;
@@ -551,6 +553,7 @@ Spawner.prototype.hanwaSlotsOf = function (day) {
     return (this.hanwaDays[day] = thinned);
 };
 const HANWA_LOCAL_THIN = 4;   // 普通は この本数に1本 間引く
+const HANWA_EXPRESS_THIN = 2; // 特急は この本数に1本 間引く
 function hanwaHolder(s) {
     const t = s.holder;
     return (t && t.state !== "finished" && t.hanwaSlot === s) ? t : null;
