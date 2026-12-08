@@ -146,3 +146,60 @@ if (typeof depBoardPanelInfo === "function") {
         return r;
     };
 }
+
+/* ------------------------------------------------------------------ 新しい線区の行先の受け皿 (2026-12)
+   運転整理・折り返しで行先を決め直すとき、本線向けの決め方のままだと 大和路線の列車に尼崎・草津のような
+   本線の行先が付いていた (利用者の指摘「JR難波で草津行きが生まれた」)。阪和線 (js/38o-hanwa.js) と同じく、
+   その線区の上ではその線区で折り返せる駅を行先にする。向きは線路の向き (_Up = インデックスの大きい方) */
+const NEWLINE_TURN_ENDS = {
+    yamatoji:   { up: ["王寺", "奈良"], down: ["天王寺", "JR難波"] },
+    nara:       { up: ["宇治", "京都"], down: ["木津"] },
+    higashi:    { up: ["放出", "久宝寺"], down: ["新大阪"] },
+    umeda_n:    { up: ["新大阪"], down: ["大阪"] },
+    loop_e:     { up: ["京橋", "天王寺"], down: ["大阪"] },
+    loop_w:     { up: ["天王寺"], down: ["西九条", "大阪"] },
+    sakurajima: { up: ["桜島"], down: ["西九条"] },
+    kusatsu:    { up: ["貴生川", "柘植"], down: ["草津"] }
+};
+function newLineCtxKey(trackId) {
+    const L = typeof branchLineOfTrack === "function" ? branchLineOfTrack(trackId) : null;
+    return L && L.isNew && NEWLINE_TURN_ENDS[L.key] ? L.key : null;
+}
+function newLineFallbackDest(dir, startName, trackId) {
+    const key = newLineCtxKey(trackId), E = NEWLINE_TURN_ENDS[key];
+    const up = (trackDirOf(trackId) || dir) === 1;
+    const L = BRANCH_LINE_BY_KEY[key];
+    const here = lineStationIdx(key, startName);
+    const list = (up ? E.up : E.down).filter(n => {
+        const p = lineStationIdx(key, n);
+        return n !== startName && (here === undefined || p === undefined || (p - here) * (up ? 1 : -1) > 0);
+    });
+    return list.length ? list[0] : (up ? E.up[E.up.length - 1] : E.down[E.down.length - 1]);
+}
+function newLineDestOk(startName, dest, dir, trackId) {
+    const g = globalThis.game;
+    if (!dest || dest === startName) return false;
+    const key = newLineCtxKey(trackId);
+    const idx = lineStationIdx(key, startName);
+    if (!g || !g.trackMgr || idx === undefined) return true;
+    return lineReachable(g.trackMgr.blocks, lineTrackId(trackId, dir) || trackId, idx, lineEndForBeyond(dest, trackId) || dest);
+}
+(function () {
+    const prevFb = Spawner.prototype.fallbackTerminal;
+    Spawner.prototype.fallbackTerminal = function (dir, startName, trackId) {
+        if (!newLineCtxKey(trackId)) return prevFb.call(this, dir, startName, trackId);
+        return newLineFallbackDest(dir, startName, trackId);
+    };
+    const prevSan = Spawner.prototype.sanitizeDestination;
+    Spawner.prototype.sanitizeDestination = function (dest, dir, startName, type, trackId) {
+        if (!newLineCtxKey(trackId)) return prevSan.call(this, dest, dir, startName, type, trackId);
+        if (newLineDestOk(startName, dest, dir, trackId)) return dest;
+        return newLineFallbackDest(dir, startName, trackId);
+    };
+    const prevDest = Spawner.prototype.getDestination;
+    Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
+        if (!newLineCtxKey(trackId)) return prevDest.call(this, type, dir, startName, trackId);
+        const d = prevDest.call(this, type, dir, startName, trackId);
+        return newLineDestOk(startName, d, dir, trackId) ? d : newLineFallbackDest(dir, startName, trackId);
+    };
+})();
