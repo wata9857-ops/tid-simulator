@@ -815,11 +815,13 @@ function hanwaTurnBack(t) {
         if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
         const j = sp.hanwaNextSlot(["join"], 6 * 60, 30 * 60, s => hanwaPartFree(s, "kanku") && hanwaPartAt(s, "kanku") >= now - 180);
         const k = sp.hanwaNextSlot(["kankuUp"], 4 * 60, 30 * 60);
-        if (j && (!k || hanwaPartAt(j, "kanku") <= hanwaSlotAt(k))) return hanwaTakePart(t, j, "kanku", st);
+        // 部分列車になれるのは4両だけ (6両がなると日根野で 6+4・6+6 の10〜12両になっていた。2026-12)
+        const four = (t.vehicles || []).reduce((a, v) => a + v.cars, 0) === 4;
+        if (j && four && (!k || hanwaPartAt(j, "kanku") <= hanwaSlotAt(k))) return hanwaTakePart(t, j, "kanku", st);
         if (k) { hanwaTake(t, k, st); return true; }
         if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "関西空港").length < 1) {
             const m = sp.hanwaNextSlot(["join"], 30 * 60, 9 * 3600, s => hanwaPartFree(s, "kanku"));
-            if (m) return hanwaStable(t, m, st, "kanku");
+            if (m && four) return hanwaStable(t, m, st, "kanku");
         }
         return hanwaToDepot(t, st, "日根野");
     }
@@ -827,10 +829,10 @@ function hanwaTurnBack(t) {
     if (st === "和歌山") {
         if (!hanwaTurn(t, st)) { t.timer = 30; return true; }
         const j = sp.hanwaNextSlot(["join"], 0, 75 * 60, s => hanwaPartFree(s, "kishu") && hanwaPartAt(s, "kishu") >= now - 300);
-        if (j) return hanwaTakePart(t, j, "kishu", st);
+        if (j && (t.vehicles || []).reduce((a, v) => a + v.cars, 0) === 4) return hanwaTakePart(t, j, "kishu", st);   // 部分列車は4両だけ
         if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "和歌山").length < 3) {
             const m = sp.hanwaNextSlot(["join"], 30 * 60, 9 * 3600, s => hanwaPartFree(s, "kishu"));
-            if (m) return hanwaStable(t, m, st, "kishu");
+            if (m && (t.vehicles || []).reduce((a, v) => a + v.cars, 0) === 4) return hanwaStable(t, m, st, "kishu");
         }
         if (!ttInService("hanwa", h, t)) return hanwaToDepot(t, st, "日根野");
         hanwaClear(t);
