@@ -670,7 +670,18 @@ Spawner.prototype.yjSpawnSlot = function (s, ct) {
 /* ★早朝の天王寺 (環状線ホーム) 発の大和路快速を、1日3本まで森ノ宮支所の編成で京橋始発にする (2026-12 利用者の指摘)。
      京橋の分岐から出て内回り (京橋→大阪→西九条→新今宮) を走り、新今宮・天王寺から大和路線へ入る。
      天王寺11番を出る時刻の 25分前に京橋を出る */
-const YJ_KYOBASHI_LEAD = 25 * 60, YJ_KYOBASHI_MAX = 3, YJ_KYOBASHI_UNTIL = 6.5;
+const YJ_KYOBASHI_LEAD = 25 * 60, YJ_KYOBASHI_MAX = 3, YJ_KYOBASHI_UNTIL = 9.6;   // 天王寺の環状線ホーム発は 5:59 の次が 9時台なので 9時台の前半まで
+/** 森ノ宮支所で休んでいる奈良支所の 221系を在庫から直に取る (8両・6両、無ければ 4両+4両)。無ければ null */
+function yjTakeMori(g) {
+    const pool = (g.fleet.pools || {})["森ノ宮"];
+    if (!pool) return null;
+    const ok = (v) => v.group === "NARA" && VEH.is221(v);
+    let pick = pool.filter(v => ok(v) && v.cars >= 6).sort((a, b) => b.cars - a.cars).slice(0, 1);
+    if (!pick.length) { const f = pool.filter(v => ok(v) && v.cars === 4); if (f.length >= 2) pick = f.slice(0, 2); }
+    if (!pick.length) return null;
+    pick.forEach(v => pool.splice(pool.indexOf(v), 1));
+    return pick;
+}
 Spawner.prototype.yjKyobashiStep = function (ct) {
     const g = this.game, day = Math.floor(ct / 86400);
     if (!DEPOTS["森ノ宮"] || !this.yjSlotsOf) return;
@@ -683,11 +694,8 @@ Spawner.prototype.yjKyobashiStep = function (ct) {
         if (ct < go - 300 || ct > go - 60 || ct < (s.kyoTry || 0)) continue;
         s.kyoTry = ct + 60;
         const type = "快速", name = this.yjTrainNo(s.kind, s.dir);
-        const vs = g.fleet.assign("森ノ宮", type, "Yamatoji_Up", s.dest, name, { noBorrow: true });
-        if (!vs || !vs.length || !vs.every(v => v.group === "NARA")) {
-            if (vs && vs.length) { try { g.fleet.release("森ノ宮", vs); } catch (e) { } }
-            this.activeTrainNos.delete(name); continue;
-        }
+        const vs = yjTakeMori(g);
+        if (!vs) { this.activeTrainNos.delete(name); continue; }
         const ok = g.addTrain({ type: type, dir: trackDirOf("LoopE_Down"), trackId: "LoopE_Down", startName: "京橋", dest: s.dest, name: name,
                                 nextAction: "turnback", vehicles: vs });
         const t = ok !== false ? g.trains.find(o => o.state !== "finished" && o.trainNo === name) : null;
