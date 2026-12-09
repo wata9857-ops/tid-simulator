@@ -318,7 +318,7 @@ class GameSystem {
         
         // ★追加: 電光掲示板が開いている場合、シミュレーター時刻の1分(60秒)ごとに表示を自動更新する
         if (this.ui.currentBoardStation && this.currentTime % 60 === 0) {
-            this.ui.showDepartureBoard(this.ui.currentBoardStation);
+            this.ui.showDepartureBoard(this.ui.currentBoardStation, true);
         }
     }
 

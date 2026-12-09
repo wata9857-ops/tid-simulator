@@ -24,6 +24,10 @@
 /* 面を並べる箱 (1列。面を大きく出す) */
 .dep-board-panels { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .dep-board-panels.is-compact { gap: 8px; margin: 6px 0 10px; }
+/* 面が3つ以上の駅 (天王寺・大阪・京橋 など) は2列に並べて画面に収める (利用者の指摘 2026-12) */
+.dep-board-wrap:has(.dep-board-panels.is-multi) { width: min(1600px, 98vw); }
+.dep-board-panels.is-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 760px) { .dep-board-panels.is-multi { grid-template-columns: minmax(0, 1fr); } }
 
 .dep-board {
     container-type: inline-size; container-name: dbd;

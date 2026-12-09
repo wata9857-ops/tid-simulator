@@ -492,6 +492,8 @@ function depBoardPanelInfo(name, key) {
     const b = DEP_BOARD_BRANCH[fam] || { s: "", c: "#666666", name: L0 ? L0.name : fam,
         up: (L0 ? L0.upName : "") + "方面", down: (L0 ? L0.downName : "") + "方面" };
     let line = b.name, to = d === 1 ? b.up : b.down;
+    // 天王寺の環状線ホーム: 内回りは寺田町・鶴橋・京橋へ、外回りは新今宮・西九条・大阪へ
+    if (name === "天王寺" && fam === "loop_w") to = d === 1 ? "鶴橋・京橋方面" : "西九条・大阪方面";
     // 放出より先 (学研都市線) の駅
     if (fam === "tozai" && depBoardPos(fam, name) >= depBoardBranchPos("tozai", "放出")) {
         line = "学研都市線"; to = d === 1 ? "松井山手・木津方面" : "京橋・北新地方面";
@@ -530,8 +532,17 @@ function depBoardRouteOf(p, k, name) {
     if (t.type === "特急" && /はるか/.test(t.trainNo || "")) return "main|" + (t.dir === 1 ? 1 : -1);
     const famCur = depBoardFamily(cur.trackId);
     // 分岐線の駅 (分岐する駅ではない) は、その線の面
-    if (famCur !== "main" && depBoardBranchPos(famCur, name) !== undefined) return famCur + "|" + dirOf(cur);
     const next = p.stops.slice(k + 1);
+    if (famCur !== "main" && depBoardBranchPos(famCur, name) !== undefined) {
+        /* ★乗り入れの駅 (天王寺など) では、この駅から出ていく線の面に出す (阪和線・大和路線から環状線へ入る快速は環状線の面。
+             以前は着いた線の面に出て、環状線の面が「発車予定はありません」になっていた。利用者の指摘 2026-12) */
+        // 行先で別の線区へ移る列車 (LINE_JUNCTIONS。見込みの道筋がこの駅で切れていても)
+        const jt = typeof lineJunctionTrack === "function" ? lineJunctionTrack(cur.trackId, depBoardBranchPos(famCur, name), t.dest) : null;
+        if (jt && depBoardFamily(jt) !== famCur) return depBoardFamily(jt) + "|" + (trackDirOf(jt) || t.dir);
+        const nf = next.length ? depBoardFamily(next[0].trackId) : famCur;
+        if (nf !== famCur && nf !== "main" && depBoardBranchPos(nf, name) !== undefined) return nf + "|" + dirOf(next[0]);
+        return famCur + "|" + dirOf(cur);
+    }
     if (!next.length) return famCur + "|" + dirOf(cur);
     // 近いうちに分岐線の駅に入る列車は、その線の面
     const sPos = STATION_MAP[name];

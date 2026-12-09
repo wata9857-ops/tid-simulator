@@ -10,8 +10,13 @@
    ★線区・方面ごとに1面ずつ出す (大阪・京都・尼崎 などは3〜4面)。列車の無い面も空の発車標を出す。
      停車駅の案内の流れる行は出さない (利用者の指摘 2026-12)。ご案内の流れる行は全体の下に1つだけ。
    ★描き直しは中身が変わったときだけ (ご案内の流れ (CSS のアニメーション) が毎回最初に戻らないように)。 */
-UIManager.prototype.showDepartureBoard = function (stName) {
+UIManager.prototype.showDepartureBoard = function (stName, auto) {
     const modal = document.getElementById("dep-board-modal");
+    /* ★自動更新は実時間で3秒に1回まで (2026-12 利用者の指摘「乗り入れの多い駅で発車標が更新されすぎてかくかく・見られない」。
+         以前はシミュレーターの1分ごとで、速くしていると1秒に何度も書き換えていた) */
+    const nowMs = (typeof performance !== "undefined" ? performance.now() : Date.now());
+    if (auto && stName === this._boardSt && nowMs - (this._boardAt || 0) < 3000) return;
+    this._boardSt = stName; this._boardAt = nowMs;
     this.currentBoardStation = stName;
     const ft = (typeof FREIGHT_TERMINALS !== "undefined") ? FREIGHT_TERMINALS[stName] : null;
     let displayName = stName.endsWith("タ") ? stName : `${stName}駅`;
@@ -47,9 +52,15 @@ UIManager.prototype.showDepartureBoard = function (stName) {
     if (box) {
         const html = panels.map(p => depBoardPanelHtml(p, displayName)).join("");
         if (box._html !== html) { box._html = html; box.innerHTML = html; }
+        box.classList.toggle("is-multi", panels.length >= 3);     // 面が多い駅は2列に並べて画面に収める
     }
     const infoBox = document.getElementById("dep-board-info");
-    if (infoBox) {
+    /* ご案内の流れる文字は、遅れの一覧が変わるたびに最初から流し直すと読めないので、運行情報が変わったとき・駅を変えたとき・
+       1分 (実時間) たったときだけ書き換える */
+    const infoKey = stName + "|" + opInfo;
+    const infoStale = !infoBox || infoBox._key !== infoKey || nowMs - (infoBox._at || 0) > 60000;
+    if (infoBox && infoStale) {
+        infoBox._key = infoKey; infoBox._at = nowMs;
         const html = `<div class="dbd-msg dbd-info"><span class="dbd-msg-tag">ご案内</span><span class="dbd-msg-view">` +
             `<span class="dbd-msg-text" style="animation-duration:${Math.max(20, info.length * 0.3).toFixed(0)}s">${escapeLogHtml(info)}</span></span></div>`;
         if (infoBox._html !== html) { infoBox._html = html; infoBox.innerHTML = html; }
