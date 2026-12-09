@@ -231,13 +231,13 @@ const YJ_TURN_LANES = { "奈良": ["4", "3"], "王寺": ["3", "2"], "柏原": ["
      奈良   … 郡山方の上下本線のあいだの引上線 1本 (952)。3・4番 (中線) で折り返す列車が入る */
 const YJ_SIDINGS = {
     "JR難波": { id: "JRNamba", name: "引上線 (1・4番の奥)", side: "R", off: -1, labels: ["1", "4"], lanes: 2, ref: "スクリーンショット (955)" },
-    "王寺":   { id: "Oji", name: "電留線・中線 (王寺派出所)", side: "L", off: 1, labels: ["1", "2", "3"], lanes: 20, ref: "スクリーンショット (953)" },   // 中線2・電留線 8〜14番 7・区1〜9 9・上引/下引 2 (利用者の指摘 2026-12「もっと多い」)
+    "王寺":   { id: "Oji", name: "電留線・中線 (王寺派出所)", plate: "王寺派出所", side: "L", off: 1, labels: ["1", "2", "3"], lanes: 20, ref: "スクリーンショット (953)" },   // 中線2・電留線 8〜14番 7・区1〜9 9・上引/下引 2 (利用者の指摘 2026-12「もっと多い」)
     "奈良":   { id: "NaraPull", name: "引上線 (郡山方)", side: "R", off: -1, labels: ["3", "4"], lanes: 1, ref: "スクリーンショット (952)" }
 };
 for (const st in YJ_SIDINGS) {
     const d = YJ_SIDINGS[st], idx = lineStationIdx("yamatoji", st);
     if (idx === undefined || SIDINGS[st]) continue;
-    SIDINGS[st] = { id: d.id, name: d.name, pos: idx * UNITS_PER_STATION + d.off, side: d.side,
+    SIDINGS[st] = { id: d.id, name: d.name, plate: d.plate, pos: idx * UNITS_PER_STATION + d.off, side: d.side,
                     from: ["Yamatoji_Up", "Yamatoji_Down"], labels: d.labels, lanes: d.lanes,
                     rows: ["Yamatoji_Up", "Yamatoji_Down"], ref: d.ref };
     TRACKS.push({ id: "Sid_" + d.id, label: st + " " + d.name, dir: 0, type: "siding", siding: st });
@@ -667,6 +667,39 @@ Spawner.prototype.yjSpawnSlot = function (s, ct) {
     t.timer = Math.max(15, s.at - ct);
     return true;
 };
+/* ★早朝の天王寺 (環状線ホーム) 発の大和路快速を、1日3本まで森ノ宮支所の編成で京橋始発にする (2026-12 利用者の指摘)。
+     京橋の分岐から出て内回り (京橋→大阪→西九条→新今宮) を走り、新今宮・天王寺から大和路線へ入る。
+     天王寺11番を出る時刻の 25分前に京橋を出る */
+const YJ_KYOBASHI_LEAD = 25 * 60, YJ_KYOBASHI_MAX = 3, YJ_KYOBASHI_UNTIL = 6.5;
+Spawner.prototype.yjKyobashiStep = function (ct) {
+    const g = this.game, day = Math.floor(ct / 86400);
+    if (!DEPOTS["森ノ宮"] || !this.yjSlotsOf) return;
+    this.yjKyo = this.yjKyo || {};
+    if ((this.yjKyo[day] || 0) >= YJ_KYOBASHI_MAX) return;
+    for (const s of this.yjSlotsOf(day)) {
+        if (s.done || s.claimed || s.train || s.kind === "local" || s.origin !== "天王寺" || !/^Loop/.test(s.track || "")) continue;
+        if (((s.at % 86400) / 3600) >= YJ_KYOBASHI_UNTIL) continue;
+        const go = s.at - YJ_KYOBASHI_LEAD;
+        if (ct < go - 300 || ct > go - 60 || ct < (s.kyoTry || 0)) continue;
+        s.kyoTry = ct + 60;
+        const type = "快速", name = this.yjTrainNo(s.kind, s.dir);
+        const vs = g.fleet.assign("森ノ宮", type, "Yamatoji_Up", s.dest, name, { noBorrow: true });
+        if (!vs || !vs.length || !vs.every(v => v.group === "NARA")) {
+            if (vs && vs.length) { try { g.fleet.release("森ノ宮", vs); } catch (e) { } }
+            this.activeTrainNos.delete(name); continue;
+        }
+        const ok = g.addTrain({ type: type, dir: trackDirOf("LoopE_Down"), trackId: "LoopE_Down", startName: "京橋", dest: s.dest, name: name,
+                                nextAction: "turnback", vehicles: vs });
+        const t = ok !== false ? g.trains.find(o => o.state !== "finished" && o.trainNo === name) : null;
+        if (!t) { try { g.fleet.release("森ノ宮", vs); } catch (e) { } this.activeTrainNos.delete(name); continue; }
+        yjTakeSlot(t, s, "京橋", null, true);
+        t.yjFinalDest = null; t.dest = s.dest; t.yjLoopRun = false;
+        t.timer = Math.max(15, go - ct);
+        this.yjKyo[day] = (this.yjKyo[day] || 0) + 1;
+        g.ui.updateBanner(`【大和路線】${t.trainNo} (大和路快速 ${s.dest}行き) は森ノ宮支所から京橋始発で出ます。`, "banner-blue");
+        if (this.yjKyo[day] >= YJ_KYOBASHI_MAX) return;
+    }
+};
 /** 加茂で折り返した編成を、木津から下りとして出す (奈良始発の快速系の枠を木津から受け持つ) */
 Spawner.prototype.yjKamoReturn = function (ct) {
     const pool = (this.yjPools && this.yjPools["加茂"]) || [];
@@ -701,6 +734,7 @@ Spawner.prototype.yjKamoReturn = function (ct) {
 };
 
 Spawner.prototype.yjStep = function (ct) {
+    try { this.yjKyobashiStep(ct); } catch (e) { console.error("大和路線 京橋始発: " + e); }
     const day = Math.floor(ct / 86400);
     this.yjPools = this.yjPools || { "天王寺": [], "加茂": [], "王寺": [] };
     this.yjKamoReturn(ct);

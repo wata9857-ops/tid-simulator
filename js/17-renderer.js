@@ -277,9 +277,16 @@ class Renderer {
                 const sx = 100 + sd.pos * BLOCK_WIDTH, y = tY[trk.id];
                 if (sx < xMin - 100 || sx > xMax + 100) return;
                 // 線の数 (lanes) だけ並べて描く (天王寺の引上線 2本・王寺の電留線 20本など)
-                const n = Math.max(1, sd.lanes || 1), gap = n > 6 ? 4 : 7;
-                ctx.strokeStyle = CONFIG.lineMain; ctx.lineWidth = n > 6 ? 2 : 3;
-                for (let k = 0; k < n; k++) { ctx.beginPath(); ctx.moveTo(sx - 55, y + k * gap); ctx.lineTo(sx + 55, y + k * gap); ctx.stroke(); }
+                const n = Math.max(1, sd.lanes || 1), gap = 12;
+                if (n > 6) {     // 線の多い電留線は留置場と同じ枠で
+                    ctx.fillStyle = "#26324F"; ctx.fillRect(sx - 55, y - 10, 110, 20);
+                    ctx.strokeStyle = CONFIG.lineMain; ctx.lineWidth = 1.5; ctx.strokeRect(sx - 55, y - 10, 110, 20);
+                    ctx.fillStyle = "#fff"; ctx.font = "10px 'Meiryo UI', sans-serif"; ctx.textAlign = "center";
+                    ctx.fillText(n + "線", sx, y + 4);
+                } else {
+                    ctx.strokeStyle = CONFIG.lineMain; ctx.lineWidth = 3;
+                    for (let k = 0; k < n; k++) { ctx.beginPath(); ctx.moveTo(sx - 55, y + k * gap); ctx.lineTo(sx + 55, y + k * gap); ctx.stroke(); }
+                }
                 ctx.fillStyle = "#fff"; ctx.font = "10px 'Meiryo UI', sans-serif"; ctx.textAlign = "center";
                 ctx.fillText(trk.siding + " 引上線" + (n > 1 ? " (" + n + "線)" : ""), sx, y - 16);
                 return;

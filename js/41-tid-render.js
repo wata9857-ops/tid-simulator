@@ -1391,7 +1391,7 @@ class TidRenderer {
         /* ★線の数 (lanes) だけ線を描く (2026-12 利用者の指摘「天王寺の引上線・王寺の電留線が1本しかない」)。
              1本目がこれまでの位置、2本目からは下へ並べる (本数が多い所は間を詰める) */
         const n = Math.max(1, sd.lanes || 1);
-        let gap = n > 6 ? 5 : 9, y0 = y;
+        let gap = n > 6 ? 5 : 16, y0 = y;   // 2〜6線は列車の帯が重ならない間隔 (16px)
         if (n > 1 && room > 0) { gap = Math.min(gap, room / (n - 1)); y0 = y - (n - 1) * gap / 2; }   // 上下の線路のあいだの真ん中に並べる
         return { x0: x0, x1: x0 + sgn * tidW(BLOCK_WIDTH) * 0.75, y: y0, sgn: sgn, cx: cx, n: n, gap: gap,
                  laneY: (k) => y0 + Math.max(0, Math.min(n - 1, k || 0)) * gap };
@@ -1402,6 +1402,20 @@ class TidRenderer {
             const G = this.sidingGeom(st);
             if (!G || Math.max(G.x0, G.x1) < xMin - 200 || Math.min(G.x0, G.x1) > xMax + 200) continue;
             const a = Math.min(G.x0, G.x1), b = Math.max(G.x0, G.x1);
+            /* ★線の多い電留線 (王寺派出所 20線など) は、線を並べると細かすぎて見えないので留置場と同じ枠で描く (利用者の指摘 2026-12) */
+            if (G.n > 6) {
+                const sid = sidingTrackId(st), blk = sid ? (this.game.trackMgr.blocks[sid] || [])[SIDINGS[st].pos] : null;
+                const used = blk ? blk.lanes.filter(x => x).length : 0;
+                const yc = G.y + (G.n - 1) * G.gap / 2, h = Math.max(26, (G.n - 1) * G.gap + 8);
+                tidDrawLinks(ctx, G.x0, yc, (SIDINGS[st].rows || []).map(r => this.trackY[r]).filter(v => v !== undefined), G.sgn);
+                ctx.fillStyle = "#26324F"; ctx.fillRect(a, yc - h / 2, b - a, h);
+                ctx.strokeStyle = "#8C95AE"; ctx.lineWidth = 1.5; ctx.strokeRect(a, yc - h / 2, b - a, h);
+                ctx.font = "bold 10px 'Meiryo UI', sans-serif"; ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                ctx.fillText(SIDINGS[st].plate || SIDINGS[st].name, (a + b) / 2, yc - 7);
+                ctx.fillStyle = used >= G.n ? "#FF8A80" : "#B9F6CA";
+                ctx.fillText("在線 " + used + " / " + G.n + "線", (a + b) / 2, yc + 8);
+                continue;
+            }
             for (let k = 0; k < G.n; k++) {
                 const yk = G.laneY(k);
                 // 2本目からは のど側を少し内へずらして、1本目から分かれる形にする
@@ -1475,6 +1489,7 @@ class TidRenderer {
     sidingTrainPos(t) {
         const st = sidingOfTrack(t.trackId);
         const G = st ? this.sidingGeom(st) : null;
+        if (G && G.n > 6) return null;      // 留置場の枠で描く電留線 (在線の数だけ出す)
         return G ? { x: (G.x0 + G.x1) / 2, y: G.laneY(t.lane) } : null;
     }
 
