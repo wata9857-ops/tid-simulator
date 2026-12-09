@@ -1369,12 +1369,13 @@ class TidRenderer {
     sidingGeom(stName) {
         const sd = SIDINGS[stName];
         if (!sd) return null;
-        let y;
+        let y, room = 0;
         if (sd.rows) {
             const ys = sd.rows.map(r => this.trackY[r]).filter(v => v !== undefined);
             if (!ys.length) return null;
             const lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
             y = hi - lo > 12 ? (lo + hi) / 2 : lo + 14;
+            room = hi - lo > 12 ? hi - lo - 20 : 0;     // 上下の線路のあいだに収める幅
         } else if (stName === "神戸") {
             if (this.trackY["Down_In"] === undefined || this.trackY["Up_In"] === undefined) return null;
             y = (this.trackY["Down_In"] + this.trackY["Up_In"]) / 2;         // 電車線の上下のあいだ (704)
@@ -1387,7 +1388,13 @@ class TidRenderer {
         const cx = tidStationX(stIdx);
         const x0 = tidThroatX(cx, sd.side);
         const sgn = sd.side === "R" ? 1 : -1;
-        return { x0: x0, x1: x0 + sgn * tidW(BLOCK_WIDTH) * 0.75, y: y, sgn: sgn, cx: cx };
+        /* ★線の数 (lanes) だけ線を描く (2026-12 利用者の指摘「天王寺の引上線・王寺の電留線が1本しかない」)。
+             1本目がこれまでの位置、2本目からは下へ並べる (本数が多い所は間を詰める) */
+        const n = Math.max(1, sd.lanes || 1);
+        let gap = n > 6 ? 5 : 9, y0 = y;
+        if (n > 1 && room > 0) { gap = Math.min(gap, room / (n - 1)); y0 = y - (n - 1) * gap / 2; }   // 上下の線路のあいだの真ん中に並べる
+        return { x0: x0, x1: x0 + sgn * tidW(BLOCK_WIDTH) * 0.75, y: y0, sgn: sgn, cx: cx, n: n, gap: gap,
+                 laneY: (k) => y0 + Math.max(0, Math.min(n - 1, k || 0)) * gap };
     }
 
     drawSidings(ctx, xMin, xMax) {
@@ -1395,16 +1402,22 @@ class TidRenderer {
             const G = this.sidingGeom(st);
             if (!G || Math.max(G.x0, G.x1) < xMin - 200 || Math.min(G.x0, G.x1) > xMax + 200) continue;
             const a = Math.min(G.x0, G.x1), b = Math.max(G.x0, G.x1);
-            tidDrawRail(ctx, a, b, G.y);
+            for (let k = 0; k < G.n; k++) {
+                const yk = G.laneY(k);
+                // 2本目からは のど側を少し内へずらして、1本目から分かれる形にする
+                const ak = k === 0 ? a : (G.sgn > 0 ? a + 6 : a), bk = k === 0 ? b : (G.sgn > 0 ? b : b - 6);
+                tidDrawRail(ctx, ak, bk, yk);
+                if (k > 0) { ctx.strokeStyle = "#8C95AE"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(G.x0, G.laneY(k - 1)); ctx.lineTo(G.x0 + G.sgn * 6, yk); ctx.stroke(); }
+                ctx.strokeStyle = "#1B2440"; ctx.lineWidth = 2.5;
+                ctx.beginPath(); ctx.moveTo(G.x1, yk - Math.min(6, G.gap / 2 + 1)); ctx.lineTo(G.x1, yk + Math.min(6, G.gap / 2 + 1)); ctx.stroke();   // 車止め
+            }
             // つながる線路への取付け (神戸 … 電車線の上下、松井山手 … 上下線)
             const linkRows = SIDINGS[st].rows || (st === "神戸" ? ["Down_In", "Up_In"] : ["Tozai_Down", "Tozai_Up"]);
             tidDrawLinks(ctx, G.x0, G.y, linkRows.map(r => this.trackY[r]).filter(y => y !== undefined), G.sgn);
-            ctx.strokeStyle = "#1B2440"; ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.moveTo(G.x1, G.y - 6); ctx.lineTo(G.x1, G.y + 6); ctx.stroke();   // 車止め
             tidDrawTurnoutBox(ctx, G.x0, G.y);
             ctx.font = "bold 9px 'Meiryo UI', sans-serif"; ctx.fillStyle = "#1B2440";
             ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            ctx.fillText(SIDINGS[st].name, (a + b) / 2, G.y - 10);
+            ctx.fillText(SIDINGS[st].name + (G.n > 1 ? " (" + G.n + "線)" : ""), (a + b) / 2, G.y - 10);
         }
         this.drawDrawUps(ctx, xMin, xMax);
     }
@@ -1462,7 +1475,7 @@ class TidRenderer {
     sidingTrainPos(t) {
         const st = sidingOfTrack(t.trackId);
         const G = st ? this.sidingGeom(st) : null;
-        return G ? { x: (G.x0 + G.x1) / 2, y: G.y } : null;
+        return G ? { x: (G.x0 + G.x1) / 2, y: G.laneY(t.lane) } : null;
     }
 
     /** 着発線に居る列車の描く位置 (構内を表示していなければ null) */

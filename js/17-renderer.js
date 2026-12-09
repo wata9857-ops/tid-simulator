@@ -276,10 +276,12 @@ class Renderer {
                 const sd = SIDINGS[trk.siding];
                 const sx = 100 + sd.pos * BLOCK_WIDTH, y = tY[trk.id];
                 if (sx < xMin - 100 || sx > xMax + 100) return;
-                ctx.strokeStyle = CONFIG.lineMain; ctx.lineWidth = 3;
-                ctx.beginPath(); ctx.moveTo(sx - 55, y); ctx.lineTo(sx + 55, y); ctx.stroke();
+                // 線の数 (lanes) だけ並べて描く (天王寺の引上線 2本・王寺の電留線 20本など)
+                const n = Math.max(1, sd.lanes || 1), gap = n > 6 ? 4 : 7;
+                ctx.strokeStyle = CONFIG.lineMain; ctx.lineWidth = n > 6 ? 2 : 3;
+                for (let k = 0; k < n; k++) { ctx.beginPath(); ctx.moveTo(sx - 55, y + k * gap); ctx.lineTo(sx + 55, y + k * gap); ctx.stroke(); }
                 ctx.fillStyle = "#fff"; ctx.font = "10px 'Meiryo UI', sans-serif"; ctx.textAlign = "center";
-                ctx.fillText(trk.siding + " 引上線", sx, y - 16);
+                ctx.fillText(trk.siding + " 引上線" + (n > 1 ? " (" + n + "線)" : ""), sx, y - 16);
                 return;
             }
             const y = tY[trk.id];
