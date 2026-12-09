@@ -383,14 +383,16 @@ function loopToDepot(t, here) {
     const target = dep ? dep : "京橋";
     // 京橋 (森ノ宮支所の出入口) へ向かう線路。京橋は京橋方の段 (LoopE) にしか無い
     let track = null;
-    if (here === "天王寺") track = "LoopW_Up";      // 内回りで寺田町から京橋方の段へ
+    /* ★森ノ宮支所へは京橋から入る (京橋〜大阪城公園の大阪城公園の隣。京橋の分岐からだけ入れる)。入る列車は外回りの
+         京橋行き普通 (回送にしない。2026-12 利用者の指摘) */
+    if (here === "天王寺") track = "LoopW_Down";    // 外回りで新今宮・西九条・大阪を回って京橋へ
     else if (here === "大阪") track = "LoopE_Up";
     else if (here === "西九条") track = t.trackId === "Sakurajima_Up" ? "Sakurajima_Down" : null;   // 中線から外回り (野田方) へ
     if (track && !loopSwitchTrack(t, track)) return false;
     const old = t.trainNo;
-    loopRunOn(t, { type: "回送", dest: target === "京橋 環状線" ? "京橋" : target, from: here, nextAction: "depot", wait: 120 });
-    t.loopToDepot = true;
-    g.ui.updateBanner(`【大阪環状線】${old} は${here}で運用を終え、${t.trainNo} として${dep ? "森ノ宮支所" : "京橋"}へ回送します。`, "banner-blue");
+    loopRunOn(t, { type: "普通", dest: "京橋", from: here, nextAction: "turnback", wait: 120 });
+    t.loopToDepot = true; t.moriDepot = true;
+    g.ui.updateBanner(`【大阪環状線】${old} は${here}で運用を終え、${t.trainNo} (外回り 京橋行き) として京橋から森ノ宮支所へ入ります。`, "banner-blue");
     return true;
 }
 
@@ -432,13 +434,8 @@ function loopToDepot(t, here) {
         if (here === "京橋") {
             /* 京橋止まり … 森ノ宮支所 (京橋の天王寺方の入出区線) へ入る。外回りの線路で支所の駅 (森ノ宮) まで回送する */
             const dep = loopDepotName();
-            if (dep && this.type !== "回送" && loopSwitchTrack(this, "LoopE_Up")) {
-                const old = this.trainNo;
-                loopRunOn(this, { type: "回送", dest: dep, from: "京橋", nextAction: "depot", wait: 90 });
-                this.loopToDepot = true;
-                g.ui.updateBanner(`【大阪環状線】${old} は京橋で運用を終え、${this.trainNo} として森ノ宮支所へ入区します。`, "banner-blue");
-                return;
-            }
+            // 京橋の分岐からそのまま森ノ宮支所へ入る (森ノ宮駅まで回送しない)
+            if (dep) { this.enterDepot(dep); return; }
             this.nextAction = "remove";
             g.ui.updateBanner(`【大阪環状線】${this.trainNo} は京橋で運用を終え、森ノ宮支所へ入区します。`, "banner-blue");
             this.remove();
@@ -617,9 +614,14 @@ Spawner.prototype.loopMaybeFeed = function (s, ct) {
         }
     }
     if (loopApproaching(g, s.station) >= pending) return false;
+    /* ★森ノ宮支所から出る列車は京橋始発の普通 (京橋の分岐から出る。回送にしない。2026-12 利用者の指摘)。
+         天王寺へは外回り (京橋→鶴橋→寺田町→天王寺)、大阪へは内回り (京橋→大阪) */
     const track = LOOP_FEED_TRACK[s.station];
-    const no = this.generateTrainNumber("回送", trackDirOf(track), dep, track, s.station);
-    const ok = g.addTrain({ type: "回送", dir: trackDirOf(track), trackId: track, startName: dep, dest: s.station, name: no, nextAction: "turnback" });
+    const no = this.generateTrainNumber("普通", trackDirOf(track), "京橋", track, s.station);
+    let vs = null;
+    try { vs = g.fleet.assign(dep, "普通", track, s.station, no, { noBorrow: true }); } catch (e) { vs = null; }
+    if (!vs || !vs.length) { this.activeTrainNos.delete(no); return false; }
+    const ok = g.addTrain({ type: "普通", dir: trackDirOf(track), trackId: track, startName: "京橋", dest: s.station, name: no, nextAction: "turnback", vehicles: vs });
     const t = ok === false ? null : g.trains.find(o => o.state !== "finished" &&
         (o.trainNo === no || (o.depotOutConfig && o.depotOutConfig.trainNo === no)));
     const fails = this.loopSpawnFail = this.loopSpawnFail || {};
@@ -837,9 +839,11 @@ const LOOP_FOREIGN_DEPOTS = ["日根野", "鳳", "平城山", "奈良", "王寺"
     const prev = Train.prototype.checkLogicUpdates;
     Train.prototype.checkLogicUpdates = function () {
         prev.call(this);
-        if (this.type !== "回送" || !isLoopTrack(this.trackId) || LOOP_FOREIGN_DEPOTS.indexOf(this.dest) < 0 || !DEPOTS["森ノ宮"]) return;
+        if (this.type !== "回送" || !isLoopTrack(this.trackId) || !DEPOTS["森ノ宮"]) return;
+        if (LOOP_FOREIGN_DEPOTS.indexOf(this.dest) < 0 && this.dest !== "森ノ宮") return;
         const B = this.game.trackMgr.blocks;
-        if (!lineReachable(B, this.trackId, Math.round(this.currBlockIndex / UNITS_PER_STATION), "森ノ宮")) return;
-        this.dest = "森ノ宮"; this.nextAction = "depot"; this.yjKaiso = false; this.isFinalStop = false;
+        if (!lineReachable(B, this.trackId, Math.round(this.currBlockIndex / UNITS_PER_STATION), "京橋")) return;
+        // 京橋行きの普通にして、京橋の分岐から森ノ宮支所へ入れる (環状線で回送は走らせない)
+        nlMoriRename(this);
     };
 })();

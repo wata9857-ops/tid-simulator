@@ -171,3 +171,40 @@ function nlEmgFixTrain(g, t, e) {
         return prev.call(this, currentTime);
     };
 })();
+
+/* ------------------------------------------------------------------ 森ノ宮支所の出入り (2026-12 利用者の指摘)
+   森ノ宮支所は京橋〜大阪城公園の大阪城公園の隣にあり、京橋の分岐からだけ出入りする。支所に入る列車は外回りの京橋行き普通
+   (環状線では回送をほとんど走らせない)。京橋に着いたら、そのまま支所へ入る */
+function nlMoriRename(t, here) {
+    const g = t.game, sp = g.spawner;
+    sp.activeTrainNos.delete(t.trainNo);
+    t.type = "普通"; t.dest = "京橋";
+    t.trainNo = sp.generateTrainNumber("普通", t.dir, here || "", t.trackId, "京橋");
+    t.dutyName = t.trainNo;
+    sp.activeTrainNos.add(t.trainNo);
+    t.moriDepot = true; t.nextAction = "turnback"; t.yjKaiso = false; t.hanwaLoopUp = false; t.isFinalStop = false;
+    if (here) {
+        t.startName = here; t.state = "waiting_start"; t.timer = 90;
+        t.hasDeparted = false; t.hasStoppedAtCurrent = false; t.stuckTime = 0;
+    }
+}
+(function () {
+    const prev = Train.prototype.executeTurnBack;
+    Train.prototype.executeTurnBack = function () {
+        if (this.moriDepot && /^Loop/.test(this.trackId || "")) {
+            const b = (this.game.trackMgr.blocks[this.trackId] || [])[this.currBlockIndex];
+            if (b && isRealStationBlock(b) && blockStationName(b) === "京橋" && DEPOTS["森ノ宮"]) {
+                this.moriDepot = false;
+                this.enterDepot("森ノ宮");
+                return;
+            }
+        }
+        return prev.call(this);
+    };
+    // 支所へ入る京橋行き (日根野・奈良支所の編成) を、環状線の編成の規則で縮めない
+    const prevFix = OperationsManager.prototype.fixIllegalStock;
+    OperationsManager.prototype.fixIllegalStock = function (t) {
+        if (t && t.moriDepot) return false;
+        return prevFix.apply(this, arguments);
+    };
+})();

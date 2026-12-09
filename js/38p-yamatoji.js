@@ -458,8 +458,10 @@ function yjHide(t, poolName, readyAt) {
                 return;
             }
             /* 引上線が埋まっている … 内回りで森ノ宮支所へ回送して休ませる (2026-12 利用者の指摘: 環状線の中で佐保行きの回送はあり得ない) */
-            if (DEPOTS["森ノ宮"] && typeof loopSwitchTrack === "function" && loopSwitchTrack(this, upTrack)) {
-                this.yjToKaiso("森ノ宮", "天王寺");
+            if (DEPOTS["森ノ宮"] && typeof loopSwitchTrack === "function" && loopSwitchTrack(this, "LoopW_Down")) {
+                // 外回りの京橋行き普通として京橋まで走り、京橋の分岐から森ノ宮支所へ入る (回送にしない)
+                this.yjKind = null; this.yjSlot = null; this.yjLoopRun = false;
+                nlMoriRename(this, "天王寺");
                 return;
             }
             this.timer = 30;

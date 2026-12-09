@@ -830,11 +830,9 @@ function hanwaTurnBack(t) {
             g.ui.updateBanner(`【阪和線】${old} は天王寺13番に着き、その場で折り返して12番から ${t.trainNo} (内回り) になります。`, "banner-blue");
             return true;
         }
-        if (DEPOTS["森ノ宮"] && loopSwitchTrack(t, up)) {
-            hanwaClear(t);
-            hanwaRename(t, "回送", "森ノ宮", null, st);
-            t.hanwaKind = null; t.nextAction = "depot";
-            hanwaReady(t, st, 120);
+        if (DEPOTS["森ノ宮"]) {      // 外回りの京橋行き普通として京橋まで走り、京橋の分岐から森ノ宮支所へ入る
+            hanwaClear(t); t.hanwaKind = null;
+            nlMoriRename(t, st);
             return true;
         }
         t.timer = 30; return true;
@@ -1486,7 +1484,8 @@ Spawner.prototype.hanwaFeedLoop = function (s) {
         if (vs && vs.length) { try { g.fleet.release("森ノ宮", vs); } catch (e) { } }
         return false;
     }
-    const t = hanwaSpawn(g, { type: "回送", dir: trackDirOf("LoopE_Up"), trackId: "LoopE_Up", startName: "森ノ宮", dest: "天王寺",
+    // 森ノ宮支所を出て京橋から外回りの普通 天王寺行きとして走る (京橋の分岐から出る。回送にしない)
+    const t = hanwaSpawn(g, { type: "普通", dir: trackDirOf("LoopE_Up"), trackId: "LoopE_Up", startName: "京橋", dest: "天王寺",
                               nextAction: "hanwa_turn", vehicles: vs });
     if (!t) { try { g.fleet.release("森ノ宮", vs); } catch (e) { } return false; }
     t.hanwaLoopUp = true;
