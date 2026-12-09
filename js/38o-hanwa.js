@@ -280,7 +280,7 @@ Object.assign(STATION_PLATFORM_USE, {
    ★日根野の長滝方の細線・鳳の線4の下の細線は保守用車の側線とみられる (略図の細線。凡例が切れていて判読不能) ので線路にしない。
      日根野・鳳は車両所 (日根野支所・鳳派出所) で留置する */
 SIDINGS["天王寺 阪和線"] = { id: "TennojiHanwa", station: "天王寺", name: "阪和線 引上線", idx: 59, pos: 59 * UNITS_PER_STATION + 1, side: "L",
-                      from: ["Hanwa_Up", "Hanwa_Down"], labels: ["1", "2・3"], lanes: 1, rows: ["Hanwa_Down", "Hanwa_Up"],
+                      from: ["Hanwa_Up", "Hanwa_Down"], labels: ["1", "2・3"], lanes: 2, rows: ["Hanwa_Down", "Hanwa_Up"],   // 引上線は2線 (利用者の指摘 2026-12)
                       ref: "スクリーンショット (943)・Wikipedia 天王寺駅" };
 SIDINGS["和歌山"] = { id: "Wakayama", station: "和歌山", name: "留置線 (紀三井寺方)", idx: 93, pos: 93 * UNITS_PER_STATION + 1, side: "L",
                       from: ["Hanwa_Up", "Hanwa_Down"], labels: ["1", "4", "5"], lanes: 3, rows: ["Hanwa_Down", "Hanwa_Up"],
@@ -413,6 +413,34 @@ const HANWA_TURN_LANES = { "鳳": ["3", "1"], "日根野": ["1", "3"], "熊取":
             };
             // 環状線から阪和線へ (下りの直通)
             if (to === "Hanwa_Up" && !/^Hanwa_/.test(this.trackId || "")) return pick(["15"]);
+        }
+        /* ★天王寺の環状線ホーム (利用者の指定の表): 阪和線から環状線へは18番、大和路線から環状線へは17番、
+             環状線から大和路線へは16番、外回りで着く関空・紀州路快速は13番 (12・13番は1本の線)、大和路快速・普通は14番 */
+        if (st === "天王寺") {
+            const pickOn = (tid, labels) => {
+                for (const lb of labels) {
+                    const l = stationLaneIndexOf("天王寺", tid, lb);
+                    if (l >= 0 && l < block.lanes.length && block.lanes[l] === null) return l;
+                }
+                return -1;
+            };
+            const cur = this.trackId || "";
+            if (to === "LoopW_Down" && cur === "Hanwa_Down") { const l = pickOn(cur, ["18", "17"]); if (l >= 0) return l; }
+            if (to === "LoopW_Down" && cur === "Yamatoji_Down") { const l = pickOn(cur, ["17", "18"]); if (l >= 0) return l; }
+            if (to === "Yamatoji_Up" && /^Loop/.test(cur)) { const l = pickOn("Yamatoji_Up", ["16"]); if (l >= 0) return l; }
+            if (to === "LoopW_Down" && /^Loop/.test(cur) && this.dest === "天王寺") {
+                const l = pickOn("LoopW_Down", (this.hanwaKind || this.hanwaLoopUp) ? ["12・13", "14"] : ["14", "12・13"]);
+                if (l >= 0) return l;
+            }
+        }
+        if (st === "天王寺" && (/^Hanwa_/.test(to) || /^Hanwa_/.test(this.trackId || ""))) {
+            const pick = (labels) => {
+                for (const lb of labels) {
+                    const l = stationLaneIndexOf("天王寺", "Hanwa_Up", lb);
+                    if (l >= 0 && l < block.lanes.length && block.lanes[l] === null) return l;
+                }
+                return -1;
+            };
             // 阪和線から天王寺止まり
             if (this.trackId === "Hanwa_Down" && this.dest === "天王寺")
                 return pick(this.type === "普通" || this.type === "回送" ? ["6・7", "8・9", "2・3", "4・5", "1"] : ["2・3", "4・5", "1", "6・7", "8・9"]);
@@ -463,7 +491,7 @@ const HANWA_TURN_LANES = { "鳳": ["3", "1"], "日根野": ["1", "3"], "熊取":
 const HANWA_LEAD = {
     kyoto: 60 * 60,     // 京都 → 天王寺 (はるか)
     shin:  35 * 60,     // 新大阪 → 天王寺 (くろしお)
-    loop:  15 * 60,     // 京橋 → 寺田町 → 天王寺 15番 (関空快速・紀州路快速)
+    loop:  42 * 60,     // 天王寺12番 → 内回り一周 → 天王寺 15番 (関空快速・紀州路快速。2026-12 利用者の指定の運行に合わせて一周ぶん)
     kt:    50 * 60,     // 関西空港 → 天王寺 (はるか上り)
     wt:    70 * 60,     // 和歌山 → 天王寺 (くろしお上り)
     wk:    50 * 60,     // 和歌山 → 日根野 (紀州路快速の部分列車。日根野で 5分待つぶんを含む。走らせて測ると 45〜50分)
@@ -584,7 +612,7 @@ function hanwaAllSlots(sp) {
 /** 列車の印を消す (別の枠・別の役目に移るとき) */
 function hanwaClear(t) {
     t.hanwaSlot = null; t.hanwaJoin = null; t.hanwaRole = null; t.hanwaSplit = null; t.hanwaLoopUp = false;
-    t.hanwaLeadKey = null; t.hanwaLeadDone = false; t.hanwaDepAt = 0; t.hanwaStable = false; t.hanwaNext = null;
+    t.hanwaLeadKey = null; t.hanwaLeadDone = false; t.hanwaDepAt = 0; t.hanwaStable = false; t.hanwaNext = null; t.hanwaFinalDest = null;
 }
 /** 着いた列車を発車の準備に戻す */
 function hanwaReady(t, stName, timer) {
@@ -776,17 +804,40 @@ function hanwaTurnBack(t) {
     }
     if (!hanwaOnLine(tid) && !(/^Loop/.test(tid) && (t.hanwaLoopUp || t.hanwaKind))) return false;
 
-    /* 京橋に着いた関空快速・紀州路快速・直通快速 (外回りで福島・大阪を回ってきた) … そのままの向きで次の
-       「寺田町 → 天王寺 → 阪和線」の枠を受け持つ (10分以内)。無ければ回送で日根野支所へ (同じ道で阪和線へ) */
+    /* ★環状線の関空快速・紀州路快速 (2026-12 利用者の指定「大阪環状線・天王寺駅の運行ロジック」の 6.)
+         天王寺18番 → 外回り一周 (新今宮・西九条・大阪・京橋・鶴橋) → 天王寺13番 (終着) → その場で向きを変える
+         → 12番から内回り (寺田町・鶴橋・京橋・大阪・西九条・新今宮) を一周 → 天王寺15番 → 阪和線。
+         以前は京橋で次の枠を受け持ってそのまま外回りで阪和線へ戻り、内回りを走らなかった。
+         京橋 … 天王寺13番まで外回りを続ける (京橋止まりにしない)
+         天王寺 (外回りで着いた) … 次の「環状線 → 阪和線」の枠 (loop) を受け持ち、向きを変えて12番から内回りへ。
+                                   枠が無ければ内回りで森ノ宮支所へ回送して休ませる (環状線の中で日根野行きの回送は出さない) */
     if (/^Loop/.test(tid)) {
-        if (st !== "京橋") return false;
-        const s = sp.hanwaNextSlot(["loop"], 60, 10 * 60);
-        if (s) { hanwaTake(t, s, st); return true; }
-        hanwaClear(t);
-        hanwaRename(t, "回送", "日根野", null, st);
-        t.hanwaKind = null; t.nextAction = "depot";
-        hanwaReady(t, st, 180);
-        return true;
+        if (st === "京橋" && /^LoopE_Up$/.test(tid)) {
+            const kind = t.hanwaKind;
+            hanwaClear(t);
+            hanwaRename(t, "快速", "天王寺", null, st);
+            t.hanwaKind = kind || "関空快速"; t.hanwaLoopUp = true; t.nextAction = "hanwa_turn";
+            hanwaReady(t, st, 30);
+            return true;
+        }
+        if (st !== "天王寺" || tid !== "LoopW_Down") return false;
+        const up = yjLoopUpTrack();
+        const s = sp.hanwaNextSlot(["loop"], 2 * 60, 25 * 60);
+        if (s && loopSwitchTrack(t, up)) {
+            const old = t.trainNo;
+            hanwaTake(t, s, st);
+            t.hanwaFinalDest = t.dest; t.dest = "西九条";   // 天王寺で阪和線へ入らないように (内回りに入ってから戻す)
+            g.ui.updateBanner(`【阪和線】${old} は天王寺13番に着き、その場で折り返して12番から ${t.trainNo} (内回り) になります。`, "banner-blue");
+            return true;
+        }
+        if (DEPOTS["森ノ宮"] && loopSwitchTrack(t, up)) {
+            hanwaClear(t);
+            hanwaRename(t, "回送", "森ノ宮", null, st);
+            t.hanwaKind = null; t.nextAction = "depot";
+            hanwaReady(t, st, 120);
+            return true;
+        }
+        t.timer = 30; return true;
     }
 
     /* 羽衣線 */
@@ -1128,6 +1179,8 @@ function hanwaSplitStep(t) {
             this.enterDepot("日根野");
             return;
         }
+        // 天王寺12番から内回りに入ったら、本来の行先 (阪和線の駅) に戻す (天王寺15番から阪和線へ入る)
+        if (this.hanwaFinalDest && this.trackId === "LoopE_Down") { this.dest = this.hanwaFinalDest; this.hanwaFinalDest = null; }
         if (this.hanwaJoin) hanwaJoinStep(this);
         if (this.hanwaSplit) hanwaSplitStep(this);
         if (this.hanwaLeadKey && !this.hanwaDepAt && this.hasDeparted && this.state === "running") this.hanwaDepAt = this.game.currentTime;
@@ -1677,5 +1730,16 @@ function hanwaLocalOriginBlocked(g, kind) {
             return jb ? this.findFreeLane(jb, jt) < 0 : prev.call(this, isStarting);
         }
         return this.findFreeLane(nextBlk) < 0;
+    };
+})();
+
+/* ★環状線を回る関空快速・紀州路快速 (日根野支所の 223系・225系) は、行先が環状線の駅 (天王寺13番・内回りの間の西九条) でも
+     「環状線の行先なら森ノ宮の 323系」の規則で縮めない (大和路線の yjKind と同じ。2026-12 利用者の指定の運行) */
+(function () {
+    const prev = OperationsManager.prototype.fixIllegalStock;
+    OperationsManager.prototype.fixIllegalStock = function (t) {
+        if (t && (t.hanwaKind || t.hanwaLoopUp || t.hanwaFinalDest) && /^Loop/.test(t.trackId || "") &&
+            (t.vehicles || []).every(v => v.group === "HINENO")) return false;
+        return prev.apply(this, arguments);
     };
 })();

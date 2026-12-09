@@ -227,11 +227,11 @@ const YJ_TURN_LANES = { "奈良": ["4", "3"], "王寺": ["3", "2"], "柏原": ["
    折り返しの待ちが長い列車・その駅で運用を終えて次の始発を待つ列車が入り、発車の 2分前にホームへ戻る。
      JR難波 … 1番・4番の奥の引上線 2本 (955)
      王寺   … 中線 2本 (1番と 2番のあいだ) と王寺派出所の電留線 (8〜14番・区1〜9)・上引・下引 (953)。
-              線路図では 10本ぶんの1つの線として描く (派出所の構内図は無い)
+              線路図では 20本ぶんの1つの線として描く (派出所の構内図は無い)
      奈良   … 郡山方の上下本線のあいだの引上線 1本 (952)。3・4番 (中線) で折り返す列車が入る */
 const YJ_SIDINGS = {
     "JR難波": { id: "JRNamba", name: "引上線 (1・4番の奥)", side: "R", off: -1, labels: ["1", "4"], lanes: 2, ref: "スクリーンショット (955)" },
-    "王寺":   { id: "Oji", name: "電留線・中線 (王寺派出所)", side: "L", off: 1, labels: ["1", "2", "3"], lanes: 10, ref: "スクリーンショット (953)" },
+    "王寺":   { id: "Oji", name: "電留線・中線 (王寺派出所)", side: "L", off: 1, labels: ["1", "2", "3"], lanes: 20, ref: "スクリーンショット (953)" },   // 中線2・電留線 8〜14番 7・区1〜9 9・上引/下引 2 (利用者の指摘 2026-12「もっと多い」)
     "奈良":   { id: "NaraPull", name: "引上線 (郡山方)", side: "R", off: -1, labels: ["3", "4"], lanes: 1, ref: "スクリーンショット (952)" }
 };
 for (const st in YJ_SIDINGS) {
@@ -457,8 +457,12 @@ function yjHide(t, poolName, readyAt) {
                 yjHide(this, "天王寺", now + 4 * 60);
                 return;
             }
-            // 引上線が埋まっている … そのまま大和路線へ回送 (天王寺で LoopE_Up → Yamatoji_Up)
-            this.yjToKaiso(yjDepot() === "平城山" ? "平城山" : "奈良", "天王寺");
+            /* 引上線が埋まっている … 内回りで森ノ宮支所へ回送して休ませる (2026-12 利用者の指摘: 環状線の中で佐保行きの回送はあり得ない) */
+            if (DEPOTS["森ノ宮"] && typeof loopSwitchTrack === "function" && loopSwitchTrack(this, upTrack)) {
+                this.yjToKaiso("森ノ宮", "天王寺");
+                return;
+            }
+            this.timer = 30;
             return;
         }
         if (!isYamatojiTrack(this.trackId)) return prev.call(this);

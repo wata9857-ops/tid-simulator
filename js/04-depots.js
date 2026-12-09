@@ -94,6 +94,8 @@ const DEPOTS = {
                 plateName: "森ノ宮支所", line: "LoopE" },
     "日根野": { capacity: 6, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "日根野支所 (吹田総合車両所)",
                 plateName: "日根野支所", line: "Hanwa" },
+    "鳳":     { capacity: 6, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "鳳派出所 (日根野支所)",
+                plateName: "鳳派出所", line: "Hanwa" },
     /* 吹田総合車両所奈良支所 (佐保)。大和路線の平城山[75] につながる。
        大和路線・奈良線・おおさか東線の 221系・205系 (NARA) と、学研都市線の 207系・321系 (AKASHI) が居る。
        ★キーは駅名 (平城山)。出区・入区・折り返しは DEPOTS[駅名] で引き、出区はその名前の駅に据え付けるため */
@@ -456,6 +458,9 @@ const DEPOT_LAYOUTS = {
         leftLabel: "日根野駅・阪和線 / 関西空港線方", rightLabel: "行き止まり",
         note: "阪和線の日根野駅の和歌山方にある車両基地。阪和線・関西空港線・羽衣線の225系・223系と、" +
               "特急「はるか」(271系・281系)・「くろしお」(283系・287系・289系) の本拠。配線略図を取り込むまでの模式図。" },
+    "鳳": { title: "吹田総合車両所 日根野支所 鳳派出所", owner: "吹田総合車両所日根野支所",
+        leftLabel: "鳳駅・阪和線方", rightLabel: "行き止まり",
+        note: "阪和線の鳳駅の西側にある日根野支所の派出所。阪和線の普通 (天王寺発の朝の始発)・羽衣線の225系・223系が夜を明かす。配線略図を取り込むまでの模式図。" },
     "平城山": { title: "吹田総合車両所 奈良支所", owner: "吹田総合車両所奈良支所",
         leftLabel: "平城山駅・大和路線方", rightLabel: "行き止まり",
         note: "奈良市の佐保 (平城山駅の近く) にある車両基地。大和路線・奈良線・おおさか東線の221系・205系と、" +
@@ -1192,6 +1197,8 @@ DEPOT_GEOM["森ノ宮"] = depotSchematicGeom("模式図 (森ノ宮支所。323�
     [{ group: "電留線", n: 12, cars: 16 }]);
 DEPOT_GEOM["日根野"] = depotSchematicGeom("模式図 (日根野支所。225系・223系と特急形が入る本数・長さの代表値)",
     [{ group: "電留線", n: 24, cars: 16 }, { group: "特急", n: 10, cars: 18, use: "express", prefix: "特" }]);
+DEPOT_GEOM["鳳"] = depotSchematicGeom("模式図 (鳳派出所。225系・223系が入る本数・長さの代表値)",
+    [{ group: "電留線", n: 8, cars: 16 }]);
 DEPOT_GEOM["平城山"] = depotSchematicGeom("模式図 (奈良支所。221系・205系と学研都市線の207系・321系が入る本数・長さの代表値)",
     [{ group: "電留線", n: 28, cars: 16 }, { group: "電留線 (学研都市線)", n: 10, cars: 14, prefix: "学" }]);
 

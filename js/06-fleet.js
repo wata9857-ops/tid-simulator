@@ -209,8 +209,12 @@ const FLEET_BASES = [
     /* ---- 2026-12 に足した線区の車両所 (js/04-depots.js の DEPOTS)。それぞれ1グループだけを受け持つ。
        ほかの留置場はこれらのグループを受け入れないので、新線の編成が本線の留置場へ散らばることも、
        本線の編成がここへ配られることもない (借り出しも groups を見るので起きない)。 */
-    { name: "森ノ宮",   groups: ["MORINOMIYA"],                     weight: 1 },   // 吹田総合車両所森ノ宮支所 (環状線 loop_e 54)
-    { name: "日根野",   groups: ["HINENO"],                         weight: 1 },   // 吹田総合車両所日根野支所 (阪和線 84)
+    /* 森ノ宮支所は、環状線で運用を終えた大和路線 (NARA)・阪和線 (HINENO) の編成も昼間に休ませる (2026-12 利用者の指摘:
+       環状線の中で日根野行き・佐保行きの回送はあり得ない)。最初の配置では置かない (weightBy 0) */
+    { name: "森ノ宮",   groups: ["MORINOMIYA", "HINENO", "NARA"],   weight: 1, weightBy: { HINENO: 0, NARA: 0 } },   // 吹田総合車両所森ノ宮支所 (環状線 loop_e 54)
+    /* 鳳派出所 (日根野支所の派出所。阪和線 鳳 72)。天王寺発の朝の普通・羽衣線の編成が夜を明かす */
+    { name: "鳳",       groups: ["HINENO"],                         weight: 1 },
+    { name: "日根野",   groups: ["HINENO"],                         weight: 3 },   // 吹田総合車両所日根野支所 (阪和線 84)
     /* 吹田総合車両所奈良支所 (大和路線 平城山 75)。大和路線・奈良線・おおさか東線の NARA と、学研都市線の AKASHI (以前の "木津" の留置場) */
     { name: "平城山",   groups: ["NARA", "AKASHI"],                 weight: 1, weightBy: { AKASHI: 6 } }
 ];

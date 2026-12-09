@@ -829,3 +829,17 @@ if (typeof DEP_BOARD_BRANCH !== "undefined") {
         return r;
     };
 })();
+
+/* ★環状線の中を日根野・鳳・佐保 (平城山)・奈良・王寺へ向かう回送は出さない (2026-12 利用者の指摘「環状線内で日根野行き回送や
+     佐保行きの回送は絶対あり得ない。森ノ宮で休ませてもいい」)。どこから付いた行先でも、環状線の上なら森ノ宮支所へ入れる */
+const LOOP_FOREIGN_DEPOTS = ["日根野", "鳳", "平城山", "奈良", "王寺"];
+(function () {
+    const prev = Train.prototype.checkLogicUpdates;
+    Train.prototype.checkLogicUpdates = function () {
+        prev.call(this);
+        if (this.type !== "回送" || !isLoopTrack(this.trackId) || LOOP_FOREIGN_DEPOTS.indexOf(this.dest) < 0 || !DEPOTS["森ノ宮"]) return;
+        const B = this.game.trackMgr.blocks;
+        if (!lineReachable(B, this.trackId, Math.round(this.currBlockIndex / UNITS_PER_STATION), "森ノ宮")) return;
+        this.dest = "森ノ宮"; this.nextAction = "depot"; this.yjKaiso = false; this.isFinalStop = false;
+    };
+})();

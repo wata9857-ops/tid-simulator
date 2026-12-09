@@ -19,6 +19,8 @@ const NEWLINE_TYPE_COLORS = {
 /** 新しい線区の快速の名前。当てはまらなければ null */
 function newLineRapidName(t) {
     if (!t || t.type !== "快速") return null;
+    // 天王寺11番・12番から内回りに出る大和路快速・関空紀州路快速は、寺田町までは「普通 大阪環状線」(誤乗防止。利用者の指定 2026-12)
+    if (t.hanwaFinalDest || t.yjFinalDest) return "普通";
     // おおさか東線の直通快速 (大和路線の上を走るときも)
     if (t.higashiRapid || /^21[01]\dM$/.test(t.trainNo || "")) return "直通快速";
     if (t.yjKind === "direct") return "直通快速";
@@ -241,5 +243,14 @@ function loopCircleLabel(t) {
     trainDestLabel = function (t) {
         const c = loopCircleLabel(t);
         return c || prevDL2(t);
+    };
+}
+
+/* 天王寺11番・12番から内回りに出る快速 (行先を寺田町まで伏せている間) の行先は「大阪環状線」 */
+{
+    const prevDL3 = trainDestLabel;
+    trainDestLabel = function (t) {
+        if (t && t.type === "快速" && (t.hanwaFinalDest || t.yjFinalDest)) return "大阪環状線";
+        return prevDL3(t);
     };
 }
