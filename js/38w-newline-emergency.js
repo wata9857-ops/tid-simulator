@@ -225,7 +225,11 @@ function nlMoriRename(t, here) {
         };
     };
     const prevUp = Spawner.prototype.update;
-    Spawner.prototype.update = function (ct) { once(); return prevUp.call(this, ct); };
+    Spawner.prototype.update = function (ct) {
+        once();
+        if (!this.nlMoriStocked) { this.nlMoriStocked = true; try { nlMoriStock(this.game); } catch (e) { console.error("森ノ宮の在庫: " + e); } }
+        return prevUp.call(this, ct);
+    };
 })();
 
 /* ★森ノ宮支所は京橋〜大阪城公園の間 (大阪城公園の隣。京橋の分岐から入る) に描く (利用者の指摘 2026-12) */
@@ -234,3 +238,37 @@ function nlMoriRename(t, here) {
     const a = lineStationIdx("loop_e", "京橋"), b = lineStationIdx("loop_e", "大阪城公園"), m = lineStationIdx("loop_e", "森ノ宮");
     if (dep && a !== undefined && b !== undefined && m !== undefined) dep.drawOffset = { x: (a + b) / 2 - m, y: dep.drawOffset ? dep.drawOffset.y : 0 };
 })();
+
+/* ★森ノ宮支所に夜を明かす奈良支所・日根野支所の編成 (朝の環状線発の大和路快速・関空紀州路快速のぶん)。
+     大和路快速は 221系だけ・8両 (8両の編成か 4両+4両)、関空紀州路快速は 223系/225系の 4両+4両 (利用者の指摘 2026-12:
+     森ノ宮に 205系や 4両1本だけが居た)。それ以外の奈良・日根野の編成は本拠へ戻す */
+const NL_MORI_SETS = { NARA: 2, HINENO: 2 };
+function nlMoriStock(g) {
+    const P = g.fleet.pools || {}, mori = P["森ノ宮"];
+    if (!mori) return;
+    const home = { NARA: DEPOTS["平城山"] ? "平城山" : "奈良", HINENO: "日根野" };
+    // いったん全部本拠へ
+    for (const v of mori.slice()) {
+        if (!home[v.group] || !P[home[v.group]]) continue;
+        mori.splice(mori.indexOf(v), 1); v.at = home[v.group]; P[home[v.group]].push(v);
+    }
+    const take = (grp, ok) => {
+        const src = P[home[grp]];
+        if (!src) return;
+        for (let n = 0; n < NL_MORI_SETS[grp]; n++) {
+            let pick = src.filter(v => ok(v) && v.cars === 8).slice(0, 1);
+            if (!pick.length) { const f = src.filter(v => ok(v) && v.cars === 4); if (f.length >= 2) pick = f.slice(0, 2); }
+            if (!pick.length) return;
+            pick.forEach(v => { src.splice(src.indexOf(v), 1); v.at = "森ノ宮"; mori.push(v); });
+        }
+    };
+    take("NARA", v => v.group === "NARA" && VEH.is221(v));
+    take("HINENO", v => v.group === "HINENO" && (VEH.is223(v) || VEH.is225(v)));
+}
+
+/** 京橋 (環状線) のその線路のホームに空きがあるか (森ノ宮支所から京橋始発で出す前に見る) */
+function nlKyobashiFree(g, trackId) {
+    const i = lineStationIdx("loop_e", "京橋");
+    const b = i === undefined ? null : (g.trackMgr.blocks[trackId] || []).find(x => x.stationIdx === i && x.x !== -1000);
+    return !!b && b.lanes.some(l => l === null);
+}

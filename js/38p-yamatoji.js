@@ -676,7 +676,7 @@ function yjTakeMori(g) {
     const pool = (g.fleet.pools || {})["森ノ宮"];
     if (!pool) return null;
     const ok = (v) => v.group === "NARA" && VEH.is221(v);
-    let pick = pool.filter(v => ok(v) && v.cars >= 6).sort((a, b) => b.cars - a.cars).slice(0, 1);
+    let pick = pool.filter(v => ok(v) && v.cars === 8).slice(0, 1);      // 大和路快速は 8両 (8両の編成か 4両+4両)
     if (!pick.length) { const f = pool.filter(v => ok(v) && v.cars === 4); if (f.length >= 2) pick = f.slice(0, 2); }
     if (!pick.length) return null;
     pick.forEach(v => pool.splice(pool.indexOf(v), 1));
@@ -691,8 +691,9 @@ Spawner.prototype.yjKyobashiStep = function (ct) {
         if (s.done || s.claimed || s.train || s.kind === "local" || s.origin !== "天王寺" || !/^Loop/.test(s.track || "")) continue;
         if (((s.at % 86400) / 3600) >= YJ_KYOBASHI_UNTIL) continue;
         const go = s.at - YJ_KYOBASHI_LEAD;
-        if (ct < go - 300 || ct > go - 60 || ct < (s.kyoTry || 0)) continue;
+        if (ct < go - 20 * 60 || ct > go - 60 || ct < (s.kyoTry || 0)) continue;   // 京橋のホームが空くのを 20分前から待つ
         s.kyoTry = ct + 60;
+        if (!nlKyobashiFree(g, "LoopE_Down")) continue;      // 京橋のホームが空いていなければ編成を取り出さない
         const type = "快速", name = this.yjTrainNo(s.kind, s.dir);
         const vs = yjTakeMori(g);
         if (!vs) { this.activeTrainNos.delete(name); continue; }

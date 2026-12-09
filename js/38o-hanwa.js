@@ -1471,7 +1471,7 @@ function hanwaLineCalm(g) {
 Spawner.prototype.hanwaFeedLoop = function (s) {
     const g = this.game;
     s.nextTry = g.currentTime + 120;
-    if (!DEPOTS["森ノ宮"]) return false;
+    if (!DEPOTS["森ノ宮"] || !nlKyobashiFree(g, "LoopE_Up")) return false;
     let vs = g.fleet.assign("森ノ宮", "快速", "Hanwa_Up", s.dest, "", { noBorrow: true });
     if (vs && vs.length && vs.reduce((a, x) => a + x.cars, 0) === 4) {
         try {

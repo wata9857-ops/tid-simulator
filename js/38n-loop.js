@@ -617,6 +617,7 @@ Spawner.prototype.loopMaybeFeed = function (s, ct) {
     /* ★森ノ宮支所から出る列車は京橋始発の普通 (京橋の分岐から出る。回送にしない。2026-12 利用者の指摘)。
          天王寺へは外回り (京橋→鶴橋→寺田町→天王寺)、大阪へは内回り (京橋→大阪) */
     const track = LOOP_FEED_TRACK[s.station];
+    if (!nlKyobashiFree(g, track)) return false;      // 京橋のホームが空いていなければ編成を取り出さない
     const no = this.generateTrainNumber("普通", trackDirOf(track), "京橋", track, s.station);
     let vs = null;
     try { vs = g.fleet.assign(dep, "普通", track, s.station, no, { noBorrow: true }); } catch (e) { vs = null; }
@@ -628,6 +629,8 @@ Spawner.prototype.loopMaybeFeed = function (s, ct) {
     if (!t) { fails["送り込みできない"] = (fails["送り込みできない"] || 0) + 1; this.activeTrainNos.delete(no); return false; }
     t.loopSvc = true; t.loopFeeder = true;
     s.feeder = t;
+    // 京橋の2線 (3・4番) を長くふさがない (出区してきた列車は1分で発車。利用者の指摘 2026-12)
+    if (t.state === "waiting_start") t.timer = Math.min(t.timer, 60);
     this.loopFed = (this.loopFed || 0) + 1;
     return true;
 };
