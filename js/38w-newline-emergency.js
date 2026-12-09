@@ -208,3 +208,29 @@ function nlMoriRename(t, here) {
         return prevFix.apply(this, arguments);
     };
 })();
+
+/* ★京橋で置けなかった列車の編成が「京橋」(学研都市線の 207系・321系の在庫) に返され、二度と使われずに消えていた
+     (2026-12 利用者の指摘「323系が20本いるはずが10本しか見えない」。種 20260922 で 6時に 11本が京橋の在庫に入っていた)。
+     森ノ宮支所の編成 (323系・森ノ宮で休む日根野/奈良支所の編成) は森ノ宮支所の在庫へ返す */
+(function () {
+    const once = () => {
+        const g = (typeof nlOpsGame === "function") ? nlOpsGame() : null;
+        if (!g || !g.fleet || g.fleet.__moriRelease) return;
+        g.fleet.__moriRelease = true;
+        const prev = g.fleet.release.bind(g.fleet);
+        g.fleet.release = function (name, vs) {
+            if (name === "京橋" && DEPOTS["森ノ宮"] && (vs || []).length &&
+                vs.every(v => v.group === "MORINOMIYA" || v.group === "HINENO" || v.group === "NARA")) return prev("森ノ宮", vs);
+            return prev(name, vs);
+        };
+    };
+    const prevUp = Spawner.prototype.update;
+    Spawner.prototype.update = function (ct) { once(); return prevUp.call(this, ct); };
+})();
+
+/* ★森ノ宮支所は京橋〜大阪城公園の間 (大阪城公園の隣。京橋の分岐から入る) に描く (利用者の指摘 2026-12) */
+(function () {
+    const dep = DEPOTS["森ノ宮"];
+    const a = lineStationIdx("loop_e", "京橋"), b = lineStationIdx("loop_e", "大阪城公園"), m = lineStationIdx("loop_e", "森ノ宮");
+    if (dep && a !== undefined && b !== undefined && m !== undefined) dep.drawOffset = { x: (a + b) / 2 - m, y: dep.drawOffset ? dep.drawOffset.y : 0 };
+})();
