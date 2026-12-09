@@ -1366,7 +1366,17 @@ Spawner.prototype.hanwaSlotStep = function (ct) {
             }
             case "hn":   if (ct >= at - 240) this.hanwaFill(s, "日根野", "Hanwa_Down", -1, 0); break;
             case "kankuUp": if (ct >= at - 120) this.hanwaFill(s, "関西空港", "Kanku_Down", -1, 4); break;
-            case "loop":
+            case "loop": {
+                /* 天王寺13番へ向かっている関空・紀州路快速が足りなければ、森ノ宮支所から出す (12番を出る 25〜8分前) */
+                const sat = hanwaSlotAt(s);
+                if (!s.feeder && ct >= sat - 25 * 60 && ct < sat - 8 * 60) {
+                    const pending = g.trains.filter(o => o.state !== "finished" && /^Loop/.test(o.trackId || "") && o.dest === "天王寺" &&
+                                                         (o.hanwaLoopUp || o.hanwaKind)).length;
+                    const due = hanwaAllSlots(this).filter(x => x.kind === "loop" && !x.done && !hanwaHolder(x) &&
+                                                               hanwaSlotAt(x) >= ct && hanwaSlotAt(x) <= sat).length;
+                    if (pending < due) this.hanwaFeedLoop(s);
+                }
+            }
                 // 環状線を回ってくる列車が居なければ、天王寺の阪和線ホームから出す (早朝・深夜の天王寺発の関空快速と同じ形)
                 if (ct >= s.ref - 180) this.hanwaFill(s, "天王寺", "Hanwa_Up", 1, 8, true);
                 break;
@@ -1439,7 +1449,10 @@ Spawner.prototype.hanwaFeed = function (s) {
         return v && v.length ? v : null;
     })();
     if (!vs) return false;
-    const t = hanwaSpawn(g, { type: "回送", dir: -1, trackId: "Hanwa_Down", startName: from, dest: "天王寺",
+    /* ★鳳派出所から天王寺への送り込みは、阪和線が詰まっていない・乱れていないなら普通 (客扱い) で走らせる
+         (2026-12 利用者の指摘「鳳出区から天王寺へは回送じゃなくて客扱いしたほうがいい」) */
+    const type = (from === "鳳" && hanwaLineCalm(g)) ? "普通" : "回送";
+    const t = hanwaSpawn(g, { type: type, dir: -1, trackId: "Hanwa_Down", startName: from, dest: "天王寺",
                               nextAction: "hanwa_turn", vehicles: vs, hanwaNext: { slot: s } });
     if (!t) return false;
     t.hanwaNext = { slot: s };
@@ -1447,6 +1460,38 @@ Spawner.prototype.hanwaFeed = function (s) {
     s.feeder = t.trainNo;
     g.hanwaFeeds = (g.hanwaFeeds || 0) + 1;
     hanwaNote(g, "feed", s, t);
+    return true;
+};
+/** 阪和線 (上り) が詰まっていない・乱れていないか (見合わせ・輸送障害が無く、10分以上止まっている列車が居ない) */
+function hanwaLineCalm(g) {
+    if (g.isEmergency) return false;
+    if ((g.trackMgr.manualSuspensions || []).some(r => /^(Hanwa|Kanku)_/.test(r.trackId || ""))) return false;
+    return !g.trains.some(t => t.state !== "finished" && t.trackId === "Hanwa_Down" && t.stuckTime > 600);
+}
+/** 森ノ宮支所から、環状線 → 阪和線の枠 (loop) の関空・紀州路快速を出す (朝。利用者の指摘 2026-12)。
+    森ノ宮を出て外回りで天王寺13番に着き、そこで枠を受け持って12番から内回りへ (hanwaTurnBack の環状線の扱い) */
+Spawner.prototype.hanwaFeedLoop = function (s) {
+    const g = this.game;
+    s.nextTry = g.currentTime + 120;
+    if (!DEPOTS["森ノ宮"]) return false;
+    let vs = g.fleet.assign("森ノ宮", "快速", "Hanwa_Up", s.dest, "", { noBorrow: true });
+    if (vs && vs.length && vs.reduce((a, x) => a + x.cars, 0) === 4) {
+        try {
+            const prof = g.fleet.profileFor("森ノ宮", "快速", "Hanwa_Up", s.dest, "");
+            const add = g.fleet.findOne(fleetHomeOf("森ノ宮"), prof, 4, vs, true, true);
+            if (add) vs.push(add[0]);
+        } catch (e) { /* 4両のまま */ }
+    }
+    if (!vs || !vs.length || !vs.every(v => v.group === "HINENO") || vs.reduce((a, x) => a + x.cars, 0) !== 8) {
+        if (vs && vs.length) { try { g.fleet.release("森ノ宮", vs); } catch (e) { } }
+        return false;
+    }
+    const t = hanwaSpawn(g, { type: "回送", dir: trackDirOf("LoopE_Up"), trackId: "LoopE_Up", startName: "森ノ宮", dest: "天王寺",
+                              nextAction: "hanwa_turn", vehicles: vs });
+    if (!t) { try { g.fleet.release("森ノ宮", vs); } catch (e) { } return false; }
+    t.hanwaLoopUp = true;
+    s.feeder = t.trainNo;
+    hanwaNote(g, "feedLoop", s, t);
     return true;
 };
 /** 受け持つ列車の居ない枠の列車を、始発の駅で出す */

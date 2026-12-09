@@ -616,6 +616,12 @@ function yjHide(t, poolName, readyAt) {
 
 /* ------------------------------------------------------------------ 列車を出す */
 Spawner.prototype.yjVehicles = function (origin, type, track, dest, name) {
+    /* 天王寺の環状線ホームから出る大和路快速は、森ノ宮支所で休んでいる奈良支所の編成を先に使う (利用者の指摘 2026-12) */
+    if (origin === "天王寺" && /^Loop/.test(track || "") && type !== "普通" && DEPOTS["森ノ宮"]) {
+        const vs = this.game.fleet.assign("森ノ宮", type, "Yamatoji_Up", dest, name, { noBorrow: true });
+        if (vs && vs.length && vs.every(v => v.group === "NARA")) return vs;
+        if (vs && vs.length) { try { this.game.fleet.release("森ノ宮", vs); } catch (e) { } }
+    }
     const g = this.game;
     /* 留置場のある駅 (奈良) はその在庫から。JR難波・王寺・天王寺 (王寺電留・JR難波の引上線・天王寺の引上線は留置場として無い) は
        奈良支所の在庫から借りて始発駅に置く (割り切り。README) */
