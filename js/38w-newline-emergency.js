@@ -270,5 +270,9 @@ function nlMoriStock(g) {
 function nlKyobashiFree(g, trackId) {
     const i = lineStationIdx("loop_e", "京橋");
     const b = i === undefined ? null : (g.trackMgr.blocks[trackId] || []).find(x => x.stationIdx === i && x.x !== -1000);
-    return !!b && b.lanes.some(l => l === null);
+    if (!b) return false;
+    /* その向きのホーム (内回り 3番・外回り 4番) が空いているか。ほかの向きのホームが空いていても出さない
+       (以前は 4番だけ空いていても出し、京橋始発の内回りが 4番に現れた。2026-12 利用者の指摘) */
+    const own = stationRouteLanes("京橋", trackId, "arrive") || [];
+    return own.length ? own.some(l => b.lanes[l] === null) : b.lanes.some(l => l === null);
 }
