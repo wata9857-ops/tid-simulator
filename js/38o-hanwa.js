@@ -772,6 +772,12 @@ function hanwaSpawn(g, cfg, cars) {
         return prev.call(this);
     };
 })();
+/** 天王寺の阪和線ホーム (1・2・3〜8・9番) で空いている線の数 (列車 t の居る線は除く) */
+function hanwaTennojiFree(t) {
+    const b = (t.game.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
+    if (!b || !b.lanes) return 0;
+    return b.lanes.filter((x, l) => !x && /^(1|2・3|4・5|6・7|8・9)$/.test(platformLabelOf("天王寺", t.trackId, l) || "")).length;
+}
 function hanwaNight(h) { return h >= 22.5 || h < 4.5; }
 /** 回送で車両所 (日根野支所・鳳派出所) へ。いま向いている向きのまま、または向きを変えて */
 function hanwaToDepot(t, stName, depot) {
@@ -922,7 +928,9 @@ function hanwaTurnBack(t) {
         const two = (t.vehicles || []).length >= 2;
         const s = sp.hanwaNextSlot(["tn"], 4 * 60, 45 * 60, x => !x.kishuDest || two);
         if (s) { hanwaTake(t, s, st); return true; }
-        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "天王寺").length < 4) {
+        /* 駅泊は阪和線ホーム (1・2・3〜8・9番の5線) のうち2線を空けておける時だけ。以前は駅泊 4本と回送待ちで
+           5線が全部埋まり、あとから着く上りが天王寺手前・美章園・南田辺で朝まで動けなかった (2026-12) */
+        if (hanwaNight(h) && g.trains.filter(o => o.hanwaStable && hanwaHere(o) === "天王寺").length < 3 && hanwaTennojiFree(t) >= 2) {
             const m = sp.hanwaNextSlot(["tn"], 4 * 60, 9 * 3600);
             if (m) return hanwaStable(t, m, st);
         }
