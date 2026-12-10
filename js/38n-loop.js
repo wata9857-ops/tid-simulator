@@ -344,6 +344,69 @@ function loopRunOn(t, cfg) {
    桜島   … 大阪の外回りの枠 (14分先) が空いていれば直通で大阪・京橋・天王寺方へ。無ければ西九条行きのシャトル。夜は駅で夜を明かす */
 const LOOP_STABLE_SAKURAJIMA_MAX = 2;
 
+/** 送り込み (loopFeeder) が自分のために出された枠 (まだ受け持つ列車が居なければ)。無ければ null */
+function loopFeederSlot(sp, t, station) {
+    if (!t.loopFeeder) return null;
+    for (const d of Object.keys(sp.loopSlotDays || {})) {
+        for (const s of sp.loopSlotDays[d]) {
+            if (s.feeder === t && s.station === station && !s.done && !loopSlotHolder(s)) return s;
+        }
+    }
+    return null;
+}
+/* 天王寺に着いた列車が受け持つ枠: 同じ回り (12分前の遅れた枠〜15分先) と反対回り (8分前〜15分先) のうち早い方。
+   反対回りは引上線で向きを変えるので、同じ回りの枠が 3分以内の差なら同じ回りを先にする */
+const LOOP_TN_TAKE = { sameBack: 12 * 60, otherBack: 8 * 60, ahead: 15 * 60 };
+function loopPickSlotAt(sp, station, same, other) {
+    const a = sp.loopNextSlot(station, [same], -LOOP_TN_TAKE.sameBack, LOOP_TN_TAKE.ahead);
+    const b = sp.loopNextSlot(station, [other], -LOOP_TN_TAKE.otherBack, LOOP_TN_TAKE.ahead);
+    if (a && (!b || a.at <= b.at + 180)) return a;
+    return b || a;
+}
+
+/* ------------------------------------------------------------------ 環状線の上の位置と、天王寺・大阪へ着くまでの見込み
+   輪を一周の目盛り (閉塞) にのばして数える。外回り: 福島 → (LoopE_Up) → 寺田町 → 半円 → 天王寺 → (LoopW_Down) → 福島、
+   内回り: 福島 → (LoopW_Up) → 天王寺 → 半円 → 寺田町 → (LoopE_Down) → 福島。1目盛り (駅1つぶん) を約1.6分と見る */
+const LOOP_MIN_PER_STATION = 1.6;
+function loopRingPos(trackId, blockIdx) {
+    const U = UNITS_PER_STATION;
+    const fk = loopIdx("福島") * U, tn = loopIdx("天王寺") * U, td = lineStationIdx("loop_e", "寺田町") * U;
+    const eLen = td - fk, wLen = tn - fk;
+    if (trackId === "LoopE_Up") return { ring: "soto", pos: blockIdx - fk, len: eLen + U + wLen };
+    if (trackId === "LoopW_Down") return { ring: "soto", pos: eLen + U + (tn - blockIdx), len: eLen + U + wLen };
+    if (trackId === "LoopW_Up") return { ring: "uchi", pos: blockIdx - fk, len: eLen + U + wLen };
+    if (trackId === "LoopE_Down") return { ring: "uchi", pos: wLen + U + (td - blockIdx), len: eLen + U + wLen };
+    return null;
+}
+/** 列車がその駅 (天王寺・大阪) に着くまでの見込み (分)。環状線の上に居なければ null */
+function loopEtaMin(t, station) {
+    const p = loopRingPos(t.trackId, t.currBlockIndex);
+    if (!p) return null;
+    const U = UNITS_PER_STATION;
+    const track = station === "天王寺" ? (p.ring === "soto" ? "LoopW_Down" : "LoopW_Up")
+                                      : (p.ring === "soto" ? "LoopE_Up" : "LoopE_Down");
+    const idx = station === "天王寺" ? loopIdx("天王寺") : lineStationIdx("loop_e", station);
+    if (idx === undefined) return null;
+    const q = loopRingPos(track, idx * U);
+    const d = ((q.pos - p.pos) % p.len + p.len) % p.len;
+    return d / U * LOOP_MIN_PER_STATION;
+}
+/** その駅に着いて枠を受け持てる列車のうち、within 分以内に着きそうな数 (送り込みを含む) */
+function loopArrivingWithin(g, station, within) {
+    let n = 0;
+    for (const t of g.trains) {
+        if (t.state === "finished" || t.state === "in_depot" || !loopOwned(t) || t.dest !== station || t.loopToDepot) continue;
+        if (t.yjKind || t.hanwaKind || t.hanwaLoopUp || t.type === "回送" && !t.loopFeeder) continue;
+        if (t.loopSlot && !t.hasDeparted) continue;              // 発車前の枠の列車
+        const hi = loopHere(t);
+        if (t.loopSlot && hi && hi.name === t.loopSlot.station) continue;
+        const eta = (hi && hi.name === station) ? 0 : loopEtaMin(t, station);
+        if (eta === null) { if (t.loopFeeder) n++; continue; }
+        if (eta <= within) n++;
+    }
+    return n;
+}
+
 /* ------------------------------------------------------------------ 環状線の引上線 (2026-12 総点検。描くだけでなく列車が入る線路)
    キーは本線・東西線の引上線とぶつからないよう「大阪 環状線」のように駅名と別にし、駅名を station に持つ (sidingKeyOf)。
      大阪 環状線   … 環状線ホーム (1・2番) の福島方、上下線のあいだに引上線 2本 (X 字でどちらの線からも入れる。942)
@@ -373,10 +436,47 @@ const LOOP_SIDINGS = {
         }
     };
 })();
+/* ★天王寺の環状線ホーム (11・12・13・14番) で発車を長く待つ列車は、引上線が空いていれば引上線で待つ (2026-12 利用者の指摘
+     「天王寺駅周辺でかなり詰まる。特に京橋・鶴橋から天王寺に入ってくる側」)。
+     外回りで着いて内回りの枠を待つ関空快速・紀州路快速 (中央 約15分)・区間快速・早く着いた環状線の列車がホームを3線とも
+     ふさぎ、鶴橋・寺田町から来る外回りが寺田町の手前で 15分以上止まっていた。どの線区の列車でも、6分以上待つなら引上線へ
+     (引上線は 12・13番・14番につながる。11番の列車は入れない)。発車の 2分前にホームへ戻る (js/35-sidings.js) */
+const LOOP_TN_SIDING_WAIT = SIDING_MIN_LAYOVER + SIDING_RETURN_SEC;
+(function () {
+    const prev = Train.prototype.update;
+    Train.prototype.update = function () {
+        if (this.state === "waiting_start" && (this.timer || 0) >= LOOP_TN_SIDING_WAIT && !this.turnbackAt && !this.sidingBack &&
+            (this.trackId === "LoopW_Up" || this.trackId === "LoopW_Down") && this.game.currentTime >= (this._tnSidTry || 0)) {
+            this._tnSidTry = this.game.currentTime + 30;
+            const hi = loopHere(this);
+            if (hi && hi.name === "天王寺" && ["普通", "快速"].indexOf(this.type) >= 0) this.turnbackAt = "天王寺";
+        }
+        return prev.apply(this, arguments);
+    };
+})();
 /** 向きを変えて反対回りの枠を受け持った列車を、その駅の環状線の引上線へ入れる (空いていなければホームで待つ) */
 function loopUseSiding(t, here, arrivedTrack) {
     if (t.trackId !== arrivedTrack && sidingKeyOf(here, t.trackId)) t.turnbackAt = here;
 }
+/* ★京橋・大阪の環状線ホームから出す列車 (始発・森ノ宮支所からの出区・引上線からの戻り) の番線。
+     進路の表 (STATION_ROUTES) では渡り線で 3・4番 (大阪は 1・2番) のどちらからも出られるが、
+     始発の列車はその向きのホーム (京橋 3 = 内回り・4 = 外回り、大阪 1 = 内回り・2 = 外回り) から出す。
+     以前は発車の進路の表の順 (4 → 3) で選び、京橋始発の内回り (大和路快速・送り込み) が 4番に現れていた (2026-12 利用者の指摘)。
+     京橋は向きを変える列車が居ない (着いた列車は森ノ宮支所へ入る) ので、その向きのホームだけにする。
+     大阪は引上線で向きを変えるので、その向きのホームを先に選ぶだけ */
+const LOOP_OWN_PLATFORM_ONLY = { "京橋": true, "大阪": false };
+(function () {
+    const prevPick = pickRouteLane;
+    pickRouteLane = function (block, stName, trackId, mode, type, hour, outer) {
+        if (mode === "depart" && block && LOOP_OWN_PLATFORM_ONLY[stName] !== undefined && isLoopTrack(trackId)) {
+            const own = stationRouteLanes(stName, trackId, "arrive") || [];
+            for (const l of own) if (l < block.lanes.length && block.lanes[l] === null) return l;
+            if (LOOP_OWN_PLATFORM_ONLY[stName] && own.length) return -1;
+        }
+        return prevPick(block, stName, trackId, mode, type, hour, outer);
+    };
+})();
+
 function loopToDepot(t, here) {
     const g = t.game, sp = g.spawner;
     const dep = loopDepotName();
@@ -416,7 +516,11 @@ function loopToDepot(t, here) {
                 const same = this.trackId === "LoopW_Up" ? "uchi" : "soto";
                 const other = same === "uchi" ? "soto" : "uchi";
                 const arrived = this.trackId;
-                const s = sp.loopNextSlot("天王寺", [same], -10 * 60, 7 * 60) || sp.loopNextSlot("天王寺", [other], -5 * 60, 5 * 60);
+                /* ★受け持つ枠を広く探す (2026-12 利用者の指摘「京橋行きが多い」)。以前は同じ回り 7分先・反対回り 5分先までで、
+                     早く着いた送り込み・遅れて着いた列車がそこで枠を見つけられず、外回りの京橋行きとして森ノ宮支所へ戻っていた
+                     (4〜20時に約56本。時刻表の天王寺発の京橋行きは数本)。送り込みは自分の枠を、ほかは 15分先までの早い方を受け持つ。
+                     待ちが長いときは引上線で待つ (loopTennojiSidingWait) */
+                const s = loopFeederSlot(sp, this, "天王寺") || loopPickSlotAt(sp, "天王寺", same, other);
                 if (s && loopTakeSlot(this, s)) { loopUseSiding(this, here, arrived); return; }
             }
             if (loopToDepot(this, here)) return;
@@ -425,7 +529,7 @@ function loopToDepot(t, here) {
         if (here === "大阪") {
             if (this.type !== "回送" || this.loopFeeder) {
                 const arrived = this.trackId;
-                const s = sp.loopNextSlot("大阪", ["soto", "uchi"], -5 * 60, 5 * 60);
+                const s = loopFeederSlot(sp, this, "大阪") || sp.loopNextSlot("大阪", ["soto", "uchi"], -5 * 60, 5 * 60);
                 if (s && loopTakeSlot(this, s)) { loopUseSiding(this, here, arrived); return; }
             }
             if (loopToDepot(this, here)) return;
@@ -572,35 +676,39 @@ Spawner.prototype.loopSlotStep = function (ct) {
                 this.loopMaybeFeed(s, ct);
                 continue;
             }
-            if (ct >= s.at + 120) this.loopSpawnSlot(s, ct);
+            if (ct < s.at + 120) continue;
+            /* ★着いて受け持つ列車がすぐ来るなら、新しく出さずに待つ (10分遅れまで)。以前は 2分過ぎると支所の在庫から
+                 列車を出し、遅れて着いた列車が余って京橋行きで支所へ戻っていた */
+            if (ct < s.at + 600 && this.loopLateCover(s, ct)) { s.nextTry = ct + 30; continue; }
+            this.loopSpawnSlot(s, ct);
         }
     }
 };
 
-/* 森ノ宮支所からの送り込み回送。天王寺へは外回りの線路 (森ノ宮→玉造→…→天王寺)、大阪へは内回りの線路 (森ノ宮→京橋→大阪)。
-   枠の何秒前から考えるか (支所の出区の準備 5〜11分と、走る時間) */
-const LOOP_FEED_LEAD = { "天王寺": 32 * 60, "大阪": 34 * 60 };
+/* 森ノ宮支所からの送り込み。天王寺へは外回りの線路 (京橋→鶴橋→寺田町→天王寺)、大阪へは内回りの線路 (京橋→大阪)。
+   枠の何秒前から考えるか。京橋のホームに直に置いて 1分で出るので、走る時間 (天王寺へ約13分・大阪へ約10分) に余裕を足したぶん。
+   ★以前は 32・34分前から出し、枠の 15〜20分前に着いた送り込みが「7分先までの枠」を見つけられずに
+     そのまま外回りの京橋行きで森ノ宮支所へ戻っていた (京橋行きが多い原因の1つ。2026-12 利用者の指摘) */
+const LOOP_FEED_LEAD = { "天王寺": 20 * 60, "大阪": 16 * 60 };
 const LOOP_FEED_TRACK = { "天王寺": "LoopE_Up", "大阪": "LoopE_Down" };   // 天王寺へは外回りで寺田町を回って、大阪へは内回りで京橋から
-/* その駅へ着く列車を数える線路と、その線路の上での目当ての位置 (寺田町・福島を回って来る列車はその端の駅) */
-const LOOP_APPROACH = {
-    "天王寺": [["LoopW_Up", "天王寺"], ["LoopW_Down", "天王寺"], ["LoopE_Up", "寺田町"]],
-    "大阪":   [["LoopE_Down", "大阪"], ["LoopE_Up", "大阪"], ["LoopW_Down", "福島"]]
-};
-/** その駅へ向かっていて、その駅の枠を受け持てそうな列車の数 (送り込み中の回送を含む) */
-function loopApproaching(g, station) {
-    const U = UNITS_PER_STATION;
-    const spec = LOOP_APPROACH[station] || [];
-    let n = 0;
-    for (const t of g.trains) {
-        if (t.state === "finished" || !loopOwned(t) || t.dest !== station || t.loopToDepot) continue;
-        if (t.loopFeeder) { n++; continue; }
-        const sp = spec.find(x => x[0] === t.trackId);
-        if (t.loopSlot || !sp) continue;
-        const d = (loopIdx(sp[1]) * U - t.currBlockIndex) * trackDirOf(t.trackId);
-        if (d >= 0 && d <= 9 * U) n++;
-    }
-    return n;
+/** その駅へ向かっていて、枠の時刻 (within 分後) までに着いて受け持てそうな列車の数 (送り込みを含む)。
+    ★以前は駅の手前 9駅の中だけを数え、その外から一周して来る列車を数えなかったので、送り込みを出しすぎていた
+      (余った列車が外回りの京橋行きで支所へ戻る) */
+function loopApproaching(g, station, within) {
+    return loopArrivingWithin(g, station, within === undefined ? 20 : within);
 }
+/** 受け持つ列車の居ない枠 s に、遅れて着く列車が間に合いそうか (この枠より前の受け持ち手の要る枠のぶんも数える) */
+Spawner.prototype.loopLateCover = function (s, ct) {
+    if (s.station !== "天王寺" && s.station !== "大阪") return false;
+    let pending = 0;
+    for (const d of Object.keys(this.loopSlotDays || {})) {
+        for (const x of this.loopSlotDays[d]) {
+            if (x.station !== s.station || x.done || loopSlotHolder(x) || x.at > s.at || x.at < ct - 900) continue;
+            pending++;
+        }
+    }
+    return loopArrivingWithin(this.game, s.station, 6) >= pending;
+};
 Spawner.prototype.loopMaybeFeed = function (s, ct) {
     const g = this.game, dep = loopDepotName();
     s.nextTry = ct + 60;
@@ -613,7 +721,7 @@ Spawner.prototype.loopMaybeFeed = function (s, ct) {
             pending++;
         }
     }
-    if (loopApproaching(g, s.station) >= pending) return false;
+    if (loopApproaching(g, s.station, (s.at - ct) / 60 + 1) >= pending) return false;
     /* ★森ノ宮支所から出る列車は京橋始発の普通 (京橋の分岐から出る。回送にしない。2026-12 利用者の指摘)。
          天王寺へは外回り (京橋→鶴橋→寺田町→天王寺)、大阪へは内回り (京橋→大阪) */
     const track = LOOP_FEED_TRACK[s.station];

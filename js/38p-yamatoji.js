@@ -691,7 +691,9 @@ Spawner.prototype.yjKyobashiStep = function (ct) {
         if (s.done || s.claimed || s.train || s.kind === "local" || s.origin !== "天王寺" || !/^Loop/.test(s.track || "")) continue;
         if (((s.at % 86400) / 3600) >= YJ_KYOBASHI_UNTIL) continue;
         const go = s.at - YJ_KYOBASHI_LEAD;
-        if (ct < go - 20 * 60 || ct > go - 60 || ct < (s.kyoTry || 0)) continue;   // 京橋のホームが空くのを 20分前から待つ
+        /* 京橋の内回りのホーム (3番) は環状線の内回りがみな通る1線なので、発車の 3分前から置く (5分遅れまで待つ)。
+           以前は 20分前から置き、3番を長くふさいで後ろの内回りが京橋の手前で 15分以上止まっていた */
+        if (ct < go - 3 * 60 || ct > go + 5 * 60 || ct < (s.kyoTry || 0)) continue;
         s.kyoTry = ct + 60;
         if (!nlKyobashiFree(g, "LoopE_Down")) continue;      // 京橋のホームが空いていなければ編成を取り出さない
         const type = "快速", name = this.yjTrainNo(s.kind, s.dir);
