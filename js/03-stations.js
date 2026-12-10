@@ -1200,8 +1200,10 @@ function lineJunctionTrack(trackId, stIdx, dest) {
 const LINE_TURNS = [
     /* 寺田町 (京橋方の右の端[60]) ⇔ 天王寺 (西九条方の右の端[59])。駅が違うので toAt (乗り移った先の駅) を書く。
        その駅を発車するときに半円の上を走って (runSec 秒)、toAt の駅に着く (js/12-train-move.js) */
-    { at: 60, from: "LoopE_Up",   to: "LoopW_Down", toAt: 59, runSec: 120, arc: true },   // 外回り 寺田町 → 天王寺
-    { at: 59, from: "LoopW_Up",   to: "LoopE_Down", toAt: 60, runSec: 120, arc: true },   // 内回り 天王寺 → 寺田町
+    /* runSec: 寺田町〜天王寺 1.0km。時刻表の駅間 2分 (停車を含む) から停車 30秒を引いて 90秒
+       (以前は 120秒。半円を走るあいだは寺田町のホームに居るので、寺田町の後続がそのぶん待っていた) */
+    { at: 60, from: "LoopE_Up",   to: "LoopW_Down", toAt: 59, runSec: 90, arc: true },   // 外回り 寺田町 → 天王寺
+    { at: 59, from: "LoopW_Up",   to: "LoopE_Down", toAt: 60, runSec: 90, arc: true },   // 内回り 天王寺 → 寺田町
     /* 木津[76]: 学研都市線 ⇔ 大和路線。学研都市線の編成が奈良支所 (平城山) へ出入りする回送が通る
        (学研都市線は木津が右の端、大和路線も木津が右の端なので向きが変わる。js/27-operations.js の KIZU_DEPOT) */
     { at: 76, from: "Yamatoji_Up", to: "Tozai_Down", dests: _minus(_stationsOf(TOZAI_STATIONS_MAP), "木津") },
