@@ -476,7 +476,7 @@ class TidUI {
             this._logSig = null;
             this.renderLogs();
         });
-        on("tid-station-close", () => { this.stationName = null; this.renderStation(); });
+        on("tid-station-close", () => { this.stationName = null; this.renderStation(true); });
     }
 
     // ============================================================ 選択
@@ -498,7 +498,7 @@ class TidUI {
 
     showStation(name) {
         this.stationName = name;
-        this.renderStation();
+        this.renderStation(true);
     }
 
     notify(msg) {

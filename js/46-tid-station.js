@@ -224,12 +224,24 @@ function tidClock(sec) {
 }
 
 /** 駅情報 (番線ごとの固定表示) */
-TidUI.prototype.renderStation = function () {
+TidUI.prototype.renderStation = function (force) {
     const e = this.el("tid-station");
     if (!e) return;
     const name = this.stationName;
-    if (!name) { e.classList.remove("is-on"); return; }
+    if (!name) { e.classList.remove("is-on"); e._st = null; return; }
     e.classList.add("is-on");
+    /* ★毎秒の描き直し (render) は実時間3秒に1回まで。スクロール・クリックの最中 (1.5秒以内) は描き直さない。
+         以前は毎秒 innerHTML を丸ごと入れ替えていたので、スクロールが効かない・勝手に動く・押せないことがあった
+         (2026-12 利用者の指摘「新線の発車標がぱちぱち更新されすぎて操作が効かない・勝手に下までスクロールされる」) */
+    const nowMs = (typeof performance !== "undefined" ? performance.now() : Date.now());
+    if (!e._watch) {
+        e._watch = true;
+        const touch = () => { e._touchAt = (typeof performance !== "undefined" ? performance.now() : Date.now()); };
+        ["scroll", "wheel", "pointerdown", "touchstart", "mousedown"].forEach(ev => e.addEventListener(ev, touch, { passive: true }));
+    }
+    const fresh = force || e._st !== name;
+    if (!fresh && (nowMs - (e._at || 0) < 3000 || nowMs - (e._touchAt || 0) < 1500)) return;
+    e._at = nowMs;
 
     const plan = stationPlatformPlan(this.game, name);
     const esc = escapeLogHtml;
@@ -348,7 +360,12 @@ TidUI.prototype.renderStation = function () {
             `</tbody></table>`;
     }
 
+    if (!fresh && e._html === html) return;
+    // 同じ駅の描き直しはスクロール位置を保つ (駅を変えたときは先頭から)
+    const top = fresh ? 0 : e.scrollTop;
+    e._html = html; e._st = name;
     e.innerHTML = html;
+    e.scrollTop = top;
     const btn = this.el("tid-station-close");
-    if (btn) btn.addEventListener("click", () => { this.stationName = null; this.renderStation(); });
+    if (btn) btn.addEventListener("click", () => { this.stationName = null; this.renderStation(true); });
 };

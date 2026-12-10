@@ -16,6 +16,14 @@ UIManager.prototype.showDepartureBoard = function (stName, auto) {
          以前はシミュレーターの1分ごとで、速くしていると1秒に何度も書き換えていた) */
     const nowMs = (typeof performance !== "undefined" ? performance.now() : Date.now());
     if (auto && stName === this._boardSt && nowMs - (this._boardAt || 0) < 3000) return;
+    // スクロール・クリックの最中 (1.5秒以内) は自動では描き直さない
+    const wrap = modal && modal.querySelector(".dep-board-wrap");
+    if (wrap && !wrap._watch) {
+        wrap._watch = true;
+        const touch = () => { wrap._touchAt = (typeof performance !== "undefined" ? performance.now() : Date.now()); };
+        ["scroll", "wheel", "pointerdown", "touchstart"].forEach(ev => wrap.addEventListener(ev, touch, { passive: true }));
+    }
+    if (auto && wrap && nowMs - (wrap._touchAt || 0) < 1500) return;
     this._boardSt = stName; this._boardAt = nowMs;
     this.currentBoardStation = stName;
     const ft = (typeof FREIGHT_TERMINALS !== "undefined") ? FREIGHT_TERMINALS[stName] : null;
@@ -51,7 +59,12 @@ UIManager.prototype.showDepartureBoard = function (stName, auto) {
     const box = document.getElementById("dep-board-panels");
     if (box) {
         const html = panels.map(p => depBoardPanelHtml(p, displayName)).join("");
-        if (box._html !== html) { box._html = html; box.innerHTML = html; }
+        if (box._html !== html) {
+            // 描き直してもスクロール位置を保つ
+            const tops = [box, wrap].map(x => x ? x.scrollTop : 0);
+            box._html = html; box.innerHTML = html;
+            if (auto) { box.scrollTop = tops[0]; if (wrap) wrap.scrollTop = tops[1]; }
+        }
         box.classList.toggle("is-multi", panels.length >= 3);     // 面が多い駅は2列に並べて画面に収める
     }
     const infoBox = document.getElementById("dep-board-info");
