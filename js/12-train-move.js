@@ -738,7 +738,10 @@ Train.prototype.shouldStop = function (st) {
         if (!st || !st.name) return false;
 
         // ★追加: 湖西線の駅間調整用ダミーブロック（駅が存在しない区間）は無条件で通過とする
-        if (st.name === "湖西線通過") return false;
+        /* ★分岐線の駅の無い目盛り (「環状線通過」「大和路線通過」など、js/03-stations.js の BRANCH_LINES の pass) も同じ。
+             以前は「湖西線通過」だけを見ていて、大阪環状線の普通が 大阪〜天満・天満〜桜ノ宮・桜ノ宮〜京橋・福島〜野田 (4つ)・
+             桃谷〜寺田町 の駅の無い所で 30秒ずつ止まっていた (一周で8回・約5分。2026-12 利用者の指摘) */
+        if (st.name.indexOf("通過") >= 0) return false;
 
         // 貨物ターミナルの着発線 (入るのは、そこに用のある貨物列車だけ)
         if (FREIGHT_TERMINALS[st.name]) return this.type === "貨物";
