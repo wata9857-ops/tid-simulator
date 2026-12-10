@@ -100,7 +100,13 @@ const DEPOTS = {
        大和路線・奈良線・おおさか東線の 221系・205系 (NARA) と、学研都市線の 207系・321系 (AKASHI) が居る。
        ★キーは駅名 (平城山)。出区・入区・折り返しは DEPOTS[駅名] で引き、出区はその名前の駅に据え付けるため */
     "平城山": { capacity: 6, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "奈良支所 (吹田総合車両所。平城山)",
-              plateName: "奈良支所", line: "Yamatoji" }
+              plateName: "奈良支所", line: "Yamatoji" },
+    /* ★吹田総合車両所奈良支所 王寺派出所 (配線略図.net 関西本線 953)。王寺駅の北側 (上り線の外側) に、和歌山線の分岐をはさんで
+         電留線が櫛形に並ぶ。大和路線の 221系が夜を明かし、朝の王寺始発 (JR難波・天王寺方面) になる。
+         以前は駅の引上線 (SIDINGS。20線を1つの線) として描いていて、列車が入らず夜間留置も 0本だった (利用者の指摘 2026-12)。
+         放出・敦賀と同じ留置場にする。出入区は js/38p-yamatoji.js */
+    "王寺":   { capacity: 6, trains: [], drawOffset: { x: 0.5, y: 0 }, display: "王寺派出所 電留線 (奈良支所)",
+              plateName: "王寺派出所", line: "Yamatoji" }
 };
 
 /* 留置場の在線リスト (DEPOTS[x].trains) の管理。
@@ -465,7 +471,11 @@ const DEPOT_LAYOUTS = {
         leftLabel: "平城山駅・大和路線方", rightLabel: "行き止まり",
         note: "奈良市の佐保 (平城山駅の近く) にある車両基地。大和路線・奈良線・おおさか東線の221系・205系と、" +
               "学研都市線の207系・321系の本拠。学研都市線の編成は木津から大和路線を回送して出入りする。" +
-              "配線略図を取り込むまでの模式図。" }
+              "配線略図を取り込むまでの模式図。" },
+    "王寺": { title: "吹田総合車両所 奈良支所 王寺派出所", owner: "吹田総合車両所奈良支所",
+        leftLabel: "王寺駅・大和路線方", rightLabel: "行き止まり",
+        note: "王寺駅の北側 (上り線の外側) に、和歌山線の分岐をはさんで電留線が櫛形に並ぶ (配線略図.net 関西本線 953)。" +
+              "大和路線の221系が夜を明かし、朝の王寺始発 (JR難波・天王寺方面) になる。構内の線の並びは模式図。" }
 };
 
 const DEPOT_KIND_NAME = { stab: "stabling", shed: "shed", wash: "wash", arr: "arrival", siding: "siding", loco: "loco" };
@@ -1201,6 +1211,8 @@ DEPOT_GEOM["鳳"] = depotSchematicGeom("模式図 (鳳派出所。225系・223�
     [{ group: "電留線", n: 8, cars: 16 }]);
 DEPOT_GEOM["平城山"] = depotSchematicGeom("模式図 (奈良支所。221系・205系と学研都市線の207系・321系が入る本数・長さの代表値)",
     [{ group: "電留線", n: 28, cars: 16 }, { group: "電留線 (学研都市線)", n: 10, cars: 14, prefix: "学" }]);
+DEPOT_GEOM["王寺"] = depotSchematicGeom("模式図 (王寺派出所。配線略図.net 関西本線 953 の電留線の本数の代表値)",
+    [{ group: "電留線", n: 14, cars: 8 }]);
 
 depotBuildLayouts();
 

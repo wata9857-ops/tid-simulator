@@ -231,7 +231,9 @@ const YJ_TURN_LANES = { "奈良": ["4", "3"], "王寺": ["3", "2"], "柏原": ["
      奈良   … 郡山方の上下本線のあいだの引上線 1本 (952)。3・4番 (中線) で折り返す列車が入る */
 const YJ_SIDINGS = {
     "JR難波": { id: "JRNamba", name: "引上線 (1・4番の奥)", side: "R", off: -1, labels: ["1", "4"], lanes: 2, ref: "スクリーンショット (955)" },
-    "王寺":   { id: "Oji", name: "電留線・中線 (王寺派出所)", plate: "王寺派出所", side: "L", off: 1, labels: ["1", "2", "3"], lanes: 20, ref: "スクリーンショット (953)" },   // 中線2・電留線 8〜14番 7・区1〜9 9・上引/下引 2 (利用者の指摘 2026-12「もっと多い」)
+    /* ★王寺派出所の電留線は留置場 (js/04-depots.js の DEPOTS["王寺"]。放出・敦賀と同じ枠) にした。ここは駅の中線 2本だけ
+         (以前は中線と電留線をまとめて 20線の1つの線にしていて、表示が分かりにくく、夜も列車が入らなかった。利用者の指摘 2026-12) */
+    "王寺":   { id: "Oji", name: "中線", side: "L", off: 1, labels: ["1", "2", "3"], lanes: 2, ref: "スクリーンショット (953)" },
     "奈良":   { id: "NaraPull", name: "引上線 (郡山方)", side: "R", off: -1, labels: ["3", "4"], lanes: 1, ref: "スクリーンショット (952)" }
 };
 for (const st in YJ_SIDINGS) {
@@ -259,7 +261,8 @@ function yjSidingFree(g, st) {
     return !!(b && b.lanes.some(x => x === null));
 }
 /* 引上線・電留線で待てる長さ (秒)。これより先の枠しか無ければ、これまでどおり (JR難波は王寺へ回送・王寺は線路図の外の電留線) */
-const YJ_SIDING_WAIT = { "JR難波": 90 * 60, "王寺": 6 * 3600, "奈良": 40 * 60 };
+/* 王寺は中線で 50分まで待つ。それより先の枠しか無ければ王寺派出所の電留線 (留置場) へ入り、枠の時刻に出区する */
+const YJ_SIDING_WAIT = { "JR難波": 90 * 60, "王寺": 50 * 60, "奈良": 40 * 60 };
 (function () {
     const prev = Train.prototype.findFreeLane;
     Train.prototype.findFreeLane = function (block, toTrack) {
@@ -422,6 +425,27 @@ function yjHide(t, poolName, readyAt) {
     sp.yjStats["hide_" + poolName] = (sp.yjStats["hide_" + poolName] || 0) + 1;
 }
 
+/** 王寺で運用を終えた列車を王寺派出所の電留線 (留置場 DEPOTS["王寺"]) へ入れる。編成は王寺の在庫になり、次の王寺始発の枠で出区する。
+    留置場が無ければ (以前の形) 線路図の外で待つ */
+function yjEnterOji(t) {
+    const g = t.game;
+    if (!DEPOTS["王寺"]) {
+        g.ui.updateBanner(`【大和路線】${t.trainNo} は王寺で運用を終え、王寺の電留線に入ります。`, "banner-blue");
+        yjHide(t, "王寺", g.currentTime + 4 * 60);
+        return;
+    }
+    if (isSidingTrack(t.trackId) && t.sidingBack) {
+        // 中線に居る列車は、中線から電留線へ入る (ホームを通らない)
+        t.sidingBack = null; t.sidingTurned = null;
+    }
+    t.yjKind = null; t.yjKaiso = false; t.yjSlot = null; t.yjLoopRun = false;
+    t.nextAction = "depot";
+    const sp = g.spawner;
+    sp.yjStats = sp.yjStats || {};
+    sp.yjStats.ojiIn = (sp.yjStats.ojiIn || 0) + 1;
+    t.enterDepot("王寺");
+}
+
 /* ------------------------------------------------------------------ 折り返し
    JR難波・王寺・柏原・奈良 … 次の空いた枠を受け持つ。無ければ JR難波は王寺へ回送、ほかは車両所へ (無ければ運用を終える)
    天王寺 (環状線ホーム) … 引上線へ (線路図から外す)。引上線が埋まっていれば大和路線へ回送 (奈良へ)
@@ -505,11 +529,7 @@ function yjHide(t, poolName, readyAt) {
             // 柏原止まりで受け持つ枠が無い … 王寺の電留線へ回送
             if (st === "柏原") { this.yjToKaiso("王寺", st); return; }
             // 王寺 … 電留線へ (線路図では隠す。次の王寺始発の枠で出る)
-            if (st === "王寺") {
-                g.ui.updateBanner(`【大和路線】${this.trainNo} は王寺で運用を終え、王寺の電留線に入ります。`, "banner-blue");
-                yjHide(this, "王寺", g.currentTime + 4 * 60);
-                return;
-            }
+            if (st === "王寺") { yjEnterOji(this); return; }
             // 奈良 … 奈良支所へ。奈良支所が平城山 (佐保) にまとまったら、木津方へ向いている列車は平城山まで回送して入る
             if (st === "奈良" && !DEPOTS[st] && DEPOTS["平城山"] && this.dir === 1) { this.yjToKaiso("平城山", st); return; }
             // 車両所 (奈良支所) があれば入る。無ければ運用を終える
@@ -543,7 +563,7 @@ function yjHide(t, poolName, readyAt) {
             const st = yjBlockName(this.game, this);
             if (st === this.dest) {
                 this.yjKaiso = false;
-                if (st === "王寺") { yjHide(this, "王寺", this.game.currentTime + 4 * 60); return; }
+                if (st === "王寺") { yjEnterOji(this); return; }
                 if (DEPOTS[st]) { this.nextAction = "depot"; this.enterDepot(st); return; }
                 this.remove(); return;
             }
@@ -625,12 +645,17 @@ Spawner.prototype.yjVehicles = function (origin, type, track, dest, name) {
         if (vs && vs.length) { try { this.game.fleet.release("森ノ宮", vs); } catch (e) { } }
     }
     const g = this.game;
-    /* 留置場のある駅 (奈良) はその在庫から。JR難波・王寺・天王寺 (王寺電留・JR難波の引上線・天王寺の引上線は留置場として無い) は
+    /* 留置場のある駅 (王寺派出所) はその在庫から。JR難波・天王寺 (JR難波の引上線・天王寺の引上線は留置場として無い) は
        奈良支所の在庫から借りて始発駅に置く (割り切り。README) */
     const own = !!DEPOTS[origin];
     const home = globalThis.__YJ_BORROW_FROM || (own ? origin : yjDepot());
     let vs = null;
     try { vs = g.fleet.assign(home, type, track, dest, name, { noBorrow: own && !globalThis.__YJ_BORROW_FROM }); } catch (e) { vs = null; }
+    /* 王寺派出所の電留線が空のときは、これまでどおり奈良支所の在庫から借りる (割り切り。出区は王寺の電留線から) */
+    if ((!vs || !vs.length) && origin === "王寺" && own && !globalThis.__YJ_BORROW_FROM) {
+        try { vs = g.fleet.assign(yjDepot(), type, track, dest, name, { noBorrow: true }); } catch (e) { vs = null; }
+        if (vs && vs.length) { this.yjStats = this.yjStats || {}; this.yjStats.ojiBorrow = (this.yjStats.ojiBorrow || 0) + 1; }
+    }
     return (vs && vs.length) ? vs : null;
 };
 /** 受け持つ列車の居ない枠の列車を始発駅で出す */
@@ -742,7 +767,19 @@ Spawner.prototype.yjKamoReturn = function (ct) {
     }
 };
 
+/* ★王寺派出所の電留線に夜を明かした編成 (起動の朝)。大和路線の普通・快速に入る 221系の 4両・6両を奈良支所の在庫から選んで置く
+     (FLEET_BASES の "王寺" は配分 0。8両の 221系・205系は大和路線の王寺始発に使わないので置かない) */
+const YJ_OJI_STOCK = { 6: 8, 4: 6 };
+function yjOjiStock(g) {
+    const P = g.fleet.pools || {}, oji = P["王寺"], src = P[yjDepot()];
+    if (!oji || !src || !DEPOTS["王寺"]) return;
+    for (const cars in YJ_OJI_STOCK) {
+        const pick = src.filter(v => v.group === "NARA" && VEH.is221(v) && v.cars === Number(cars)).slice(0, YJ_OJI_STOCK[cars]);
+        pick.forEach(v => { src.splice(src.indexOf(v), 1); v.at = "王寺"; oji.push(v); });
+    }
+}
 Spawner.prototype.yjStep = function (ct) {
+    if (!this.yjOjiStocked) { this.yjOjiStocked = true; try { yjOjiStock(this.game); } catch (e) { console.error("王寺の在庫: " + e); } }
     try { this.yjKyobashiStep(ct); } catch (e) { console.error("大和路線 京橋始発: " + e); }
     const day = Math.floor(ct / 86400);
     this.yjPools = this.yjPools || { "天王寺": [], "加茂": [], "王寺": [] };

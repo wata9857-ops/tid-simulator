@@ -215,6 +215,9 @@ const FLEET_BASES = [
     /* 鳳派出所 (日根野支所の派出所。阪和線 鳳 72)。天王寺発の朝の普通・羽衣線の編成が夜を明かす */
     { name: "鳳",       groups: ["HINENO"],                         weight: 1 },
     { name: "日根野",   groups: ["HINENO"],                         weight: 3 },   // 吹田総合車両所日根野支所 (阪和線 84)
+    /* 奈良支所 王寺派出所 (大和路線 王寺 70)。起動時の配分は 0 (221系の 4・6両だけを js/38p-yamatoji.js の yjOjiStock で選んで置く)。
+       ★平城山より前に置く (配分の残りは最後の留置場へ行く) */
+    { name: "王寺",     groups: ["NARA"],                           weight: 0 },
     /* 吹田総合車両所奈良支所 (大和路線 平城山 75)。大和路線・奈良線・おおさか東線の NARA と、学研都市線の AKASHI (以前の "木津" の留置場) */
     { name: "平城山",   groups: ["NARA", "AKASHI"],                 weight: 1, weightBy: { AKASHI: 6 } }
 ];
