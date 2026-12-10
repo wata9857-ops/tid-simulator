@@ -31,7 +31,13 @@ for (const st in WANT) {
     const same = WANT[st].slice().sort().join(',') === labs.slice().sort().join(',');
     ok(st + ' の番線', same, labs.join(','));
 }
-ok('久宝寺は八尾方から来た下りだけ折り返せる', canReverseAtDir('久宝寺', -1) && !canReverseAtDir('久宝寺', 1));
+/* 久宝寺: 天王寺方・新加美方から来た列車 (dir 1) は 2番 → 八尾方の引上線 (3番の延長) → 3番 で折り返す (939・953、docs/research/yamatoji.md)。
+   八尾方から来た列車 (dir -1) は八尾方ののどの渡り線で折り返す (STATION_REVERSE_SIDE)。
+   ★以前は「dir -1 だけ」を見ていたが、八尾方の引上線 (SIDINGS["久宝寺"]、dbd4a9d) を足したあとは dir 1 も折り返せるのが正しい */
+const kyuSd = SIDINGS['久宝寺'], kyuIdx = lineStationIdx('yamatoji', '久宝寺');
+ok('久宝寺は上下とも折り返せる (天王寺方からは八尾方の引上線)', canReverseAtDir('久宝寺', -1) && canReverseAtDir('久宝寺', 1));
+ok('久宝寺の引上線は八尾方にあり、おおさか東線の 2番から入って 3番へ戻る',
+   !!kyuSd && kyuSd.pos > kyuIdx * U && kyuSd.from.join() === 'Higashi_Up' && (kyuSd.labels || []).join() === '2' && (kyuSd.returnLabels || []).join() === '3');
 ok('柏原は天王寺方から来た上りだけ折り返せる', canReverseAtDir('柏原', 1) && !canReverseAtDir('柏原', -1));
 ok('王寺・奈良・JR難波で折り返せる', ['王寺', '奈良', 'JR難波'].every(n => canReverseAt(n)));
 
