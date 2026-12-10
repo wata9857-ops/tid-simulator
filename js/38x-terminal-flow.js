@@ -71,6 +71,7 @@ function tfSkip(t) {
 function tfHasSlot(t) { return !!(t.loopSlot || t.hanwaSlot || t.hanwaJoin || t.yjSlot || t.trainNo); }
 
 function tfUpdate(g) {
+    if (typeof globalThis !== "undefined" && globalThis.__TF_OFF) return;
     const now = g.currentTime;
     for (const st of TF_STATIONS) {
         let q = null;
@@ -120,6 +121,7 @@ function tfUpdate(g) {
 /** 途中駅の居座りを解く (前が空いているのに、停車の時間を過ぎてもホームに残っている列車) */
 const TF_LINES_RE = /^(Loop|Hanwa|Yamatoji|Kanku|Sakurajima)/;
 function tfReleaseIdle(g) {
+    if (typeof globalThis !== "undefined" && globalThis.__TF_OFF) return;
     const now = g.currentTime;
     if (g.isEmergency) return;
     for (const t of g.trains) {
