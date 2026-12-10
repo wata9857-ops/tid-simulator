@@ -2906,9 +2906,12 @@ const STATION_ARRIVAL_CROSSOVER = {
     "祝園": { up: true, down: false },
     /* 嵯峨野線 … 渡り線は京都方ののど (下り列車が入ってくる側) だけ。園部は両方 */
     "嵯峨嵐山": { up: false, down: true }, "亀岡": { up: false, down: true }, "園部": { up: true, down: true },
-    /* 大和路線 … 久宝寺は八尾方 (下り列車が入ってくる側) の引上線を通す 2番↔3番 (1つの駅なので実際は MERGED_STATIONS の進路で決まる)、
+    /* 大和路線 … 久宝寺は八尾方の引上線 (3番の延長) を通す 2番 → 3番。八尾方は天王寺方から来た列車 (dir 1・Yamatoji_Up。
+       大和路線では右向きが実際の下り) が進んでいく側で、折り返すのはその列車なので up (dir 1) の側。
+       以前は「八尾方 = 下り列車が入ってくる側」として down にしていた (逆)。1つの駅で引上線もあるので
+       実際は MERGED_STATIONS の進路と SIDINGS で決まり、この値は使われない (canReverseAtDir は引上線を先に見る)。
        柏原は天王寺方 (上り列車が入ってくる側) の 3番からの渡り線 */
-    "JR難波": { up: false, down: true }, "久宝寺": { up: false, down: true }, "柏原": { up: true, down: false },
+    "JR難波": { up: false, down: true }, "久宝寺": { up: true, down: false }, "柏原": { up: true, down: false },
     "王寺": { up: true, down: true }, "奈良": { up: true, down: true }
 };
 

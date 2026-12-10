@@ -98,8 +98,11 @@ console.log('\n=== 3:30 の駅泊 ===');
 const stab = {};
 g.trains.filter(t => t.state !== 'finished' && t.overnightStable).forEach(t => { stab[t.overnightStable.st] = (stab[t.overnightStable.st] || 0) + 1; });
 Object.keys(STATION_STABLING).forEach(st => console.log(`  ${st.padEnd(6)} ${stab[st] || 0} / ${STATION_STABLING[st].max}`));
-console.log('\n=== 3:30 の留置場の在線 ===');
-console.log('  ' + Object.keys(DEPOTS).map(k => k + ' ' + DEPOTS[k].trains.length).join(' / '));
+/* ★入区した列車は編成を留置場の在庫 (待機編成。game.fleet.pools) に返して列車としては消える (js/15-train-depot.js の enterDepot)。
+     DEPOTS[x].trains は出区を待つ列車 (朝の手配が済んだもの) だけなので、3:30 にはどこも 0 になる。
+     夜を明かした編成の数は待機編成で見る (以前はここで DEPOTS[x].trains だけを出していて、王寺派出所が 0本に見えた) */
+console.log('\n=== 3:30 の留置場 (待機編成 / 出区待ちの列車) ===');
+console.log('  ' + Object.keys(DEPOTS).map(k => k + ' ' + (g.fleet.poolAt(k) || []).length + '/' + DEPOTS[k].trains.length).join(' / '));
 
 console.log('\n=== 判定 ===');
 console.log(`  夜に10分以上止まった列車 ${stuckAll}本 / うち留置・入区へ向かう列車 ${stuckStab}本 (30分以上 ${longStab}本)`);
@@ -108,5 +111,9 @@ check(stuckStab <= 3, `留置・入区へ向かう列車で10分以上止まっ�
 check(leftStuck.length === 0, `3:30 に線路の上で止まったままの列車が無い (${leftStuck.length}本)`);
 const nStab = Object.values(stab).reduce((a, b) => a + b, 0);
 check(nStab >= 10, `駅泊の留置が入っている (${nStab}本)`);
+if (DEPOTS['王寺']) {
+    const oji = (g.fleet.poolAt('王寺') || []).length;
+    check(oji >= 10, `王寺派出所の電留線で夜を明かす編成がある (${oji}本)`);
+}
 console.log(fails.length ? `\n不合格 ${fails.length}件` : '\nすべて合格');
 if (fails.length && typeof process !== 'undefined') process.exitCode = 1;
