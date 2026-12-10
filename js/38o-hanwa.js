@@ -575,6 +575,10 @@ Spawner.prototype.hanwaSlotsOf = function (day) {
     const thinned = list.filter(sl => {
         if (sl.exp && cnt[sl.kind] !== undefined) return (++cnt[sl.kind]) % HANWA_EXPRESS_THIN !== 0;
         if (sl.type !== "普通" || (sl.kind !== "tn" && sl.kind !== "hn")) return true;
+        /* ★朝夕のラッシュ (6〜9時台・16時半〜20時台) の普通は間引かず時刻表どおり (2026-12 利用者の指摘
+             「阪和線の本数は時刻表通りか。特にラッシュ時間帯」。間引きで 6時台 6→2本・8時台 6→2本・18時台 4→2本になっていた) */
+        const hh = ((sl.ref % 86400) / 3600);
+        if ((hh >= 6 && hh < 10) || (hh >= 16.5 && hh < 21)) return true;
         cnt[sl.kind]++;
         return cnt[sl.kind] % HANWA_LOCAL_THIN !== 0;
     });
