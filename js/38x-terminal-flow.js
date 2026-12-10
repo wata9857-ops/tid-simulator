@@ -152,3 +152,109 @@ function tfReleaseIdle(g) {
         try { tfUpdate(this.game); tfReleaseIdle(this.game); } catch (e) { /* 整理に失敗しても運転は続ける */ }
     };
 })();
+
+/* ------------------------------------------------------------------ 大和路線の普通の待避 (2026-12 利用者の指摘「大和路線の普通の待避駅で大渋滞」)
+   阪和線の普通の待避の決まり (js/38o-hanwa.js の hanwaLocalYieldTo) を大和路線にも使う。本線用の待避・続行間隔の判定は通さない。
+   (1) すぐ後ろが快速 (大和路快速・区間快速・快速) で、次の待避駅までに追いつかれる見込みのときだけ待つ。追いつかれなければすぐ出る
+   (2) すぐ後ろが普通 … その普通が快速を待っていれば、その快速で (1) を見る。向かって来ているだけならすぐ出る
+   (3) この駅で2本以上に抜かれたら、快速が1つ手前の閉塞か同じ駅に居るときだけ待つ
+   待ちの上限は 12分 (遅れを広げない)。見るのは閉塞の空き・信号の故障・見合わせだけ */
+const YJ_OVERTAKE_STATIONS = ["天王寺", "平野", "久宝寺", "柏原", "王寺", "奈良"];
+const YJ_LOCAL_WAIT_MAX = 12 * 60;
+function yjIsLocal(t) { return !!t && t.type === "普通" && isYamatojiTrack(t.trackId); }
+function yjIdxOf(name) { return lineStationIdx("yamatoji", name); }
+function yjHereOf(t) {
+    const b = t && (t.game.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
+    return b && isRealStationBlock(b) ? blockStationName(b) : "";
+}
+function yjNextOvertakeIdx(t) {
+    const U = UNITS_PER_STATION, here = Math.floor(t.currBlockIndex / U);
+    let best = -1;
+    YJ_OVERTAKE_STATIONS.forEach(n => {
+        const i = yjIdxOf(n);
+        if (i === undefined || (i - here) * t.dir <= 0) return;
+        if (best < 0 || (i - best) * t.dir < 0) best = i;
+    });
+    return best < 0 ? -1 : best * U;
+}
+function yjEtaTo(o, idx) {
+    const U = UNITS_PER_STATION, run = BLOCK_RUN_SEC[o.type] || BLOCK_RUN_SEC["普通"];
+    const n = (idx - o.currBlockIndex) * o.dir;
+    if (n <= 0) return 0;
+    let sec = n * run + ((o.state === "stopped" || o.state === "holding" || o.state === "waiting_start") ? Math.max(0, o.timer) : 0);
+    for (let i = o.currBlockIndex + o.dir; (idx - i) * o.dir > 0; i += o.dir) {
+        if (i % U) continue;
+        const b = (o.game.trackMgr.blocks[o.trackId] || [])[i];
+        if (b && isRealStationBlock(b) && yjShouldStop(o, blockStationName(b))) sec += 40;
+    }
+    return sec;
+}
+function yjIsHigher(o, t) { return o.type !== "普通" && o.type !== "貨物" && o.type !== "回送" && o.getPriority() > t.getPriority(); }
+function yjLocalYieldTo(t) {
+    const nxt = yjNextOvertakeIdx(t);
+    if (nxt < 0) return null;
+    const blks = t.game.trackMgr.blocks[t.trackId];
+    if ((t._yjPassed || 0) >= 2) {
+        for (const k of [0, 1]) {
+            const b = blks[t.currBlockIndex - t.dir * k];
+            const e = b && b.lanes.find(o => o && o !== t && o.dir === t.dir && o.state !== "finished" && yjIsHigher(o, t) &&
+                                             !(k === 0 && o.hasDeparted && o.state === "running"));
+            if (e) return e;
+        }
+        return null;
+    }
+    const f = hanwaFollower(t);
+    if (!f) return null;
+    let e = f.train;
+    if (!yjIsHigher(e, t)) {
+        if (!(e.type === "普通" && e._yjYield && e._yjWaitFor && e._yjWaitFor.state !== "finished")) return null;
+        e = e._yjWaitFor;
+        if (e.trackId !== t.trackId || (e.currBlockIndex - t.currBlockIndex) * t.dir > 0) return null;
+    }
+    // 優等が動けずにいる (2分以上) なら待たない (待つと詰まりが後ろへ伸びる)
+    if ((e.stuckTime || 0) >= 120) return null;
+    return yjEtaTo(e, nxt) <= yjEtaTo(t, nxt) + (BLOCK_RUN_SEC[e.type] || 40) ? e : null;
+}
+function yjCountPassed(t, here) {
+    if (t._yjAt !== here) { t._yjAt = here; t._yjPassed = 0; t._yjWait = 0; t._yjSeen = []; }
+    const my = t.currBlockIndex;
+    (t._yjSeen || []).forEach(o => { if (o.trackId === t.trackId && (o.currBlockIndex - my) * t.dir > 0) t._yjPassed++; });
+    const blks = t.game.trackMgr.blocks[t.trackId], seen = [];
+    for (let k = 0; k <= UNITS_PER_STATION * 3; k++) {
+        const b = blks[my - t.dir * k];
+        if (!b) break;
+        b.lanes.forEach(o => { if (o && o !== t && o.dir === t.dir && yjIsHigher(o, t)) seen.push(o); });
+    }
+    t._yjSeen = seen;
+}
+(function () {
+    const prev = Train.prototype.checkHold;
+    Train.prototype.checkHold = function (isStarting) {
+        if (typeof globalThis !== "undefined" && globalThis.__TF_OFF) return prev.call(this, isStarting);
+        const blks = this.game.trackMgr.blocks[this.trackId];
+        const here = yjIsLocal(this) && blks ? yjHereOf(this) : "";
+        if (!here || here === this.dest || this.turnbackTrack || this.workStops || this.trackReservation || !this.hasDeparted ||
+            !(this.state === "stopped" || this.state === "holding" || this.state === "waiting_start")) {
+            if (this._yjYield) { this._yjYield = false; this._yjWaitFor = null; }
+            return prev.call(this, isStarting);
+        }
+        const nextIdx = this.currBlockIndex + this.dir, nextBlk = blks[nextIdx];
+        if (!nextBlk || nextBlk.x === -1000) { this._yjYield = false; return prev.call(this, isStarting); }
+        this._routineHold = false;
+        if (this.game.signals && this.game.signals.hasFault(this.trackId, nextIdx)) { this.signalAspect = "R"; return true; }
+        if (this.game.trackMgr.isSuspended(this.trackId, nextIdx, this)) return true;
+        yjCountPassed(this, here);
+        let e = null;
+        if (YJ_OVERTAKE_STATIONS.indexOf(here) >= 0 && (this._yjWait || 0) < YJ_LOCAL_WAIT_MAX) e = yjLocalYieldTo(this);
+        this._yjYield = !!e; this._yjWaitFor = e;
+        if (e) {
+            this._yjWait = (this._yjWait || 0) + CONFIG.TICK_SEC;
+            this._routineHold = true;
+            return true;
+        }
+        // 線路の移り目 (天王寺・久宝寺など) は移る先の閉塞で見る
+        const jt = blks[this.currBlockIndex] && lineJunctionTrack(this.trackId, blks[this.currBlockIndex].stationIdx, this.dest);
+        if (jt && jt !== this.trackId) return prev.call(this, isStarting);
+        return this.findFreeLane(nextBlk) < 0;
+    };
+})();
