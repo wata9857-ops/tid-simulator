@@ -709,6 +709,17 @@ function hanwaVehicles(g, start, type, trackId, dest, name, cars) {
             if (add) vs.push(add[0]);
         } catch (e) { /* 足せなければ 4両のまま */ }
     }
+    /* 8両 (関空快速・紀州路快速。日根野で分割する) を頼んだのに 6両1本が来たら、同じ所の 4両を2本に替える
+       (6両1本では日根野で分割できず、紀州路快速が出なかった。2026-12) */
+    if (cars === 8 && type !== "特急" && vs.length === 1 && vs[0].cars !== 4 && vs[0].cars !== 8) {
+        try {
+            const prof = g.fleet.profileFor(start, type, trackId, dest, name);
+            const a = g.fleet.findOne(fleetHomeOf(from), prof, 4, vs, true, true, true);
+            const b = a && g.fleet.findOne(fleetHomeOf(from), prof, 4, [a[0]], true, true);
+            if (a && b) { g.fleet.release(from, vs); vs = [a[0], b[0]]; }
+            else if (a) g.fleet.release(a[1], [a[0]]);
+        } catch (e) { /* 6両のまま */ }
+    }
     return vs;
 }
 /** 列車を出す。出せたらその列車 (留置場で出区を待つ列車を含む) */
@@ -826,7 +837,20 @@ function hanwaTurnBack(t) {
         }
         if (st !== "天王寺" || tid !== "LoopW_Down") return false;
         const up = yjLoopUpTrack();
-        const s = sp.hanwaNextSlot(["loop"], 2 * 60, 25 * 60);
+        let s = sp.hanwaNextSlot(["loop"], 2 * 60, 25 * 60);
+        /* 25分以内に枠が無くても、45分以内の枠を受け持つ列車がほかに居ない (外回りで天王寺へ向かう関空・紀州路快速が
+           足りない) なら、引上線が空いていれば引上線で待ってその枠を受け持つ (森ノ宮支所へ入れると、その枠は
+           天王寺の阪和線ホームから出す受け皿頼みになっていた。2026-12) */
+        if (!s && sidingOccupancy(g, "天王寺 環状線").some(x => x === null)) {
+            const later = sp.hanwaNextSlot(["loop"], 25 * 60, 45 * 60);
+            if (later) {
+                const pending = g.trains.filter(o => o !== t && o.state !== "finished" && /^Loop/.test(o.trackId || "") &&
+                                                     o.dest === "天王寺" && (o.hanwaLoopUp || o.hanwaKind)).length;
+                const open = hanwaAllSlots(sp).filter(x => x.kind === "loop" && !x.done && !hanwaHolder(x) &&
+                                                         hanwaSlotAt(x) >= now && hanwaSlotAt(x) <= hanwaSlotAt(later)).length;
+                if (pending < open) s = later;
+            }
+        }
         if (s && loopSwitchTrack(t, up)) {
             const old = t.trainNo;
             hanwaTake(t, s, st);
@@ -1351,7 +1375,9 @@ Spawner.prototype.hanwaSlotStep = function (ct) {
         const stab = s.holder && s.holder.state !== "finished" && s.holder.hanwaStable && s.holder.hanwaStableSlot === s ? s.holder : null;
         if (stab && ct >= at - 900) { stab.hanwaStable = false; hanwaTake(stab, s, hanwaHere(stab)); continue; }
         if (stab) continue;
-        if (ct > at + 1800) { s.done = true; s.missed = true; hanwaNote(g, "missed", s, null); continue; }
+        /* 環状線 → 阪和線の枠 (loop) の at は天王寺12番を出る時刻 (ref の 40分あまり前)。at+30分で見切ると、
+           天王寺の阪和線ホームから出す最後の受け皿 (ref の 3分前) より先に見切ってしまい、受け皿が1回も動かなかった */
+        if (ct > (s.kind === "loop" ? Math.max(at + 1800, s.ref + 300) : at + 1800)) { s.done = true; s.missed = true; hanwaNote(g, "missed", s, null); continue; }
         if (ct < s.nextTry) continue;
         /* 普通の待ちが始発駅まで及んでいれば、その普通は出さない (利用者の指定 2026-12。非常時も同じ) */
         if (s.type === "普通" && (s.kind === "tn" || s.kind === "hn") && ct >= at - 240 && hanwaLocalOriginBlocked(g, s.kind)) {
@@ -1786,7 +1812,11 @@ function hanwaLocalOriginBlocked(g, kind) {
 (function () {
     const prev = OperationsManager.prototype.fixIllegalStock;
     OperationsManager.prototype.fixIllegalStock = function (t) {
-        if (t && (t.hanwaKind || t.hanwaLoopUp || t.hanwaFinalDest) && /^Loop/.test(t.trackId || "") &&
+        /* ★天王寺の環状線の引上線 (Sid_TennojiLoop。js/38n-loop.js の loopTennojiSidingWait) で枠の時刻を待つあいだも同じ。
+             以前は引上線に入ったとたん「行先 西九条は 323系の運用」として天王寺止まりに縮められ、ホームへ戻ると
+             天王寺で終点扱いになって枠を手放し、朝の関空・紀州路快速 (天王寺発) が 1時間に 0〜1本になっていた (2026-12) */
+        const tid = (t && t.sidingBack && isSidingTrack(t.trackId || "")) ? (t.sidingBack.trackId || "") : (t && t.trackId) || "";
+        if (t && (t.hanwaKind || t.hanwaLoopUp || t.hanwaFinalDest) && /^Loop/.test(tid) &&
             (t.vehicles || []).every(v => v.group === "HINENO")) return false;
         return prev.apply(this, arguments);
     };
