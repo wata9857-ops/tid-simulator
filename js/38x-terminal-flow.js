@@ -26,7 +26,27 @@
         ホームに残っていた)。
      7. 駅泊・留置の列車 (朝の枠を待つ)、引上線へ入る列車、抑止・運転整理の列車には手を出さない。
 */
-const TF_STATIONS = ["天王寺"];
+/* 天王寺だけでなく、新線の終点・折り返し駅すべてで同じ整理をする (2026-12 利用者の指摘「王寺の見合わせの復旧後、柏原あたりで大渋滞」) */
+const TF_STATIONS = ["天王寺", "王寺", "奈良", "JR難波", "柏原", "久宝寺", "平野", "木津", "和歌山", "日根野", "関西空港", "鳳",
+                     "京橋", "西九条", "桜島", "放出", "新大阪"];
+/* 見合わせが解けたあと (復旧後) の整理。区間が開くと止まっていた列車が一斉に動き出し、終点・折り返し駅のホームが埋まって
+   手前に数珠つなぎができる。解けてから TF_RECOVER_SEC のあいだは、その線区の駅の圧力を TF_RECOVER_BOOST だけ高く見て、
+   ホームの列車を早めに (着いた順に) 出し、ホームを空け続ける */
+const TF_RECOVER_SEC = 40 * 60;
+const TF_RECOVER_BOOST = 3;
+function tfLineOf(tid) { const m = /^([A-Za-z]+)_/.exec(tid || ""); return m ? m[1] : ""; }
+function tfTrackRecovery(g) {
+    const now = g.currentTime;
+    const cur = new Set((g.trackMgr.manualSuspensions || []).map(r => tfLineOf(r.trackId)).filter(Boolean));
+    g._tfSusp = g._tfSusp || new Set();
+    g._tfRecover = g._tfRecover || {};
+    g._tfSusp.forEach(line => { if (!cur.has(line)) g._tfRecover[line] = now + TF_RECOVER_SEC; });
+    g._tfSusp = cur;
+}
+function tfRecoverBoost(g, t) {
+    const until = g._tfRecover && g._tfRecover[tfLineOf(t.trackId)];
+    return until && g.currentTime < until ? TF_RECOVER_BOOST : 0;
+}
 const TF_LOOKAHEAD = 8;           // 手前を見るブロック数
 const TF_SLOW_SEC = 20;           // これ以上止まっている列車を「詰まっている」と数える
 const TF_MIN_DWELL = 60;          // ふだんの最小の停車 [秒]
@@ -74,7 +94,7 @@ function tfUpdate(g) {
     if (typeof globalThis !== "undefined" && globalThis.__TF_OFF) return;
     const now = g.currentTime;
     for (const st of TF_STATIONS) {
-        let q = null;
+        let qBase = null;
         for (const t of g.trains) {
             if (!t || t.state !== "waiting_start" || !(t.timer > 0)) { if (t && t._tfSt && t.state !== "waiting_start") t._tfSt = null; continue; }
             if (tfStationOf(g, t) !== st) { t._tfSt = null; continue; }
@@ -84,7 +104,8 @@ function tfUpdate(g) {
                 if (t._tfSt !== st) { t._tfArr = now; t._tfNoted = false; }
                 t._tfSt = st; t._tfDue = now + t.timer;
             }
-            if (q === null) q = tfPressure(g, st);
+            if (qBase === null) qBase = tfPressure(g, st);
+            const q = qBase + tfRecoverBoost(g, t);
             const late = (t.delayTime || 0) >= 60;
             const minDwell = (late && t._tfDue - t._tfArr <= 180) ? TF_MIN_DWELL_LATE : TF_MIN_DWELL;
             const slot = tfHasSlot(t);
@@ -93,7 +114,7 @@ function tfUpdate(g) {
             let early = slot ? Math.max(tfEarlySec(q), behind ? 60 : 0) : (q > 0 ? Infinity : 0);
             if (q >= 3) early = Infinity;                               // 優劣なし: 最小の停車を取ったら出す
             // もう無理: 阪和線ホームで発車まで5分以上ある列車は鳳へ回送
-            if (q >= 5 && t.timer > 300 && /^Hanwa_/.test(t.trackId) && !t._tfOut && typeof hanwaToDepot === "function" &&
+            if (st === "天王寺" && q >= 5 && t.timer > 300 && /^Hanwa_/.test(t.trackId) && !t._tfOut && typeof hanwaToDepot === "function" &&
                 now - t._tfArr >= TF_MIN_DWELL) {
                 t._tfOut = true;
                 if (hanwaToDepot(t, st, "鳳")) {
@@ -149,7 +170,7 @@ function tfReleaseIdle(g) {
     const baseUpd = OperationsManager.prototype.update;
     OperationsManager.prototype.update = function (ct) {
         baseUpd.call(this, ct);
-        try { tfUpdate(this.game); tfReleaseIdle(this.game); } catch (e) { /* 整理に失敗しても運転は続ける */ }
+        try { tfTrackRecovery(this.game); tfUpdate(this.game); tfReleaseIdle(this.game); } catch (e) { /* 整理に失敗しても運転は続ける */ }
     };
 })();
 
@@ -227,34 +248,25 @@ function yjCountPassed(t, here) {
     }
     t._yjSeen = seen;
 }
+/* 本来の判定 (続行間隔・信号・番線) はそのまま通し、ふだんの待避 (_routineHold) で止めるときだけ上の決まりで見直す。
+   ★本来の判定を丸ごと置き換えると、続行間隔を見なくなって駅間で詰まった (1日の延べの停止 2040 → 4341分) */
 (function () {
     const prev = Train.prototype.checkHold;
     Train.prototype.checkHold = function (isStarting) {
-        if (typeof globalThis !== "undefined" && globalThis.__TF_OFF) return prev.call(this, isStarting);
-        const blks = this.game.trackMgr.blocks[this.trackId];
-        const here = yjIsLocal(this) && blks ? yjHereOf(this) : "";
-        if (!here || here === this.dest || this.turnbackTrack || this.workStops || this.trackReservation || !this.hasDeparted ||
-            !(this.state === "stopped" || this.state === "holding" || this.state === "waiting_start")) {
-            if (this._yjYield) { this._yjYield = false; this._yjWaitFor = null; }
-            return prev.call(this, isStarting);
-        }
-        const nextIdx = this.currBlockIndex + this.dir, nextBlk = blks[nextIdx];
-        if (!nextBlk || nextBlk.x === -1000) { this._yjYield = false; return prev.call(this, isStarting); }
-        this._routineHold = false;
-        if (this.game.signals && this.game.signals.hasFault(this.trackId, nextIdx)) { this.signalAspect = "R"; return true; }
-        if (this.game.trackMgr.isSuspended(this.trackId, nextIdx, this)) return true;
+        const held = prev.call(this, isStarting);
+        if (!held || !this._routineHold || (typeof globalThis !== "undefined" && globalThis.__TF_OFF)) return held;
+        if (!yjIsLocal(this) || !this.hasDeparted || this.workStops || this.turnbackTrack || this.trackReservation) return held;
+        const here = yjHereOf(this);
+        if (!here || here === this.dest || YJ_OVERTAKE_STATIONS.indexOf(here) < 0) return held;
+        const blks = this.game.trackMgr.blocks[this.trackId], nextBlk = blks && blks[this.currBlockIndex + this.dir];
+        if (!nextBlk || nextBlk.x === -1000 || this.findFreeLane(nextBlk) < 0) return held;
+        // 次の2閉塞も空いているときだけ (前の列車に詰め寄らない)
+        const n2 = blks[this.currBlockIndex + this.dir * 2];
+        if (n2 && n2.lanes.some(x => x && x !== this)) return held;
         yjCountPassed(this, here);
-        let e = null;
-        if (YJ_OVERTAKE_STATIONS.indexOf(here) >= 0 && (this._yjWait || 0) < YJ_LOCAL_WAIT_MAX) e = yjLocalYieldTo(this);
+        this._yjWait = (this._yjWait || 0) + CONFIG.TICK_SEC;
+        const e = this._yjWait < YJ_LOCAL_WAIT_MAX ? yjLocalYieldTo(this) : null;
         this._yjYield = !!e; this._yjWaitFor = e;
-        if (e) {
-            this._yjWait = (this._yjWait || 0) + CONFIG.TICK_SEC;
-            this._routineHold = true;
-            return true;
-        }
-        // 線路の移り目 (天王寺・久宝寺など) は移る先の閉塞で見る
-        const jt = blks[this.currBlockIndex] && lineJunctionTrack(this.trackId, blks[this.currBlockIndex].stationIdx, this.dest);
-        if (jt && jt !== this.trackId) return prev.call(this, isStarting);
-        return this.findFreeLane(nextBlk) < 0;
+        return e ? held : false;
     };
 })();
