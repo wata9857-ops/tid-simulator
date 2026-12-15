@@ -165,6 +165,8 @@ const CC_FAMILY = {
     tentetsu:    { label: "転てつ器の故障", unknown: 0.25, depts: ["signal", "facility"], vehicle: "異常なし" },
     gaibu:       { label: "外部要因",     unknown: 0.25, depts: ["police", "facility"], vehicle: "異常なし" }
 };
+/* 赤い緊急に上げる事象の種類 */
+const CC_SEVERE = ["jinshin", "fumikiri"];
 const CC_FAMILY_DEFAULT = { label: "輸送障害", unknown: 0.25, depts: ["facility"], vehicle: "点検中" };
 
 /* 関係箇所の現場の進み (r … 障害の進み具合)。文の {p} は場所 */
@@ -364,7 +366,14 @@ class CommandCenter {
      */
     push(m) {
         const now = this.now();
-        const ch = CC_CH[m.ch] ? m.ch : "routine";
+        let ch = CC_CH[m.ch] ? m.ch : "routine";
+        /* ★赤い緊急 (緊急列車無線・緊急全体連絡) は、人身事故・踏切事故・防護無線・地震だけ (利用者の指摘 2026-12:
+             飛来物・車両故障などで赤い帯が出るのはうっとうしい)。ほかは個別列車無線・全体連絡に回す。 */
+        if (ch === "emg" || ch === "alert") {
+            const ev = m.ev ? this.events.find(e => e.id === m.ev) : null;
+            const severe = (ev && CC_SEVERE.indexOf(ev.family) >= 0) || /防護無線|地震/.test((m.kind || "") + (m.title || ""));
+            if (!severe) ch = ch === "emg" ? "indiv" : "notice";
+        }
         if (m.key) {
             const old = this.byKey[m.key];
             if (old && now - old.lastAt <= (m.merge || CC_ROUTINE_MERGE) && CC_CH[old.ch].rank >= CC_CH[ch].rank) {
@@ -393,17 +402,28 @@ class CommandCenter {
     }
 
     /** 列車無線の記録 (TrainRadio.add) を分類して積む */
+    /** 始まったばかりの輸送障害の事象がまだ無ければ作る (第一報の交信と結びつけるため) */
+    ensureEvents() {
+        const g = this.game;
+        if (!this.host() || !g.incidents) return;
+        if (g.incidents.active.some(inc => !this.events.some(e => e.incId === inc.id))) this.syncEvents();
+    }
     fromRadio(t, rec) {
         if (this._own || !rec) return;
+        this.ensureEvents();
         const k = rec.kind || "", lv = rec.level || "info", src = rec.src || "";
         let ch = "indiv", key = null, merge = 0;
         const ev = this.eventForTrain(t);
+        /* ★緊急列車無線に入れるのは、実際の輸送障害 (game.incidents) の当該列車の交信と防護無線だけ。
+             輸送障害として扱っていない日常の連絡 (線路支障・落とし物・ホームの非常ボタンなど) は、
+             重要度が高くても個別列車無線にする (利用者の指摘 2026-12)。 */
+        const ownInc = this.events.find(e => e.kind === "incident" && e.phase !== "終結" && e.inc && e.inc.train === t &&
+                                             this.game.incidents && this.game.incidents.active.indexOf(e.inc) >= 0);
         if (/輸送障害/.test(k)) ch = "emg";
         else if (k === "防護無線") { ch = "emg"; key = "radio:" + (ev ? ev.id : ""); merge = 3600; }
         else if (k === "見合わせ") { ch = "indiv"; key = "susp:" + (ev ? ev.id : ccLineKey(t.trackId)); merge = 3600; }
-        else if (k === "指令連絡") ch = lv === "critical" ? "emg" : "indiv";
         else if (k === "照会") { ch = "routine"; key = "inq:" + rec.title; }
-        else if (lv === "critical") ch = "emg";
+        else if (lv === "critical") ch = ownInc ? "emg" : "indiv";
         else if (lv === "info" && /現場/.test(src)) { ch = "routine"; key = "field:" + k + ":" + (rec.line || ""); }
         else if (/自動/.test(src)) { key = "auto:" + k + ":" + (ev ? ev.id : rec.line || ""); merge = 600; }
         const title = key && /^(susp|radio):/.test(key)
@@ -416,12 +436,14 @@ class CommandCenter {
     /** 全体連絡・関係箇所の交信 (RadioDesk.bc) を分類して積む */
     fromBroadcast(rec) {
         if (this._own || !rec) return;
+        this.ensureEvents();
         let ch;
+        const ev = this.events.find(e => e.incId && rec.group === e.incId) || null;
+        // 緊急全体連絡は、実際の輸送障害の第1報・防護無線・地震だけ
         if (rec.scope !== "全体") ch = "liaison";
         else if (/解除|再開|終了/.test(rec.kind)) ch = "notice";
-        else if (rec.level === "critical" || /第1報|地震 \(緊急|防護無線/.test(rec.kind)) ch = "alert";
+        else if ((ev && rec.level === "critical") || /第1報|地震 \(緊急|防護無線/.test(rec.kind)) ch = "alert";
         else ch = "notice";
-        const ev = this.events.find(e => e.incId && rec.group === e.incId) || null;
         this.push({ ch: ch, kind: rec.kind, title: rec.title, text: (rec.lines[0] || {}).text || "", level: rec.level,
                     src: rec.src, line: rec.line, ev: ev ? ev.id : null, rec: rec });
     }
@@ -464,6 +486,7 @@ class CommandCenter {
      * 最初の行で記録を作り、あとの行は時刻が来たら同じ記録に足す。
      */
     talk(o) {
+        if ((o.ch === "emg" || o.ch === "alert") && !o.ev) o.ch = o.ch === "emg" ? "indiv" : "notice";
         const st = { o: o, at0: this.now(), idx: 0, rec: null, item: null };
         this.talks.push(st);
         this.stats.talks++;
@@ -676,6 +699,10 @@ class CommandCenter {
     setPolicy(ev, topic, status, text, reason, by, opt) {
         const cur = ev.policy[topic];
         if (cur && cur.text === text && cur.status === status) return cur;
+        /* 数 (本数・分) が変わっただけなら方針は変わっていない。中身をその場で書き換え、訂正の連絡は出さない
+           (以前は「折返し 3本 → 4本」のたびに訂正の全体連絡が出て、1つの事象で何十回も訂正していた) */
+        const norm = (x) => String(x).replace(/[0-9０-９]+/g, "#");
+        if (cur && cur.status === status && norm(cur.text) === norm(text)) { cur.text = text; cur.reason = reason || cur.reason; return cur; }
         const o = opt || {};
         const changed = !!(cur && (cur.status === "決定" || cur.status === "実施") && cur.text !== text && status !== "完了");
         const p = { topic: topic, status: changed && status === "決定" ? "変更" : status, text: text, reason: reason || "", by: by || "指令",
@@ -758,26 +785,34 @@ class CommandCenter {
             const cars = ccCars(t);
             const pas = ccCarries(t);
             const sev = ccH("sev:" + inc.id);
+            const sc = ccScene(g, t);
+            const seed = ev.id + t.trainNo;
+            const famKey = (k) => CC_PHR[k + ":" + ev.family] ? k + ":" + ev.family : k + ":*";
+            const objs = ["自転車", "倒木の枝", "置き石のような石", "段ボール", "鉄製の板", "シカ"];
+            const pv = { no: t.trainNo, pos: ev.posText, name: ev.name, radio: inc.type.radio ? "防護無線を発報しました。" : "",
+                         car: 1 + Math.floor(ccH(seed + "car") * cars), obj: ccPick(seed + "obj", objs), who: crew };
+            const inside = ccP("inside", seed, { pas: pas, load: ccLoadText(load) + (sc.rush ? "、通勤のお客様で混み合っています" : ""),
+                                                 inj: ccP(famKey("inj"), seed, pv) });
+            const hvacTxt = !pas ? "" : (fam.noPower ? `停電のため${ccHvac()}が止まっています。車内の温度に注意します。` : `${ccHvac()}は正常です。`);
             const steps = [
-                { s: 0, role: "crew", who: crew, text: `指令、こちら ${crew}です。状況を報告します。停止位置は${ev.posText}、${t.dir === 1 ? "上り方向" : "下り方向"}に向いて停車しています。` +
-                    `${ev.name}${ev.scenario ? " (" + ev.scenario + ")" : ""}です。${inc.type.radio ? "防護無線を発報しました。" : ""}どうぞ。` },
-                { s: 15, role: "cmd", who: "指令", text: `${crew}、${RADIO_CENTER}です。了解。車両の状態と車内の状況を知らせてください。${fam.evac ? "負傷者の有無も確認してください。" : ""}どうぞ。` },
-                { s: 75, role: "crew", who: crew, text: `${crew}です。車両は${cars}両、${fam.vehicle}。` +
-                    (pas ? `車内は${ccLoadText(load)}。${ev.family === "kyubyonin" ? "急病のお客様は車掌が付き添っています。" : (sev < 0.15 ? "車内で転倒されたお客様が1名、軽傷の模様です。" : "車内のお客様に負傷はありません。")}` +
-                           `${ccHvac()}は正常に動作しています。` : "お客様は乗っていません。") + "どうぞ。" },
-                { s: 95, role: "cmd", who: "指令", text: `了解。${fam.depts.map(k => ccDeskName(k)).join("・")}を手配しました。現着まで、その場で待機してください。` +
-                    (pas ? "車掌は車内放送で状況の案内を続けてください。" : "") + "以上。" }
+                { s: 0, role: "crew", who: crew, text: ccP(famKey("first"), seed, pv) },
+                { s: 12, role: "cmd", who: "指令", text: ccP("confirm", seed, Object.assign({ q: ccP(famKey("q"), seed, pv) }, pv)) },
+                { s: 70, role: "crew", who: crew, text: ccP("detail", seed, { who: crew, cars: cars, veh: ccFill(ccP(famKey("veh"), seed, pv), pv),
+                                                                             inside: inside, inside2: inside.replace(/^車内は?、?/, ""), hvac: hvacTxt }) },
+                { s: 90, role: "cmd", who: "指令", text: ccP("arrange", seed, { who: crew, depts: fam.depts.map(k => ccDeskName(k)).join("・"),
+                                                                               pas: pas ? ccP("arrangePas", seed) : "" }) }
             ];
+            if (sc.wx === "雨" && ccH(seed + "wx") < 0.6) steps.push({ s: 110, role: "crew", who: crew, text: `${crew}です。雨が強いので、外に出ての確認は足元に注意して行います。` });
             this.talk({ ch: "emg", kind: "当該列車 状況報告", title: `${t.trainNo} 状況報告 (${ev.name})`, level: "critical", ev: ev, t: t, steps: steps, reNotify: true });
         }
         // 駅への事故発生の連絡
         const sts = ev.stations.slice(0, 2);
         sts.forEach((s, i) => {
+            const v = { st: s, center: RADIO_CENTER, pos: ev.posText, name: ev.name, what: sec.text ? sec.text + "で運転を見合わせます。" : "当該列車を抑止しています。" };
             this.talk({ ch: "liaison", kind: "駅への連絡", title: `${s}駅へ ${ev.name}の発生連絡`, level: "important", ev: ev, line: ev.lineName,
                 steps: [
-                    { s: 30 + i * 20, role: "cmd", who: "指令", text: `${s}駅、こちら${RADIO_CENTER}です。${ev.posText}で${ev.name}が発生しました。${sec.text ? sec.text + "で運転を見合わせます。" : "当該列車を抑止しています。"}` +
-                        "ホームの列車は発車を見合わせ、お客様への案内をお願いします。出札では振替輸送の準備を始めてください。" },
-                    { s: 55 + i * 20, role: "station", who: `${s}駅`, text: `${s}駅、了解しました。構内放送と案内表示を切り替えます。ホームの係員を増やします。` }
+                    { s: 30 + i * 20, role: "cmd", who: "指令", text: ccP("stCall", ev.id + s, v) },
+                    { s: 55 + i * 20, role: "station", who: `${s}駅`, text: ccP("stAck", ev.id + s, v) }
                 ] });
         });
     }
@@ -923,34 +958,31 @@ class CommandCenter {
     relatedRadio(ev, t, s, first) {
         const crew = (typeof radioCrewName === "function") ? radioCrewName(t) : t.trainNo + " 運転士";
         const no = t.trainNo;
-        const call = `${RADIO_CENTER}から ${no} (${(typeof radioReadNo === "function") ? radioReadNo(no) : ""}) ${crew.slice(no.length).trim()}、応答願います。どうぞ。`;
         let body, rb, ch = "indiv", level = "important";
+        const seed = ev.id + no + s.role;
+        const v = { pos: ev.posText, name: ev.name, sec: ev.sectionText || "前方区間", act: s.act.replace(/。$/, ""), who: crew };
         if (s.role === "対向" && /防護無線/.test(s.state)) {
             ch = "emg"; level = "critical";
-            body = `${ev.posText}で${ev.name}が発生しています。防護無線の発報中は停止を続けてください。解除の連絡のあと、現場付近は 15km/h 以下で注意して運転してください。`;
-            rb = "発報中は停止、解除後 現場付近 15km/h 以下";
+            body = ccP("rel:radioStop", seed, v); rb = "発報中は停止、解除後 現場付近 15キロ以下";
         } else if (s.role === "支障区間内") {
-            body = `${ev.posText}で${ev.name}が発生し、${ev.sectionText || "前方区間"}で運転を見合わせています。${s.inStation ? "当駅で抑止とします。ドアを開けたまま待機してください。" : "その場で停車し、車内の状況を知らせてください。"}`;
+            body = ccP(s.inStation ? "rel:inSpanSt" : "rel:inSpanBetween", seed, v);
             rb = s.inStation ? "当駅で抑止、ドア開けて待機" : "その場で停車、車内状況を報告";
             if (!s.inStation) { ch = "emg"; level = "critical"; }
         } else if (s.role === "後続" || s.role === "接近") {
-            body = `前方の${ev.posText}で${ev.name}が発生しています。${s.act}とします。`;
-            rb = s.act.replace(/。$/, "");
+            body = ccP("rel:follow", seed, v); rb = s.act.replace(/。$/, "");
         } else if (s.role === "対向") {
-            body = `${ev.posText}で${ev.name}が発生しています。${s.act}。`;
-            rb = s.act;
+            body = ccP("rel:opp", seed, v); rb = s.act;
         } else {
-            body = `後方の${ev.posText}で${ev.name}が発生しました。${s.act}。`;
-            rb = "運転継続、異常あれば報告";
+            body = ccP("rel:ahead", seed, v); rb = "運転継続、異状あれば報告";
         }
-        const reply = s.role === "先行" && first
-            ? `${crew}です。現場付近を通過した際、異常は認めませんでした。` : null;
+        const reply = s.role === "先行" && first ? ccP("rel:aheadReply", seed, v) : null;
+        const cv = { center: RADIO_CENTER, no: no, read: (typeof radioReadNo === "function") ? radioReadNo(no) : "", crew: crew.slice(no.length).trim(), who: crew, rb: rb };
         const steps = [
-            { s: 0, role: "cmd", who: "指令", text: call },
-            { s: 5, role: "crew", who: crew, text: `${crew}です。どうぞ。` },
+            { s: 0, role: "cmd", who: "指令", text: ccP("call", seed, cv) },
+            { s: 5, role: "crew", who: crew, text: ccP("answer", seed, cv) },
             { s: 10, role: "cmd", who: "指令", text: body + " どうぞ。" },
-            { s: 20, role: "crew", who: crew, text: `${crew}、${rb}、了解しました。` + (reply ? " " + reply : "") },
-            { s: 25, role: "cmd", who: "指令", text: "復唱よし。以上。" }
+            { s: 20, role: "crew", who: crew, text: ccP("ack", seed, cv) + (reply ? " " + reply : "") },
+            { s: 25, role: "cmd", who: "指令", text: ccP("close", seed, cv) }
         ];
         this.talk({ ch: ch, kind: `関係列車 (${s.role})`, title: `${no} ${s.role}: ${s.act}`, level: level, ev: ev, t: t, steps: steps });
     }
@@ -966,11 +998,11 @@ class CommandCenter {
             if (odesk === ev.desk) return;
             const lanes = this.stationLanes(p.at, other);
             const ok = lanes >= 2;
-            const ask = `${own}から${ccDeskName(odesk)}へ。${ev.lineName}の${ev.posText}で${ev.name}が発生し、${ev.sectionText || "当該区間"}で見合わせています。` +
-                        `${p.name}の直通列車の取り扱いについて相談します。${CC_LINE_NAMES[other] || other}から流入する列車を${p.at}駅で折り返してもらえますか。`;
-            const ans = ok
-                ? `${ccDeskName(odesk)}です。${p.at}駅は折返しに使える番線が${lanes}線あります。直通列車は${p.at}駅で打ち切り、${p.at}折返しで運転します。車両と乗務員はそのまま折り返しに入れます。`
-                : `${ccDeskName(odesk)}です。${p.at}駅で折り返せる番線は1線だけで、すべては受けられません。半数を手前の駅で折り返し、運転本数を減らして対応します。`;
+            const nIn = g.trains.filter(t => t.state !== "finished" && ccLineKey(t.trackId) === other && ccCarries(t)).length;
+            const v = { own: own, to: ccDeskName(odesk), line: ev.lineName, pos: ev.posText, name: ev.name, sec: ev.sectionText || "当該区間",
+                        pname: p.name, at: p.at, lanes: lanes, n: Math.max(1, Math.round(nIn / 6)) };
+            const ask = ccP("partnerQ", ev.id + p.at, v);
+            const ans = ccP(ok ? "partnerOk" : "partnerNg", ev.id + p.at, v);
             const lia = this.ask(ev, { to: odesk, topic: "直通運転の受け入れ", q: ask, a: ans, delay: 45 + i * 25 + Math.round(ccH(ev.id + p.at) * 60) });
             ev.f["partner:" + p.at] = lia.id;
         });
@@ -978,19 +1010,19 @@ class CommandCenter {
         if (this.onFreightRoute(ev)) {
             const nFr = g.trains.filter(t => ccIsFreight(t) && t.state !== "finished" && ccLineKey(t.trackId) === ev.lineKey).length;
             this.ask(ev, { to: "freight", topic: "貨物列車の扱い",
-                q: `${own}から JR貨物指令へ。${ev.lineName}の${ev.posText}で${ev.name}、${ev.sectionText || "当該区間"}は運転見合わせです。走行中の貨物列車 ${nFr}本は待避線のある駅で抑止します。ターミナルからの発車も当面見合わせてください。`,
-                a: `JR貨物指令です。了解しました。各ターミナルの発車を抑止します。抑止が1時間を超える列車は運休を含めて検討します。再開の見込みが出たら知らせてください。`,
+                q: ccP("freightQ", ev.id, { own: own, line: ev.lineName, pos: ev.posText, name: ev.name, sec: ev.sectionText || "当該区間", n: nFr }),
+                a: ccP("freightA", ev.id),
                 delay: 60 + Math.round(ccH("fr" + ev.id) * 50) });
         }
         // 車両指令・乗務員指令 (見合わせのときだけ)
         if (inc.suspensions && inc.suspensions.length) {
             this.ask(ev, { to: "rolling", topic: "車両運用",
-                q: `指令から車両指令へ。${ev.lineName}で見合わせ中です。折返し運転に入ると入区の予定が変わります。予備車の状況を知らせてください。`,
-                a: () => `車両指令です。予備車は ${this.spareText()}。折返しで余る編成は最寄りの車両所へ入れ、翌朝の出区に合わせて送り込みます。`,
+                q: ccP("rollingQ", ev.id, { line: ev.lineName, name: ev.name }),
+                a: () => ccP("rollingA", ev.id, { spare: this.spareText(), depot: ev.stations[0] || "最寄り" }),
                 delay: 120 + Math.round(ccH("rv" + ev.id) * 60) });
             this.ask(ev, { to: "crew", topic: "乗務員運用",
-                q: `指令から乗務員指令へ。${ev.lineName}で見合わせ中です。抑止中の列車の乗務員の交代時刻が過ぎるおそれがあります。交代の手配をお願いします。`,
-                a: () => `乗務員指令です。抑止の長い列車は、${ev.stations.slice(0, 2).join("・") || "最寄りの駅"}で交代させます。交代要員を${ev.stations[0] || "駅"}へ向かわせます。`,
+                q: ccP("crewQ", ev.id, { line: ev.lineName, name: ev.name }),
+                a: () => ccP("crewA", ev.id, { st: ev.stations.slice(0, 2).join("・") || "最寄りの駅" }),
                 delay: 150 + Math.round(ccH("cr" + ev.id) * 90) });
         }
     }
@@ -1014,13 +1046,13 @@ class CommandCenter {
             if (l.done || !l.talk || !l.talk.rec) return;
             if (!l.rechecked && (l.answerAt - l.at) > 90 && now >= l.recheckAt && now < l.answerAt) {
                 l.rechecked = true;
-                rl.append(l.talk.rec, [{ role: "cmd", who: "指令", text: `${l.who}、先ほどの「${l.topic}」の件、回答はまだでしょうか。再確認します。` },
-                                       { role: "other", who: l.who, text: `${l.who}です。いま確認中です。まもなく回答します。` }]);
+                rl.append(l.talk.rec, [{ role: "cmd", who: "指令", text: ccP("recheck", l.id, { who: l.who, topic: l.topic }) },
+                                       { role: "other", who: l.who, text: ccP("recheckA", l.id, { who: l.who }) }]);
             }
             if (now >= l.answerAt) {
                 l.done = true;
                 const a = typeof l.a === "function" ? l.a() : l.a;
-                rl.append(l.talk.rec, [{ role: "other", who: l.who, text: a }, { role: "cmd", who: "指令", text: "指令了解。よろしくお願いします。" }]);
+                rl.append(l.talk.rec, [{ role: "other", who: l.who, text: a }, { role: "cmd", who: "指令", text: ccP("relay_ok", l.id) + "よろしくお願いします。" }]);
                 if (l.talk.item) l.talk.item.lastAt = now;
                 const ev = this.events.find(e => e.id === l.ev);
                 if (ev) this.evLog(ev, `${l.who}から回答: ${l.topic}`, "liaison");
@@ -1404,8 +1436,7 @@ class CommandCenter {
                 steps: [
                     { s: 0, role: "cmd", who: "指令", text: `${RADIO_CENTER}から ${t.trainNo} 機関士、応答願います。どうぞ。` },
                     { s: 5, role: "crew", who: crew, text: `${crew}です。どうぞ。` },
-                    { s: 10, role: "cmd", who: "指令", text: `前方の${ev.posText}で${ev.name}、${ev.sectionText || "当該区間"}は運転見合わせです。${t.trainNo} は ${pick}駅の待避線に入れて抑止します。` +
-                        (skipped.length ? `手前の${skipped.join("・")}は有効長が足りないため使いません。` : "") + "どうぞ。" },
+                    { s: 10, role: "cmd", who: "指令", text: ccP("freightHold", t.trainNo + ev.id, { pos: ev.posText, name: ev.name, sec: ev.sectionText || "当該区間", no: t.trainNo, st: pick, skip: skipped.length ? `手前の${skipped.join("・")}は有効長が足りないため使いません。` : "" }) + "どうぞ。" },
                     { s: 20, role: "crew", who: crew, text: `${crew}、${pick}駅 待避線で抑止、了解しました。` },
                     { s: 25, role: "cmd", who: "指令", text: "復唱よし。以上。" }
                 ] });
@@ -1601,7 +1632,7 @@ class CommandCenter {
             if (A && ccCarries(A)) {
                 const cond = (typeof radioCrewName === "function") ? radioCrewName(A, "conductor") : A.trainNo + " 車掌";
                 this.talk({ ch: "indiv", kind: "接続の案内", title: `${A.trainNo} 車掌へ: ${c.st}での接続 見送り`, level: "info", t: A,
-                    steps: [{ s: 0, role: "cmd", who: "指令", text: `${cond}、こちら${RADIO_CENTER}。${c.st}駅での ${c.bNo} への接続はとれません。${CC_LINE_NAMES[c.to] || ""}方面のお客様には後続の列車を案内してください。どうぞ。` },
+                    steps: [{ s: 0, role: "cmd", who: "指令", text: `${cond}、指令です。` + ccP("connSkip", c.id, { st: c.st, bno: c.bNo, to: CC_LINE_NAMES[c.to] || "" }) + " どうぞ。" },
                             { s: 8, role: "conductor", who: cond, text: `${cond}、${c.st}駅 ${c.bNo} 接続なし、後続を案内、了解しました。` }] });
             }
             return `${c.st}: ${c.bNo} は接続を見送ります。`;
@@ -1619,7 +1650,7 @@ class CommandCenter {
             steps: [
                 { s: 0, role: "cmd", who: "指令", text: `${RADIO_CENTER}から ${B.trainNo} 運転士、応答願います。どうぞ。` },
                 { s: 5, role: "crew", who: crew, text: `${crew}です。どうぞ。` },
-                { s: 10, role: "cmd", who: "指令", text: `${B.trainNo} は、${c.st}駅で ${CC_LINE_NAMES[c.from] || ""} ${c.aNo} の接続をとります。${c.aNo} の到着後、乗換のお客様が乗り終わるまで発車を見合わせてください。最大約${Math.ceil(wait / 60)}分です。どうぞ。` },
+                { s: 10, role: "cmd", who: "指令", text: ccP("connCmd", c.id, { no: B.trainNo, st: c.st, from: CC_LINE_NAMES[c.from] || "", ano: c.aNo, wait: Math.ceil(wait / 60), late: Math.round(((A && A.delayTime) || 0) / 60) }) + " どうぞ。" },
                 { s: 20, role: "crew", who: crew, text: `${crew}、${c.st}駅で ${c.aNo} 接続待ち、了解しました。` },
                 { s: 25, role: "cmd", who: "指令", text: "復唱よし。車掌には接続待ちの車内放送を依頼します。以上。" }
             ] });
@@ -1680,13 +1711,15 @@ class CommandCenter {
         if (!w.rep.r10 && held >= 600) {
             w.rep.r10 = true;
             const toilet = ccNoToilet(t) ? "この編成にはトイレがありません。" : "";
-            this.talk({ ch: here ? "indiv" : "emg", kind: "長時間停車 状況報告", title: `${t.trainNo} ${where}で${min}分停車 — 車内の状況`, level: here ? "important" : "critical", ev: ev, t: t,
+            const seed = t.trainNo + ":" + Math.floor(w.since / 60);
+            const inside = pas ? `車内は${ccLoadText(load)}、${ccHvac()}は正常です。${toilet}` : "";
+            const why = ev ? `${ev.place}の${ev.name}のため、前が止まっています。` : "前方の支障のためです。";
+            this.talk({ ch: "indiv", kind: "長時間停車 状況報告", title: `${t.trainNo} ${where}で${min}分停車 — 車内の状況`, level: "important", ev: ev, t: t,
                 steps: [
-                    { s: 0, role: "crew", who: crew, text: `指令、こちら ${crew}です。${where}で停車して${min}分になります。` +
-                        (pas ? `車内は${ccLoadText(load)}。${ccHvac()}は正常です。${toilet}今後の見通しを教えてください。` : "今後の見通しを教えてください。") + "どうぞ。" },
-                    { s: 20, role: "cmd", who: "指令", text: `${crew}、${RADIO_CENTER}です。${ev ? ev.place + "の" + ev.name + "のため、" : "前方の支障のため、"}${eta}` +
-                        (pas ? (here ? "ドアを開けて、お客様にはほかの交通機関もご案内してください。" : "車内の状況の変化があれば、すぐに知らせてください。") : "") + "どうぞ。" },
-                    { s: 30, role: "crew", who: crew, text: `${crew}、了解しました。${pas ? "車掌から車内に案内します。" : ""}` }
+                    { s: 0, role: "crew", who: crew, text: ccP("held10", seed, { who: crew, where: where, min: min, inside: inside }) },
+                    { s: 20, role: "cmd", who: "指令", text: ccP("held10ans", seed, { who: crew, why: why, eta: eta }) +
+                        (pas && here ? "ドアは開けたままにしてください。" : "") + "どうぞ。" },
+                    { s: 30, role: "crew", who: crew, text: ccP("ack", seed, { who: crew, rb: "車内のご案内を継続" }) }
                 ] });
         }
         if (!pas) return;
@@ -1697,9 +1730,8 @@ class CommandCenter {
             if (ccNoToilet(t)) {
                 this.talk({ ch: "indiv", kind: "車内設備", title: `${t.trainNo} トイレの要望 (トイレなしの編成)`, level: "important", ev: ev, t: t,
                     steps: [
-                        { s: 0, role: "conductor", who: cond, text: `指令、こちら ${cond}です。トイレを希望されるお客様がいます。この編成にはトイレがありません。どうぞ。` },
-                        { s: 20, role: "cmd", who: "指令", text: here ? `${cond}、${here}駅の駅係員に案内を依頼します。ドアを開けたまま、駅のトイレへご案内してください。どうぞ。`
-                                                                    : `${cond}、了解。再開が近ければ次の駅でご案内します。急を要する場合は、運転士と相談のうえ非常用の簡易トイレを使ってください。どうぞ。` },
+                        { s: 0, role: "conductor", who: cond, text: ccP("toilet", t.trainNo + min, { cond: cond }) },
+                        { s: 20, role: "cmd", who: "指令", text: ccP("toiletAns", t.trainNo + min, { cond: cond, here: here }) + "どうぞ。" },
                         { s: 30, role: "conductor", who: cond, text: `${cond}、了解しました。` }
                     ] });
             }
@@ -1729,7 +1761,7 @@ class CommandCenter {
         this.stats.sick++;
         this.talk({ ch: "emg", kind: "急病人", title: `${t.trainNo} 車内で体調不良のお客様 (長時間停車)`, level: "critical", ev: ev, t: t, reNotify: true,
             steps: [
-                { s: 0, role: "conductor", who: cond, text: `指令、こちら ${cond}です。長時間の停車で、${ccPick("sk" + t.trainNo, ["気分が悪いと訴えるお客様", "座り込んでしまったお客様", "めまいを訴える年配のお客様"])}が1名います。意識はあります。どうぞ。` },
+                { s: 0, role: "conductor", who: cond, text: ccP("sick", "sk" + t.trainNo, { cond: cond, who2: ccP("sickWho", "w" + t.trainNo), car: 1 + Math.floor(ccH("c" + t.trainNo) * ccCars(t)) }) },
                 { s: 20, role: "cmd", who: "指令", text: `${cond}、了解。${here ? here + "駅で救急隊に引き継ぎます。駅係員を向かわせます。" : st + "駅に着いたら救急隊に引き継ぎます。それまで付き添ってください。"}どうぞ。` },
                 { s: 30, role: "conductor", who: cond, text: `${cond}、了解しました。` }
             ] });

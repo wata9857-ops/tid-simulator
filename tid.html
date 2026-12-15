@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>JR西日本 輸送指令 Super TID</title>
-<link rel="stylesheet" href="css/header-log.css?v=30c31f5d">
-<link rel="stylesheet" href="css/depot-view.css?v=30c31f5d">
-<link rel="stylesheet" href="css/tid.css?v=30c31f5d">
-<link rel="stylesheet" href="css/dep-board.css?v=30c31f5d">
-<link rel="stylesheet" href="css/tid-center.css?v=30c31f5d">
+<link rel="stylesheet" href="css/header-log.css?v=6f658262">
+<link rel="stylesheet" href="css/depot-view.css?v=6f658262">
+<link rel="stylesheet" href="css/tid.css?v=6f658262">
+<link rel="stylesheet" href="css/dep-board.css?v=6f658262">
+<link rel="stylesheet" href="css/tid-center.css?v=6f658262">
 </head>
 <body class="tid-body">
 
@@ -142,8 +142,9 @@
     <div id="tcc-strip" class="tcc-strip"></div>
     <div id="tcc-cards" class="tcc-cards"></div>
     <div id="tcc-pane" class="tid-duty tcc-pane">
-        <div class="tid-station-head"><b>総合指令卓</b><span id="tcc-tabs" class="tcc-tabs"></span>
-            <button id="tcc-close" class="tid-x" type="button">閉じる</button></div>
+        <div class="tcc-head"><b class="tcc-head-title">総合指令卓</b><span class="tcc-head-sub">いま起きていること (記録の欄は過去の記録)</span>
+            <span id="tcc-clock" class="tcc-head-clock"></span><span id="tcc-tabs" class="tcc-tabs"></span>
+            <button id="tcc-close" class="tcc-closebtn" type="button">閉じる ✕</button></div>
         <div id="tcc-body" class="tcc-body"></div>
     </div>
     <div id="tid-toast" class="tid-toast"></div>
@@ -377,83 +378,84 @@
 </div>
 
 <!-- シミュレーション本体。index.html とまったく同じ順序で読み込む。 -->
-<script src="js/01-config.js?v=30c31f5d"></script>
-<script src="js/02-fleet-data.js?v=30c31f5d"></script>
-<script src="js/03-stations.js?v=30c31f5d"></script>
-<script src="js/04-depots.js?v=30c31f5d"></script>
-<script src="js/05-track-manager.js?v=30c31f5d"></script>
-<script src="js/06-fleet.js?v=30c31f5d"></script>
-<script src="js/07-spawner-core.js?v=30c31f5d"></script>
-<script src="js/08-spawner-mainline.js?v=30c31f5d"></script>
-<script src="js/09-spawner-branch.js?v=30c31f5d"></script>
-<script src="js/10-timetable.js?v=30c31f5d"></script>
-<script src="js/11-train-core.js?v=30c31f5d"></script>
-<script src="js/12-train-move.js?v=30c31f5d"></script>
-<script src="js/13-train-hold.js?v=30c31f5d"></script>
-<script src="js/14-train-turnback.js?v=30c31f5d"></script>
-<script src="js/15-train-depot.js?v=30c31f5d"></script>
-<script src="js/16-train-adjust.js?v=30c31f5d"></script>
-<script src="js/17-renderer.js?v=30c31f5d"></script>
-<script src="js/18-ui-core.js?v=30c31f5d"></script>
-<script src="js/19-ui-log.js?v=30c31f5d"></script>
-<script src="js/20-ui-cmd.js?v=30c31f5d"></script>
-<script src="js/21-ui-board.js?v=30c31f5d"></script>
-<script src="js/22-depot-view.js?v=30c31f5d"></script>
-<script src="js/23-game.js?v=30c31f5d"></script>
-<script src="js/24-service-rules.js?v=30c31f5d"></script>
-<script src="js/25-signals.js?v=30c31f5d"></script>
-<script src="js/26-incidents.js?v=30c31f5d"></script>
-<script src="js/27-operations.js?v=30c31f5d"></script>
-<script src="js/28-dispatch.js?v=30c31f5d"></script>
-<script src="js/29-sim-bus.js?v=30c31f5d"></script>
-<script src="js/30-duty-log.js?v=30c31f5d"></script>
-<script src="js/31-comms.js?v=30c31f5d"></script>
-<script src="js/32-records.js?v=30c31f5d"></script>
-<script src="js/32b-train-radio.js?v=30c31f5d"></script>
-<script src="js/32c-radio-desk.js?v=30c31f5d"></script>
-<script src="js/33-incident-scenarios.js?v=30c31f5d"></script>
-<script src="js/34-freight-terminals.js?v=30c31f5d"></script>
-<script src="js/35-sidings.js?v=30c31f5d"></script>
-<script src="js/36-special-events.js?v=30c31f5d"></script>
-<script src="js/37-amagasaki-prc.js?v=30c31f5d"></script>
-<script src="js/38-freight-timetable.js?v=30c31f5d"></script>
-<script src="js/38b-night-work.js?v=30c31f5d"></script>
-<script src="js/38c-dispatch-rules.js?v=30c31f5d"></script>
-<script src="js/38d-train-numbers.js?v=30c31f5d"></script>
-<script src="js/38e-night-work-detail.js?v=30c31f5d"></script>
-<script src="js/38f-congestion-control.js?v=30c31f5d"></script>
-<script src="js/38g-disruption-plus.js?v=30c31f5d"></script>
-<script src="js/38h-kourin.js?v=30c31f5d"></script>
-<script src="js/38i-rinji.js?v=30c31f5d"></script>
-<script src="js/38j-works.js?v=30c31f5d"></script>
-<script src="js/38k-rinji-variety.js?v=30c31f5d"></script>
-<script src="js/38l-aseat-detour.js?v=30c31f5d"></script>
-<script src="js/38l-sagano.js?v=30c31f5d"></script>
-<script src="js/38m-eta.js?v=30c31f5d"></script>
-<script src="js/38n-loop.js?v=30c31f5d"></script>
-<script src="js/38s-kusatsu.js?v=30c31f5d"></script>
-<script src="js/38o-hanwa.js?v=30c31f5d"></script>
-<script src="js/38p-yamatoji.js?v=30c31f5d"></script>
-<script src="js/38r-higashi.js?v=30c31f5d"></script>
-<script src="js/38q-nara.js?v=30c31f5d"></script>
-<script src="js/38t-newline-names.js?v=30c31f5d"></script>
-<script src="js/38u-ajikawa.js?v=30c31f5d"></script>
-<script src="js/38v-newline-ops.js?v=30c31f5d"></script>
-<script src="js/38w-newline-emergency.js?v=30c31f5d"></script>
-<script src="js/38x-terminal-flow.js?v=30c31f5d"></script>
-<script src="js/38y-command-center.js?v=30c31f5d"></script>
-<script src="js/38z-capacity-control.js?v=30c31f5d"></script>
+<script src="js/01-config.js?v=6f658262"></script>
+<script src="js/02-fleet-data.js?v=6f658262"></script>
+<script src="js/03-stations.js?v=6f658262"></script>
+<script src="js/04-depots.js?v=6f658262"></script>
+<script src="js/05-track-manager.js?v=6f658262"></script>
+<script src="js/06-fleet.js?v=6f658262"></script>
+<script src="js/07-spawner-core.js?v=6f658262"></script>
+<script src="js/08-spawner-mainline.js?v=6f658262"></script>
+<script src="js/09-spawner-branch.js?v=6f658262"></script>
+<script src="js/10-timetable.js?v=6f658262"></script>
+<script src="js/11-train-core.js?v=6f658262"></script>
+<script src="js/12-train-move.js?v=6f658262"></script>
+<script src="js/13-train-hold.js?v=6f658262"></script>
+<script src="js/14-train-turnback.js?v=6f658262"></script>
+<script src="js/15-train-depot.js?v=6f658262"></script>
+<script src="js/16-train-adjust.js?v=6f658262"></script>
+<script src="js/17-renderer.js?v=6f658262"></script>
+<script src="js/18-ui-core.js?v=6f658262"></script>
+<script src="js/19-ui-log.js?v=6f658262"></script>
+<script src="js/20-ui-cmd.js?v=6f658262"></script>
+<script src="js/21-ui-board.js?v=6f658262"></script>
+<script src="js/22-depot-view.js?v=6f658262"></script>
+<script src="js/23-game.js?v=6f658262"></script>
+<script src="js/24-service-rules.js?v=6f658262"></script>
+<script src="js/25-signals.js?v=6f658262"></script>
+<script src="js/26-incidents.js?v=6f658262"></script>
+<script src="js/27-operations.js?v=6f658262"></script>
+<script src="js/28-dispatch.js?v=6f658262"></script>
+<script src="js/29-sim-bus.js?v=6f658262"></script>
+<script src="js/30-duty-log.js?v=6f658262"></script>
+<script src="js/31-comms.js?v=6f658262"></script>
+<script src="js/32-records.js?v=6f658262"></script>
+<script src="js/32b-train-radio.js?v=6f658262"></script>
+<script src="js/32c-radio-desk.js?v=6f658262"></script>
+<script src="js/33-incident-scenarios.js?v=6f658262"></script>
+<script src="js/34-freight-terminals.js?v=6f658262"></script>
+<script src="js/35-sidings.js?v=6f658262"></script>
+<script src="js/36-special-events.js?v=6f658262"></script>
+<script src="js/37-amagasaki-prc.js?v=6f658262"></script>
+<script src="js/38-freight-timetable.js?v=6f658262"></script>
+<script src="js/38b-night-work.js?v=6f658262"></script>
+<script src="js/38c-dispatch-rules.js?v=6f658262"></script>
+<script src="js/38d-train-numbers.js?v=6f658262"></script>
+<script src="js/38e-night-work-detail.js?v=6f658262"></script>
+<script src="js/38f-congestion-control.js?v=6f658262"></script>
+<script src="js/38g-disruption-plus.js?v=6f658262"></script>
+<script src="js/38h-kourin.js?v=6f658262"></script>
+<script src="js/38i-rinji.js?v=6f658262"></script>
+<script src="js/38j-works.js?v=6f658262"></script>
+<script src="js/38k-rinji-variety.js?v=6f658262"></script>
+<script src="js/38l-aseat-detour.js?v=6f658262"></script>
+<script src="js/38l-sagano.js?v=6f658262"></script>
+<script src="js/38m-eta.js?v=6f658262"></script>
+<script src="js/38n-loop.js?v=6f658262"></script>
+<script src="js/38s-kusatsu.js?v=6f658262"></script>
+<script src="js/38o-hanwa.js?v=6f658262"></script>
+<script src="js/38p-yamatoji.js?v=6f658262"></script>
+<script src="js/38r-higashi.js?v=6f658262"></script>
+<script src="js/38q-nara.js?v=6f658262"></script>
+<script src="js/38t-newline-names.js?v=6f658262"></script>
+<script src="js/38u-ajikawa.js?v=6f658262"></script>
+<script src="js/38v-newline-ops.js?v=6f658262"></script>
+<script src="js/38w-newline-emergency.js?v=6f658262"></script>
+<script src="js/38x-terminal-flow.js?v=6f658262"></script>
+<script src="js/38y-command-center.js?v=6f658262"></script>
+<script src="js/38y2-cc-phrases.js?v=6f658262"></script>
+<script src="js/38z-capacity-control.js?v=6f658262"></script>
 <!-- Super-TID 画面 -->
-<script src="js/40-tid-theme.js?v=30c31f5d"></script>
-<script src="js/41-tid-render.js?v=30c31f5d"></script>
-<script src="js/42-tid-ui.js?v=30c31f5d"></script>
-<script src="js/43-tid-zoom.js?v=30c31f5d"></script>
-<script src="js/44-tid-duty.js?v=30c31f5d"></script>
-<script src="js/45-tid-comms.js?v=30c31f5d"></script>
-<script src="js/46-tid-station.js?v=30c31f5d"></script>
-<script src="js/47-tid-nightwork.js?v=30c31f5d"></script>
-<script src="js/48-tid-center.js?v=30c31f5d"></script>
-<script src="js/49-tid-boot.js?v=30c31f5d"></script>
+<script src="js/40-tid-theme.js?v=6f658262"></script>
+<script src="js/41-tid-render.js?v=6f658262"></script>
+<script src="js/42-tid-ui.js?v=6f658262"></script>
+<script src="js/43-tid-zoom.js?v=6f658262"></script>
+<script src="js/44-tid-duty.js?v=6f658262"></script>
+<script src="js/45-tid-comms.js?v=6f658262"></script>
+<script src="js/46-tid-station.js?v=6f658262"></script>
+<script src="js/47-tid-nightwork.js?v=6f658262"></script>
+<script src="js/48-tid-center.js?v=6f658262"></script>
+<script src="js/49-tid-boot.js?v=6f658262"></script>
 
 <!-- ===================================================== 版の食い違いの見張り
      GitHub Pages は js を `Cache-Control: max-age=600` で配るので、

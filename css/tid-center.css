@@ -1,97 +1,175 @@
-/* 総合指令 (js/48-tid-center.js)。通知音は使わず、色と点滅で重要度を分ける。 */
+/* 総合指令 (js/48-tid-center.js)。通知音は使わず、色と点滅で重要度を分ける。
+   ★ほかの窓 (編成検索など) と同じ白地。文字はどこも濃い色にする (利用者の指摘 2026-12: 黒地に黒い文字・白地に薄い灰色や黄色で読めなかった)。
+     色は枠・札の地にだけ使い、札の文字は地との差がはっきりする白か黒にする。 */
 .tcc-open { position: relative; }
-.tcc-open.is-alarm { background: #7a0d0d; border-color: #ff5050; animation: tcc-blink 1s steps(2) infinite; }
-@keyframes tcc-blink { 50% { background: #3a0606; } }
+.tcc-open.is-alarm { background: #B00010 !important; color: #fff !important; animation: tcc-blink 1s steps(2) infinite; }
+@keyframes tcc-blink { 50% { background: #5A0008 !important; } }
 .tcc-badge { display: none; margin-left: 4px; padding: 0 5px; border-radius: 8px; font-size: 11px; font-weight: bold; }
 .tcc-badge.is-on { display: inline-block; }
-.tcc-badge-emg { background: #ff3b3b; color: #fff; }
-.tcc-badge-dec { background: #ff9a1f; color: #111; }
+.tcc-badge-emg { background: #D0001A; color: #fff; }
+.tcc-badge-dec { background: #C25E00; color: #fff; }
 
-.tcc-strip { display: none; position: absolute; left: 8px; right: 8px; top: 6px; z-index: 40; padding: 6px 10px; gap: 8px; align-items: center;
-             background: rgba(90, 0, 0, .94); border: 2px solid #ff4545; color: #fff; font-size: 13px; border-radius: 4px; }
+/* ---- 未確認の緊急の帯 (線路図の上) */
+.tcc-strip { display: none; position: absolute; left: 50%; transform: translateX(-50%); max-width: 70%; top: 6px; z-index: 40; pointer-events: none; padding: 6px 10px; gap: 8px; align-items: center;
+             background: #FFF0F0; border: 2px solid #D0001A; color: #1A1A1A; font-size: 13px; border-radius: 4px;
+             box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
 .tcc-strip.is-on { display: flex; }
-.tcc-strip.tcc-ch-alert { background: rgba(110, 50, 0, .94); border-color: #ffa030; }
-.tcc-strip-ch { background: #ff4545; color: #fff; padding: 1px 6px; font-weight: bold; white-space: nowrap; }
-.tcc-ch-alert .tcc-strip-ch { background: #ff9a1f; color: #111; }
-.tcc-strip-time { color: #ffd0d0; }
-.tcc-strip-title { white-space: nowrap; }
-.tcc-strip-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ffe6e6; }
-.tcc-strip-more { color: #ffc0c0; white-space: nowrap; }
+.tcc-strip.tcc-ch-alert { background: #FFF4E6; border-color: #C25E00; }
+.tcc-strip-ch { background: #D0001A; color: #fff; padding: 1px 6px; font-weight: bold; white-space: nowrap; }
+.tcc-ch-alert .tcc-strip-ch { background: #C25E00; color: #fff; }
+.tcc-strip-time { color: #333; font-variant-numeric: tabular-nums; }
+.tcc-strip-title { white-space: nowrap; color: #000; }
+.tcc-strip-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #222; }
+.tcc-strip-more { color: #8A0010; font-weight: bold; white-space: nowrap; }
 
+/* ---- 判断待ちのカード (線路図の右上) */
 .tcc-cards { position: absolute; right: 8px; top: 48px; z-index: 39; width: 380px; max-width: 46vw; display: flex; flex-direction: column; gap: 6px; }
-.tcc-dec { background: #1b2230; border: 2px solid #ff9a1f; color: #e8eef8; padding: 8px; font-size: 12px; border-radius: 4px; }
+.tcc-dec { background: #fff; border: 2px solid #C25E00; color: #111; padding: 8px; font-size: 12px; border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
 .tcc-dec.is-compact .tcc-facts { display: none; }
-.tcc-dec-head { display: flex; gap: 6px; align-items: baseline; margin-bottom: 4px; }
-.tcc-dec-kind { background: #ff9a1f; color: #111; padding: 0 5px; font-weight: bold; }
-.tcc-dec-text { margin: 3px 0; }
-.tcc-dec-rec { color: #ffd38a; margin: 4px 0; }
+.tcc-dec-head { display: flex; gap: 6px; align-items: baseline; margin-bottom: 4px; color: #000; }
+.tcc-dec-kind { background: #C25E00; color: #fff; padding: 0 5px; font-weight: bold; }
+.tcc-dec-text { margin: 3px 0; color: #111; }
+.tcc-dec-rec { color: #5A2E00; background: #FFF1DD; padding: 2px 5px; margin: 4px 0; }
 .tcc-dec-opts { display: flex; gap: 6px; flex-wrap: wrap; }
-.tcc-dec-opts .tid-comm-btn { flex: 1; min-width: 140px; }
-.tcc-dec-opts .is-rec { outline: 2px solid #ffd38a; }
-.tcc-dec-remain { color: #9fb0c8; font-size: 11px; margin-top: 4px; }
+.tcc-dec-opts .tid-comm-btn { flex: 1; min-width: 140px; background: #fff; }
+.tcc-dec-opts .tid-comm-btn b { color: #0B2550; }
+.tcc-dec-opts .tid-comm-btn i { color: #333; }
+.tcc-dec-opts .is-rec { outline: 2px solid #C25E00; }
+.tcc-dec-remain { color: #333; font-size: 11px; margin-top: 4px; }
 .tcc-facts { border-collapse: collapse; margin: 4px 0; width: 100%; }
-.tcc-facts th { text-align: left; color: #9fb0c8; font-weight: normal; padding: 1px 6px 1px 0; white-space: nowrap; vertical-align: top; }
-.tcc-facts td { padding: 1px 0; }
+.tcc-facts th { text-align: left; color: #333; font-weight: bold; padding: 1px 6px 1px 0; white-space: nowrap; vertical-align: top; }
+.tcc-facts td { padding: 1px 0; color: #111; }
 
-.tcc-pane { display: none; }
+/* ---- 総合指令卓 */
+.tcc-pane { display: none; color: #111; background: #fff; width: min(1100px, calc(100% - 20px)); z-index: 41; }
 .tcc-pane.is-open { display: flex; flex-direction: column; }
+.tcc-pane .tid-station-head b { color: #000; }
 .tcc-tabs { display: flex; gap: 3px; flex-wrap: wrap; margin: 0 8px; }
-.tcc-tabs i { font-style: normal; color: #ff9a1f; font-weight: bold; }
-.tcc-body { flex: 1; overflow: auto; padding: 6px 8px; font-size: 12px; }
-.tcc-body h4 { margin: 10px 0 4px; color: #9fd0ff; font-size: 12px; border-bottom: 1px solid #334; }
-.tcc-desc { color: #9fb0c8; margin: 2px 0 6px; }
+.tcc-tabs .tid-tab { color: #111; background: #EEF1F7; border: 1px solid #9AA4BC; }
+.tcc-tabs .tid-tab.is-active { background: #0B2550; color: #fff; border-color: #0B2550; }
+.tcc-tabs i { font-style: normal; color: #B00010; font-weight: bold; }
+.tcc-tabs .tid-tab.is-active i { color: #FFD9D9; }
+.tcc-body { flex: 1; overflow: auto; padding: 6px 2px; font-size: 12px; color: #111; }
+.tcc-body h4 { margin: 10px 0 4px; color: #0B2550; font-size: 12px; border-bottom: 2px solid #0B2550; }
+.tcc-body .tid-empty { color: #444; font-size: 12px; }
+.tcc-body .tid-btn { color: #111; }
+.tcc-desc { color: #333; margin: 2px 0 6px; }
 .tcc-comm { display: flex; gap: 8px; min-height: 100%; }
-.tcc-chs { display: flex; flex-direction: column; gap: 3px; width: 150px; flex: none; }
-.tcc-chbtn { text-align: left; background: #1b2230; color: #dde; border: 1px solid #334; padding: 5px 6px; cursor: pointer; font-size: 12px; border-left: 5px solid #556; }
-.tcc-chbtn.is-active { background: #2b3850; color: #fff; }
-.tcc-chbtn i { float: right; font-style: normal; background: #ff9a1f; color: #111; padding: 0 5px; border-radius: 7px; }
-.tcc-ch-emg { border-left-color: #ff3b3b !important; }
-.tcc-ch-alert { border-left-color: #ff9a1f !important; }
-.tcc-ch-notice { border-left-color: #f0d23c !important; }
-.tcc-ch-indiv { border-left-color: #4ab0ff !important; }
-.tcc-ch-liaison { border-left-color: #6fd28a !important; }
-.tcc-ch-routine { border-left-color: #7a8494 !important; }
-.tcc-chbtn.tcc-ch-urgent { border-left-color: #ff3b3b; font-weight: bold; }
+.tcc-chs { display: flex; flex-direction: column; gap: 3px; width: 160px; flex: none; }
+.tcc-chbtn { text-align: left; background: #F4F6FA; color: #111; border: 1px solid #B8C0D2; padding: 5px 6px; cursor: pointer; font-size: 12px; border-left: 6px solid #666; font-family: inherit; }
+.tcc-chbtn.is-active { background: #0B2550; color: #fff; }
+.tcc-chbtn i { float: right; font-style: normal; background: #D0001A; color: #fff; padding: 0 5px; border-radius: 7px; }
+/* 系統の色 (枠の左の帯だけ) */
+.tcc-ch-emg { border-left-color: #D0001A !important; }
+.tcc-ch-alert { border-left-color: #C25E00 !important; }
+.tcc-ch-notice { border-left-color: #8A6D00 !important; }
+.tcc-ch-indiv { border-left-color: #0E58C8 !important; }
+.tcc-ch-liaison { border-left-color: #1C7A36 !important; }
+.tcc-ch-routine { border-left-color: #666 !important; }
+.tcc-chbtn.tcc-ch-urgent { border-left-color: #D0001A; font-weight: bold; }
 .tcc-list { flex: 1; min-width: 0; }
 .tcc-listhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.tcc-item { border-left: 5px solid #556; margin-bottom: 2px; background: #151b26; }
-.tcc-item.is-unread { background: #232d40; }
-.tcc-item.is-unread.tcc-ch-emg { background: #3a1416; }
-.tcc-item.is-unread.tcc-ch-alert { background: #3a2610; }
-.tcc-row { display: flex; gap: 6px; width: 100%; background: none; border: 0; color: inherit; text-align: left; padding: 4px 6px; cursor: pointer; font-size: 12px; align-items: baseline; }
-.tcc-time { color: #9fb0c8; white-space: nowrap; margin-right: 6px; }
-.tcc-chip { background: #334; padding: 0 5px; white-space: nowrap; font-size: 11px; margin-right: 4px; }
-.tcc-kind { color: #9fd0ff; white-space: nowrap; }
-.tcc-title { flex: 1; }
-.tcc-n { color: #ff9a1f; font-weight: bold; }
-.tcc-line { color: #8a96a8; white-space: nowrap; font-size: 11px; }
-.tcc-lines { padding: 4px 8px 8px 24px; }
-.tcc-table { border-collapse: collapse; width: 100%; }
-.tcc-table th, .tcc-table td { border-bottom: 1px solid #2a3344; padding: 3px 5px; text-align: left; vertical-align: top; }
-.tcc-table th { color: #9fb0c8; font-weight: normal; white-space: nowrap; }
-.tcc-table tr.is-safe td { color: #9fcf9f; }
-.tcc-pri-0 td { color: #ffb0a0; }
-.tcc-pri-1 td { color: #ffe2a0; }
+.tcc-item { border: 1px solid #D5DAE6; border-left: 6px solid #666; margin-bottom: 2px; background: #fff; }
+.tcc-item.is-unread { background: #EEF4FF; font-weight: bold; }
+.tcc-item.is-unread.tcc-ch-emg { background: #FFECEC; }
+.tcc-item.is-unread.tcc-ch-alert { background: #FFF2E2; }
+.tcc-item.is-open { font-weight: normal; }
+.tcc-row { display: flex; gap: 6px; width: 100%; background: none; border: 0; color: #111; text-align: left; padding: 4px 6px; cursor: pointer; font-size: 12px; align-items: baseline; font-family: inherit; font-weight: inherit; }
+.tcc-time { color: #333; white-space: nowrap; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.tcc-chip { background: #3A4256; color: #fff; padding: 0 5px; white-space: nowrap; font-size: 11px; margin-right: 4px; }
+.tcc-kind { color: #0B2550; white-space: nowrap; }
+.tcc-title { flex: 1; color: #000; }
+.tcc-n { color: #B00010; font-weight: bold; }
+.tcc-line { color: #333; white-space: nowrap; font-size: 11px; }
+.tcc-lines { padding: 4px 8px 8px 24px; color: #111; }
+.tcc-pane .rd-who { color: #222; }
+.tcc-pane .rd-cmd .rd-who { color: #0B2550; }
+.tcc-pane .rd-text { color: #111; }
+.tcc-pane .rd-lt { color: #333; }
+.tcc-table { border-collapse: collapse; width: 100%; color: #111; }
+.tcc-table th, .tcc-table td { border-bottom: 1px solid #C8CFDE; padding: 3px 5px; text-align: left; vertical-align: top; }
+.tcc-table th { color: #0B2550; font-weight: bold; white-space: nowrap; background: #F1F4FA; }
+.tcc-table tr.is-safe td { color: #0A5A22; }
+.tcc-pri-0 td { background: #FFECEC; }
+.tcc-pri-1 td { background: #FFF6E5; }
 .tcc-pol .tcc-st { white-space: nowrap; font-weight: bold; }
-.tcc-st-検討中 .tcc-st { color: #ffd38a; }
-.tcc-st-決定 .tcc-st, .tcc-st-実施 .tcc-st { color: #7fe39a; }
-.tcc-st-変更 .tcc-st { color: #ff8a5a; }
-.tcc-st-完了 .tcc-st, .tcc-st-取消 .tcc-st { color: #8a96a8; }
-.tcc-why { color: #9fb0c8; font-size: 11px; }
-.tcc-hist { padding: 3px 0; border-bottom: 1px dotted #2a3344; }
-.tcc-hist.is-auto { color: #b8c8e0; }
+.tcc-st-検討中 .tcc-st { color: #8A4A00; }
+.tcc-st-決定 .tcc-st, .tcc-st-実施 .tcc-st { color: #0A6B2A; }
+.tcc-st-変更 .tcc-st { color: #B00010; }
+.tcc-st-完了 .tcc-st, .tcc-st-取消 .tcc-st { color: #444; }
+.tcc-why { color: #333; font-size: 11px; }
+.tcc-hist { padding: 3px 0; border-bottom: 1px dotted #B8C0D2; color: #111; }
+.tcc-hist.is-auto { background: #F4F6FA; }
 .tcc-evtabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
-.tcc-evbtn { background: #1b2230; color: #dde; border: 1px solid #445; padding: 3px 8px; cursor: pointer; font-size: 12px; text-align: left; }
-.tcc-evbtn small { display: block; color: #9fb0c8; }
-.tcc-evbtn.is-active { border-color: #ff9a1f; background: #2b3850; }
-.tcc-evbtn.is-done { opacity: .6; }
-.tcc-evhead { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; font-size: 13px; }
-.tcc-phase { background: #ff9a1f; color: #111; padding: 0 6px; font-weight: bold; }
-.tcc-interact { color: #ffc58a; margin: 4px 0; }
+.tcc-evbtn { background: #F4F6FA; color: #111; border: 1px solid #9AA4BC; padding: 3px 8px; cursor: pointer; font-size: 12px; text-align: left; font-family: inherit; }
+.tcc-evbtn small { display: block; color: #333; }
+.tcc-evbtn.is-active { border: 2px solid #C25E00; background: #FFF6E5; }
+.tcc-evbtn.is-done { background: #E8EAEE; }
+.tcc-evhead { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; font-size: 13px; color: #000; }
+.tcc-phase { background: #C25E00; color: #fff; padding: 0 6px; font-weight: bold; }
+.tcc-interact { color: #6A2E00; background: #FFF1DD; padding: 3px 6px; margin: 4px 0; }
 .tcc-cols { display: flex; gap: 12px; }
 .tcc-cols > div { flex: 1; min-width: 0; }
-.tcc-fc { padding: 4px 6px; margin-bottom: 3px; border-left: 4px solid #7a8494; background: #151b26; }
-.tcc-fc-crit { border-left-color: #ff3b3b; }
-.tcc-fc-warn { border-left-color: #ff9a1f; }
-.tcc-fc-h { font-weight: bold; margin-right: 6px; }
+.tcc-fc { padding: 4px 6px; margin-bottom: 3px; border: 1px solid #D5DAE6; border-left: 6px solid #666; background: #fff; color: #111; }
+.tcc-fc-crit { border-left-color: #D0001A; background: #FFF0F0; }
+.tcc-fc-warn { border-left-color: #C25E00; background: #FFF6E9; }
+.tcc-fc-h { font-weight: bold; margin-right: 6px; color: #000; }
 @media (max-width: 900px) { .tcc-comm, .tcc-cols { flex-direction: column; } .tcc-chs { width: auto; flex-direction: row; flex-wrap: wrap; } .tcc-cards { width: 300px; } }
+
+/* ===================================================== 総合指令卓の外枠 (2026-12 作り直し)
+   記録の欄 (下の白い欄 = 過去の記録) と見分けがつくよう、濃紺の見出しの「盤」にする。中は薄い灰色の地に白い札。 */
+.tcc-pane.tid-duty { top: 6px; left: 6px; right: 6px; bottom: 6px; width: auto; max-height: none; padding: 0; border: 2px solid #0B2550;
+                     background: #E9EDF4; border-radius: 6px; overflow: hidden; }
+.tcc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #0B2550; color: #fff; padding: 6px 10px; }
+.tcc-head-title { font-size: 15px; letter-spacing: 2px; color: #fff; }
+.tcc-head-sub { font-size: 11px; color: #D6E0F5; }
+.tcc-head-clock { font-size: 15px; font-weight: bold; font-variant-numeric: tabular-nums; color: #FFE38A; margin-left: auto; }
+.tcc-head .tcc-tabs { margin: 0; }
+.tcc-head .tcc-tabs .tid-tab { background: #1D3A72; color: #fff; border: 1px solid #4F6CA8; padding: 4px 10px; font-size: 12px; }
+.tcc-head .tcc-tabs .tid-tab.is-active { background: #fff; color: #0B2550; border-color: #fff; font-weight: bold; }
+.tcc-head .tcc-tabs i { color: #FFB3B3; }
+.tcc-head .tcc-tabs .tid-tab.is-active i { color: #B00010; }
+.tcc-closebtn { background: #fff; color: #0B2550; border: 0; border-radius: 3px; padding: 4px 10px; font-weight: bold; cursor: pointer; font-family: inherit; }
+.tcc-pane .tcc-body { padding: 8px 10px; background: #E9EDF4; }
+
+/* 現況 (3列) */
+.tcc-now { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(320px, 1.6fr) minmax(260px, 1.1fr); gap: 8px; align-items: start; }
+.tcc-col { background: #fff; border: 1px solid #C3CBDB; border-radius: 4px; padding: 6px 8px; min-width: 0; }
+.tcc-col h3 { margin: 4px 0 6px; font-size: 13px; color: #0B2550; border-bottom: 2px solid #0B2550; padding-bottom: 2px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.tcc-col h3 small { color: #333; font-weight: normal; }
+.tcc-col h3:not(:first-child) { margin-top: 12px; }
+.tcc-calm { text-align: center; color: #0A6B2A; font-weight: bold; padding: 18px 4px; background: #EAF7EE; border-radius: 4px; }
+.tcc-evcard { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #B8C0D2; border-left: 6px solid #C25E00;
+              border-radius: 3px; padding: 6px 8px; margin-bottom: 6px; cursor: pointer; font-family: inherit; color: #111; font-size: 12px; }
+.tcc-evcard:hover { background: #FFF8EE; }
+.tcc-fam-capacity { border-left-color: #0E58C8; }
+.tcc-fam-external { border-left-color: #1C7A36; }
+.tcc-evcard-top { display: flex; gap: 6px; align-items: baseline; font-size: 13px; }
+.tcc-evcard-top b { flex: 1; color: #000; }
+.tcc-evcard-pos { margin: 2px 0; color: #111; }
+.tcc-evcard-pos small { color: #333; }
+.tcc-evcard-eta { margin: 3px 0; color: #111; }
+.tcc-evcard-eta b { color: #8A3A00; }
+.tcc-evcard-pol { font-size: 11px; color: #111; border-top: 1px dotted #C3CBDB; padding-top: 2px; margin-top: 2px; }
+.tcc-evcard-pol span { display: inline-block; min-width: 6.5em; font-weight: bold; color: #0B2550; }
+.tcc-meter { height: 6px; background: #D5DAE6; border-radius: 3px; overflow: hidden; margin: 4px 0; }
+.tcc-meter i { display: block; height: 100%; background: #C25E00; }
+.tcc-meter-cap { flex: 1; margin: 0 6px; }
+.tcc-meter-cap i { background: #1C7A36; }
+.tcc-meter-cap.is-cut i { background: #C25E00; }
+.tcc-capbar { display: flex; align-items: center; font-size: 11px; color: #111; margin: 3px 0; }
+.tcc-capbar span { width: 9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcc-capbar b { width: 3em; text-align: right; }
+.tcc-chips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: auto; }
+.tcc-chipbtn { font-size: 11px; background: #F4F6FA; color: #111; border: 1px solid #B8C0D2; border-left: 5px solid #666; padding: 1px 5px; cursor: pointer; font-family: inherit; font-weight: normal; }
+.tcc-chipbtn i { font-style: normal; background: #D0001A; color: #fff; border-radius: 6px; padding: 0 4px; }
+.tcc-chip-emg { background: #D0001A; } .tcc-chip-alert { background: #C25E00; } .tcc-chip-notice { background: #6B5500; }
+.tcc-chip-indiv { background: #0E58C8; } .tcc-chip-liaison { background: #1C7A36; } .tcc-chip-routine { background: #555; }
+.tcc-task { font-size: 12px; color: #111; padding: 3px 4px; border-bottom: 1px dotted #C3CBDB; }
+.tcc-task span { display: inline-block; font-size: 10px; background: #3A4256; color: #fff; padding: 0 4px; margin-right: 5px; }
+.tcc-task.tcc-pri-0 span, .tcc-task.tcc-fc-crit span { background: #D0001A; }
+.tcc-task.tcc-pri-1 span, .tcc-task.tcc-fc-warn span { background: #C25E00; }
+.tcc-foot { font-size: 11px; color: #333; margin-top: 6px; }
+.tcc-now .tcc-dec { box-shadow: none; margin-bottom: 6px; }
+@media (max-width: 1000px) { .tcc-now { grid-template-columns: 1fr; } }
+.tcc-col-wide { max-height: calc(100vh - 140px); overflow: auto; }

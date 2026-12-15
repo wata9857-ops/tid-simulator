@@ -2,19 +2,19 @@
 
    ■ 見え方
      ・見出しの「総合指令」ボタン … 未確認の緊急列車無線・緊急全体連絡の数 (赤)、判断待ちの数 (橙)
-     ・線路図の上の帯 … 未確認の緊急 (緊急列車無線・緊急全体連絡) の最新1件。「確認」で消える
+     ・線路図の上の帯 … 新しく届いた最重要の連絡 (人身事故・踏切事故・防護無線・地震) を8秒だけ出して自動で消す。クリックは下へ通す
      ・線路図の右上のカード … 判断待ち (接続調整・旅客救済・急病人など)。答えるとその場で運行に効く。
                               期限までに答えなければ別の指令員が推奨どおりに処理する
      ・総合指令卓 (ボタンで開く) … 通信 (6系統) / 判断待ち / 未解決事項 / 事象・方針 / 予測 / 判断の記録
    ■ 通知音は鳴らさない (利用者の指示 2026-12)。重要度は色・点滅・並び順で分ける。
    ■ 確認済みの印は画面ごと (この画面の指令員のもの) に持ち、シミュレーションには送らない。 */
 
-const TCC_TABS = [["comm", "通信"], ["dec", "判断待ち"], ["task", "未解決事項"], ["ev", "事象・方針"], ["cap", "運転本数"], ["fc", "予測"], ["log", "判断の記録"]];
+const TCC_TABS = [["now", "現況"], ["comm", "通信"], ["ev", "事象・方針"], ["cap", "運転本数"], ["task", "未解決・予測"], ["log", "判断の記録"]];
 
 class TidCenter {
     constructor(game) {
         this.game = game;
-        this.tab = "comm";
+        this.tab = "now";
         this.ch = "urgent";      // 通信の系統 (urgent = 緊急2系統)
         this.ackAt = {};         // 系統 → 確認した時刻
         this.ackItem = {};       // 通信の id → 確認した lastAt
@@ -36,7 +36,7 @@ class TidCenter {
         const onClick = (e) => {
             const t = e.target.closest ? e.target.closest("[data-tcc-tab],[data-tcc-ch],[data-tcc-item],[data-tcc-ack],[data-tcc-ackall],[data-tcc-dec],[data-tcc-ev],[data-tcc-open]") : null;
             if (!t) { if (e.target.id === "tcc-close") this.toggle(false); return; }
-            if (t.dataset.tccTab) { this.tab = t.dataset.tccTab; this.render(true); }
+            if (t.dataset.tccTab) { this.tab = t.dataset.tccTab; if (t.dataset.tccCh) { this.ch = t.dataset.tccCh; this.openItem = null; } this.render(true); }
             else if (t.dataset.tccCh) { this.ch = t.dataset.tccCh; this.openItem = null; this.render(true); }
             else if (t.dataset.tccItem) { this.openItem = this.openItem === t.dataset.tccItem ? null : t.dataset.tccItem; this.ackOne(t.dataset.tccItem); this.render(true); }
             else if (t.dataset.tccAck) { this.ackOne(t.dataset.tccAck); this.render(true); }
@@ -86,51 +86,55 @@ class TidCenter {
         setB("tcc-badge-emg", urg);
         setB("tcc-badge-dec", v.decisions.length);
         const ob = document.getElementById("tcc-open");
-        if (ob) ob.classList.toggle("is-alarm", urg > 0);
         this.renderStrip(v);
         this.renderCards(v);
         const pane = document.getElementById("tcc-pane");
         if (!pane || !pane.classList.contains("is-open")) return;
         pane.querySelectorAll("[data-tcc-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.tccTab === this.tab));
-        const nset = { dec: v.decisions.length, task: v.tasks.length, fc: v.forecast.filter(f => f.level !== "info").length, comm: urg };
+        const nset = { now: v.decisions.length, task: v.tasks.length, comm: urg };
         pane.querySelectorAll("[data-tcc-n]").forEach(i => { const n = nset[i.dataset.tccN]; i.textContent = n ? " " + n : ""; });
         // 開いた通信を読んでいるときは、内容が変わらなければ描き直さない (スクロールを保つ)
         const sig = this.tab + "|" + this.ch + "|" + this.openItem + "|" + this.evSel + "|" + v.feed.length + "|" + (v.feed.length ? v.feed[v.feed.length - 1].lastAt : 0) +
                     "|" + v.decisions.map(d => d.id).join(",") + "|" + Math.floor(v.at / 30);
-        if (!force && sig === this._sig) { if (this.tab === "dec") this.tickBars(v); return; }
+        if (!force && sig === this._sig) { if (this.tab === "dec" || this.tab === "now") this.tickBars(v); return; }
         this._sig = sig;
         const body = document.getElementById("tcc-body");
-        const html = { comm: () => this.commHtml(v, unread), dec: () => this.decHtml(v, false), task: () => this.taskHtml(v),
+        const clk = document.getElementById("tcc-clock");
+        if (clk) clk.textContent = recClock(v.at, true);
+        const html = { now: () => this.nowHtml(v, unread), comm: () => this.commHtml(v, unread), dec: () => this.decHtml(v, false),
+                       task: () => this.taskHtml(v) + `<h4>今後の予測 (いまの方針を続けた場合)</h4>` + this.fcHtml(v),
                        ev: () => this.evHtml(v), cap: () => this.capHtml(v), fc: () => this.fcHtml(v), log: () => this.logHtml(v) }[this.tab];
         const st = body.scrollTop;
         try { body.innerHTML = html ? html() : ""; } catch (e) { console.error(e); body.innerHTML = '<p class="tid-empty">表示できませんでした。</p>'; }
         body.scrollTop = st;
     }
 
+    /** 赤い帯: 新しく届いた最重要の連絡 (人身事故・踏切事故・防護無線・地震) だけを 8秒出して、勝手に消す。
+        帯はクリックを受けない (下のボタンの邪魔をしない。利用者の指摘 2026-12) */
     renderStrip(v) {
         const el = document.getElementById("tcc-strip");
         if (!el) return;
-        const top = v.feed.filter(f => (f.ch === "emg" || f.ch === "alert") && this.unread(f)).sort((a, b) => b.lastAt - a.lastAt)[0];
-        if (!top) { el.classList.remove("is-on"); el.innerHTML = ""; this._stripId = null; return; }
-        const key = top.id + ":" + top.lastAt;
-        if (this._stripId === key) return;
-        this._stripId = key;
-        const n = v.feed.filter(f => (f.ch === "emg" || f.ch === "alert") && this.unread(f)).length;
-        const last = top.lines && top.lines.length ? top.lines[top.lines.length - 1] : null;
-        el.className = "tcc-strip is-on tcc-ch-" + top.ch;
-        el.innerHTML = `<span class="tcc-strip-ch">${this.esc(CC_CH[top.ch].label)}</span>` +
-            `<span class="tcc-strip-time">${this.esc(recClock(top.lastAt))}</span>` +
-            `<b class="tcc-strip-title">${this.esc(top.title)}</b>` +
-            `<span class="tcc-strip-text">${this.esc(last ? last.who + ": " + last.text : top.text)}</span>` +
-            (n > 1 ? `<span class="tcc-strip-more">ほか ${n - 1}件</span>` : "") +
-            `<button class="tid-btn" data-tcc-open="comm">開く</button><button class="tid-btn tid-btn-exec" data-tcc-ack="${this.esc(top.id)}">確認</button>`;
+        const now = Date.now();
+        const top = v.feed.filter(f => (f.ch === "emg" || f.ch === "alert")).sort((a, b) => b.at - a.at)[0];
+        if (top && top.id !== this._stripSeen) {
+            this._stripSeen = top.id;
+            if (this._stripBoot) {            // 開いた直後の古い連絡は出さない
+                this._stripUntil = now + 8000;
+                el.className = "tcc-strip is-on tcc-ch-" + top.ch;
+                el.innerHTML = `<span class="tcc-strip-ch">${this.esc(CC_CH[top.ch].label)}</span>` +
+                    `<span class="tcc-strip-time">${this.esc(recClock(top.at))}</span>` +
+                    `<b class="tcc-strip-title">${this.esc(top.title)}</b>`;
+            }
+        }
+        this._stripBoot = true;
+        if (el.classList.contains("is-on") && now >= (this._stripUntil || 0)) { el.classList.remove("is-on"); el.innerHTML = ""; }
     }
 
     renderCards(v) {
         const el = document.getElementById("tcc-cards");
         if (!el) return;
         const pane = document.getElementById("tcc-pane");
-        const paneDec = pane && pane.classList.contains("is-open") && this.tab === "dec";
+        const paneDec = pane && pane.classList.contains("is-open") && (this.tab === "dec" || this.tab === "now");
         const ds = paneDec ? [] : v.decisions.slice(0, 2);
         const sig = ds.map(d => d.id).join(",");
         if (sig !== this._decSig) { this._decSig = sig; el.innerHTML = ds.map(d => this.decCard(d, v, true)).join(""); }
@@ -184,6 +188,42 @@ class TidCenter {
                       (f.ev ? `<button class="tid-btn" data-tcc-ev="${e(f.ev)}">この事象の方針を見る</button>` : "") + `</div>` : "") + `</div>`;
         }).join("") : '<p class="tid-empty">この系統の通信はありません。</p>';
         return `<div class="tcc-comm">${side}<div class="tcc-list"><div class="tcc-listhead">${desc}<button class="tid-btn" data-tcc-ackall="${this.ch}">この系統をすべて確認</button></div>${list}</div></div>`;
+    }
+
+    /** 現況 (指令所の壁の盤のように、いま起きていることを1画面に) */
+    nowHtml(v, unread) {
+        const e = (s) => this.esc(s);
+        const evs = v.events.filter(x => x.phase !== "終結").slice().reverse();
+        const pol = (ev, k) => { const p = ev.policy.find(x => x.topic === k); return p ? p : null; };
+        const evCards = evs.length ? evs.map(ev => {
+            const sec = pol(ev, "section"), tb = pol(ev, "turnback"), fr = pol(ev, "frequency");
+            const pct = Math.round((ev.ratio || 0) * 100);
+            return `<button class="tcc-evcard tcc-fam-${e(ev.kind)}" data-tcc-ev="${e(ev.id)}">` +
+                `<div class="tcc-evcard-top"><span class="tcc-phase">${e(ev.phase)}</span><b>${e(ev.name)}</b><span class="tcc-time">${e(recClock(ev.startedAt))}〜</span></div>` +
+                `<div class="tcc-evcard-pos">${e(ev.posText)} <small>${e(ev.lineName)}</small></div>` +
+                (ev.kind === "incident" ? `<div class="tcc-meter"><i style="width:${pct}%"></i></div>` : "") +
+                `<div class="tcc-evcard-eta">復旧見込み <b>${e(ev.est.text)}</b></div>` +
+                [sec, tb, fr].filter(Boolean).map(p => `<div class="tcc-evcard-pol"><span>${e(p.name)}</span>${e(p.text)}</div>`).join("") + `</button>`;
+        }).join("") : '<div class="tcc-calm">現在、進行中の事象はありません。<br>平常運転です。</div>';
+        // 通信 (緊急・全体・個別・関係箇所の新しいもの。通常申告は件数だけ)
+        const feed = v.feed.filter(f => f.ch !== "routine").slice().sort((a, b) => b.lastAt - a.lastAt).slice(0, 40);
+        const chips = CC_CHANNELS.map(c => `<button class="tcc-chipbtn tcc-ch-${c.key}" data-tcc-ch="${c.key}" data-tcc-tab="comm">${e(c.short)}${unread[c.key] ? ` <i>${unread[c.key]}</i>` : ""}</button>`).join("");
+        const feedHtml = feed.map(f => `<div class="tcc-item tcc-ch-${f.ch}${this.unread(f) ? " is-unread" : ""}${this.openItem === f.id ? " is-open" : ""}">` +
+            `<button class="tcc-row" data-tcc-item="${e(f.id)}"><span class="tcc-time">${e(recClock(f.lastAt))}</span><span class="tcc-chip tcc-chip-${f.ch}">${e(CC_CH[f.ch].short)}</span>` +
+            `<span class="tcc-title">${e(f.title)}</span>${f.count > 1 ? `<span class="tcc-n">×${f.count}</span>` : ""}</button>` +
+            (this.openItem === f.id ? `<div class="tcc-lines">${(f.lines || []).map(l => `<div class="rd-line rd-${e(l.role)}"><span class="rd-who">${e(l.who)}</span><span class="rd-text">${e(l.text)}</span></div>`).join("")}</div>` : "") + `</div>`).join("");
+        const decs = v.decisions.length ? v.decisions.map(d => this.decCard(d, v, true)).join("") : '<p class="tid-empty">判断待ちはありません。</p>';
+        const tasks = v.tasks.slice(0, 8).map(t => `<div class="tcc-task tcc-pri-${t.pri}"><span>${e(t.cat)}</span>${e(t.text)}</div>`).join("") || '<p class="tid-empty">ありません。</p>';
+        const fc = v.forecast.filter(f => f.level !== "info").slice(0, 5).map(f => `<div class="tcc-task tcc-fc-${e(f.level)}"><span>${f.h}分後</span>${e(f.text)}</div>`).join("") || '<p class="tid-empty">予想される問題はありません。</p>';
+        const caps = v.capacity ? v.capacity.lines.filter(l => l.n > 0).slice(0, 8).map(l =>
+            `<div class="tcc-capbar"><span>${e(l.name)}</span><div class="tcc-meter tcc-meter-cap${l.f < 0.99 ? " is-cut" : ""}"><i style="width:${Math.round(l.f * 100)}%"></i></div><b>${Math.round(l.f * 100)}%</b></div>`).join("") : "";
+        const routineN = v.feed.filter(f => f.ch === "routine").reduce((s, f) => s + f.count, 0);
+        return `<div class="tcc-now">` +
+            `<section class="tcc-col"><h3>進行中の事象 <small>${evs.length}件</small></h3>${evCards}</section>` +
+            `<section class="tcc-col tcc-col-wide"><h3>通信 (最新) <span class="tcc-chips">${chips}</span></h3>${feedHtml || '<p class="tid-empty">通信はありません。</p>'}` +
+                `<div class="tcc-foot">通常申告 ${routineN}件は裏で記録しています (「通信」の「通常申告」で見られます)。</div></section>` +
+            `<section class="tcc-col"><h3>判断待ち <small>${v.decisions.length}件</small></h3>${decs}<h3>未解決事項 <small>${v.tasks.length}件</small></h3>${tasks}` +
+                `<h3>今後の予測</h3>${fc}${caps ? `<h3>線区の運転本数</h3>${caps}` : ""}</section></div>`;
     }
 
     decHtml(v) {
