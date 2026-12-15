@@ -46,12 +46,83 @@ class TidCenter {
             else if (t.dataset.tccOpen) { this.tab = t.dataset.tccOpen; this.toggle(true); }
         };
         [strip, cards, pane].forEach(el => el.addEventListener("click", onClick));
+        pane.querySelectorAll("[data-tcc-preset]").forEach(b => b.addEventListener("click", () => this.preset(b.dataset.tccPreset)));
+        this.bindDrag(pane);
     }
+    // ------------------------------------------------------------ 窓の大きさと位置 (利用者の指摘 2026-12: 線路図を見ながら使いたい)
+    /* 位置と大きさは線路図の欄 (#tid-viewport) に対する割合で持つ。最小は画面の4分の1 (幅・高さとも半分)。覚えておく。 */
+    loadRect() {
+        let r = null;
+        try { r = JSON.parse(localStorage.getItem("tcc-rect") || "null"); } catch (e) { r = null; }
+        return this.clampRect(r || { x: 0.5, y: 0, w: 0.5, h: 1 });
+    }
+    clampRect(r) {
+        const MIN = 0.5;
+        const w = Math.max(MIN, Math.min(1, r.w)), h = Math.max(MIN, Math.min(1, r.h));
+        return { x: Math.max(0, Math.min(1 - w, r.x)), y: Math.max(0, Math.min(1 - h, r.y)), w: w, h: h };
+    }
+    applyRect(save) {
+        const p = document.getElementById("tcc-pane");
+        if (!p) return;
+        const r = this.rect = this.clampRect(this.rect || this.loadRect());
+        p.style.left = (r.x * 100) + "%"; p.style.top = (r.y * 100) + "%";
+        p.style.width = (r.w * 100) + "%"; p.style.height = (r.h * 100) + "%";
+        p.classList.toggle("is-narrow", p.clientWidth > 0 && p.clientWidth < 900);
+        p.classList.toggle("is-tiny", p.clientWidth > 0 && p.clientWidth < 620);
+        if (save) { try { localStorage.setItem("tcc-rect", JSON.stringify(r)); } catch (e) { /* 覚えられなくても動く */ } }
+    }
+    preset(k) {
+        this.rect = { quarter: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }, half: { x: 0.5, y: 0, w: 0.5, h: 1 }, full: { x: 0, y: 0, w: 1, h: 1 } }[k] || this.rect;
+        this.applyRect(true);
+        this.render(true);
+    }
+    /** 見出しをつかんで動かす・縁をつかんで大きさを変える */
+    bindDrag(pane) {
+        const vp = document.getElementById("tid-viewport");
+        if (!vp) return;
+        const start = (e, mode) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            const box = vp.getBoundingClientRect();
+            const r0 = Object.assign({}, this.rect || this.loadRect());
+            const x0 = e.clientX, y0 = e.clientY;
+            const move = (ev) => {
+                const dx = (ev.clientX - x0) / box.width, dy = (ev.clientY - y0) / box.height;
+                const r = Object.assign({}, r0);
+                if (mode === "move") { r.x = r0.x + dx; r.y = r0.y + dy; }
+                else {
+                    if (mode.indexOf("l") >= 0) { const right = r0.x + r0.w; r.w = Math.max(0.5, Math.min(right, r0.w - dx)); r.x = right - r.w; }
+                    if (mode.indexOf("r") >= 0) r.w = r0.w + dx;
+                    if (mode.indexOf("b") >= 0) r.h = r0.h + dy;
+                    if (mode.indexOf("t") >= 0) { const bottom = r0.y + r0.h; r.h = Math.max(0.5, Math.min(bottom, r0.h - dy)); r.y = bottom - r.h; }
+                }
+                this.rect = this.clampRect(r);
+                this.applyRect(false);
+                ev.preventDefault();
+            };
+            const up = () => {
+                window.removeEventListener("pointermove", move);
+                window.removeEventListener("pointerup", up);
+                pane.classList.remove("is-dragging");
+                this.applyRect(true);
+                this.render(true);
+            };
+            pane.classList.add("is-dragging");
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up);
+            e.preventDefault();
+        };
+        const head = pane.querySelector(".tcc-head");
+        if (head) head.addEventListener("pointerdown", (e) => { if (!(e.target.closest && e.target.closest("button"))) start(e, "move"); });
+        pane.querySelectorAll("[data-tcc-grip]").forEach(g => g.addEventListener("pointerdown", (e) => start(e, g.dataset.tccGrip)));
+        window.addEventListener("resize", () => this.applyRect(false));
+    }
+
     toggle(on) {
         const p = document.getElementById("tcc-pane");
         if (!p) return;
         const show = on === undefined ? !p.classList.contains("is-open") : on;
         p.classList.toggle("is-open", show);
+        if (show) this.applyRect(false);
         this.render(true);
     }
     decide(id, key) {

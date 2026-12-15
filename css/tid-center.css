@@ -118,8 +118,29 @@
 
 /* ===================================================== 総合指令卓の外枠 (2026-12 作り直し)
    記録の欄 (下の白い欄 = 過去の記録) と見分けがつくよう、濃紺の見出しの「盤」にする。中は薄い灰色の地に白い札。 */
-.tcc-pane.tid-duty { top: 6px; left: 6px; right: 6px; bottom: 6px; width: auto; max-height: none; padding: 0; border: 2px solid #0B2550;
-                     background: #E9EDF4; border-radius: 6px; overflow: hidden; }
+/* 位置と大きさは js が線路図の欄に対する割合で決める (最小は画面の4分の1。縁・角で変え、見出しで動かす) */
+.tcc-pane.tid-duty { left: 50%; top: 0; width: 50%; height: 100%; max-height: none; padding: 0; border: 2px solid #0B2550;
+                     background: #E9EDF4; border-radius: 6px; overflow: hidden; box-sizing: border-box; }
+.tcc-pane.is-dragging { user-select: none; opacity: .92; }
+.tcc-head { cursor: move; touch-action: none; }
+.tcc-head button { cursor: pointer; }
+.tcc-presets { display: inline-flex; gap: 2px; }
+.tcc-presetbtn { background: #1D3A72; color: #fff; border: 1px solid #4F6CA8; padding: 3px 7px; font-size: 11px; cursor: pointer; font-family: inherit; border-radius: 3px; }
+.tcc-presetbtn:hover { background: #fff; color: #0B2550; }
+.tcc-grip { position: absolute; z-index: 3; touch-action: none; }
+.tcc-grip-l { left: 0; top: 30px; bottom: 14px; width: 7px; cursor: ew-resize; }
+.tcc-grip-r { right: 0; top: 30px; bottom: 14px; width: 7px; cursor: ew-resize; }
+.tcc-grip-t { top: 0; left: 14px; right: 14px; height: 4px; cursor: ns-resize; }
+.tcc-grip-b { bottom: 0; left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
+.tcc-grip-lb { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; background: linear-gradient(225deg, transparent 50%, #0B2550 50%); }
+.tcc-grip-rb { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, #0B2550 50%); }
+/* 窓が狭いとき: 現況の列を減らす・見出しを詰める */
+.tcc-pane.is-narrow .tcc-now { grid-template-columns: 1fr 1fr; }
+.tcc-pane.is-narrow .tcc-now .tcc-col-wide { grid-column: 1 / -1; order: -1; max-height: 40vh; }
+.tcc-pane.is-tiny .tcc-now { grid-template-columns: 1fr; }
+.tcc-pane.is-narrow .tcc-head-sub { display: none; }
+.tcc-pane.is-narrow .tcc-comm, .tcc-pane.is-narrow .tcc-cols { flex-direction: column; }
+.tcc-pane.is-narrow .tcc-chs { width: auto; flex-direction: row; flex-wrap: wrap; }
 .tcc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #0B2550; color: #fff; padding: 6px 10px; }
 .tcc-head-title { font-size: 15px; letter-spacing: 2px; color: #fff; }
 .tcc-head-sub { font-size: 11px; color: #D6E0F5; }
@@ -172,4 +193,12 @@
 .tcc-foot { font-size: 11px; color: #333; margin-top: 6px; }
 .tcc-now .tcc-dec { box-shadow: none; margin-bottom: 6px; }
 @media (max-width: 1000px) { .tcc-now { grid-template-columns: 1fr; } }
-.tcc-col-wide { max-height: calc(100vh - 140px); overflow: auto; }
+.tcc-col-wide { max-height: 70vh; overflow: auto; }
+/* 小さい窓: 見出しを1行に詰める */
+.tcc-pane.is-narrow .tcc-head { padding: 3px 6px; gap: 5px; flex-wrap: nowrap; overflow-x: auto; }
+.tcc-pane.is-narrow .tcc-head-title { font-size: 12px; letter-spacing: 0; white-space: nowrap; }
+.tcc-pane.is-narrow .tcc-head-clock { font-size: 12px; }
+.tcc-pane.is-narrow .tcc-head .tcc-tabs { flex-wrap: nowrap; }
+.tcc-pane.is-narrow .tcc-head .tcc-tabs .tid-tab { padding: 2px 5px; font-size: 11px; white-space: nowrap; }
+.tcc-pane.is-narrow .tcc-presetbtn, .tcc-pane.is-narrow .tcc-closebtn { padding: 2px 5px; font-size: 11px; white-space: nowrap; }
+.tcc-pane.is-narrow .tcc-body { padding: 4px 6px; }
