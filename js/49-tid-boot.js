@@ -58,6 +58,8 @@ window.onload = function () {
     // 編成検索・行路表 (js/44-tid-duty.js) と 指令連絡 (js/45-tid-comms.js)
     game.tidDuty = new TidDuty(game);
     game.tidComms = new TidComms(game);
+    // 総合指令 (js/48-tid-center.js)。通知音は鳴らさない
+    try { game.tidCenter = new TidCenter(game); } catch (e) { console.error(e); }
 
     // 起動時は大阪を中央に
     game.tidRenderer.scrollToStation("大阪");
@@ -74,6 +76,7 @@ window.onload = function () {
         // 指令連絡は残り時間が動くので毎秒、行路表は開いているときだけ
         try { game.tidComms.render(); } catch (e) { console.error(e); }
         try { game.tidDuty.tick(); } catch (e) { console.error(e); }
+        try { if (game.tidCenter) game.tidCenter.render(); } catch (e) { console.error(e); }
     }, 1000);
 
     // メインループ開始
