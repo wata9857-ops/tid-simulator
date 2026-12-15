@@ -138,7 +138,6 @@
 .tcc-pane.is-narrow .tcc-now { grid-template-columns: 1fr 1fr; }
 .tcc-pane.is-narrow .tcc-now .tcc-col-wide { grid-column: 1 / -1; order: -1; max-height: 40vh; }
 .tcc-pane.is-tiny .tcc-now { grid-template-columns: 1fr; }
-.tcc-pane.is-narrow .tcc-head-sub { display: none; }
 .tcc-pane.is-narrow .tcc-comm, .tcc-pane.is-narrow .tcc-cols { flex-direction: column; }
 .tcc-pane.is-narrow .tcc-chs { width: auto; flex-direction: row; flex-wrap: wrap; }
 .tcc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #0B2550; color: #fff; padding: 6px 10px; }
@@ -202,3 +201,40 @@
 .tcc-pane.is-narrow .tcc-head .tcc-tabs .tid-tab { padding: 2px 5px; font-size: 11px; white-space: nowrap; }
 .tcc-pane.is-narrow .tcc-presetbtn, .tcc-pane.is-narrow .tcc-closebtn { padding: 2px 5px; font-size: 11px; white-space: nowrap; }
 .tcc-pane.is-narrow .tcc-body { padding: 4px 6px; }
+
+/* ===================================================== 窓の操作 (2026-12 見直し: 閉じるが隠れた・動かしにくい)
+   見出しは [題名・時計] [タブ (はみ出したら横に流す)] [置き場所・閉じる (右に固定)] の3つ */
+.tcc-pane .tcc-head, .tcc-pane.is-narrow .tcc-head { display: flex; flex-wrap: nowrap; overflow: visible; align-items: center; gap: 8px; padding: 4px 6px; }
+.tcc-head-left { display: flex; align-items: baseline; gap: 8px; flex: none; }
+.tcc-pane .tcc-head .tcc-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; }
+.tcc-pane .tcc-head .tcc-tabs .tid-tab { white-space: nowrap; flex: none; }
+.tcc-head-right { display: flex; align-items: center; gap: 6px; flex: none; }
+.tcc-head .tcc-head-clock { margin-left: 0; }
+.tcc-lays { display: inline-flex; gap: 2px; background: #1D3A72; padding: 2px; border-radius: 4px; }
+.tcc-laybtn { background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 3px 4px; cursor: pointer; line-height: 0; }
+.tcc-laybtn:hover { background: #fff; border-color: #fff; }
+.tcc-laybtn:hover .tcc-ico { border-color: #0B2550; }
+.tcc-laybtn:hover .tcc-ico::after { background: #0B2550; }
+/* 小さな画面の絵 (塗ったところに窓が来る) */
+.tcc-ico { display: inline-block; position: relative; width: 18px; height: 13px; border: 1.5px solid #fff; border-radius: 2px; box-sizing: border-box; }
+.tcc-ico::after { content: ""; position: absolute; background: #fff; }
+.tcc-ico-lh::after { left: 0; top: 0; width: 50%; height: 100%; }
+.tcc-ico-rh::after { right: 0; top: 0; width: 50%; height: 100%; }
+.tcc-ico-lt::after { left: 0; top: 0; width: 50%; height: 50%; }
+.tcc-ico-rt::after { right: 0; top: 0; width: 50%; height: 50%; }
+.tcc-ico-lb::after { left: 0; bottom: 0; width: 50%; height: 50%; }
+.tcc-ico-rb::after { right: 0; bottom: 0; width: 50%; height: 50%; }
+.tcc-ico-full::after { left: 0; top: 0; width: 100%; height: 100%; }
+.tcc-closebtn { background: #D0001A !important; color: #fff !important; border: 0; border-radius: 3px; padding: 4px 10px; font-weight: bold; white-space: nowrap; font-size: 12px; }
+.tcc-closebtn:hover { background: #A00014 !important; }
+.tcc-pane.is-narrow .tcc-closebtn { padding: 3px 7px; }
+.tcc-pane.is-tiny .tcc-head-title { display: none; }
+.tcc-pane.is-tiny .tcc-lays .tcc-laybtn[data-tcc-preset="lt"], .tcc-pane.is-tiny .tcc-lays .tcc-laybtn[data-tcc-preset="rt"] { display: none; }
+/* 縁の取っ手: ふだんは細い線、カーソルを乗せると太く光る */
+.tcc-grip-l, .tcc-grip-r { width: 8px; }
+.tcc-grip-b { height: 8px; }
+.tcc-grip-l:hover, .tcc-grip-r:hover, .tcc-grip-t:hover, .tcc-grip-b:hover { background: rgba(14, 88, 200, .45); }
+.tcc-grip-lb, .tcc-grip-rb { width: 22px; height: 22px; }
+/* 端へ寄せたときの吸い付き先の見本 */
+.tcc-snap { display: none; position: absolute; z-index: 40; border: 3px dashed #0E58C8; background: rgba(14, 88, 200, .12); border-radius: 6px; pointer-events: none; box-sizing: border-box; }
+.tcc-snap.is-on { display: block; }

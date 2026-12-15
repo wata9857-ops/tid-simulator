@@ -9,6 +9,13 @@
    ■ 通知音は鳴らさない (利用者の指示 2026-12)。重要度は色・点滅・並び順で分ける。
    ■ 確認済みの印は画面ごと (この画面の指令員のもの) に持ち、シミュレーションには送らない。 */
 
+/* 窓の置き場所 (線路図の欄に対する割合)。最小は4分の1 */
+const TCC_LAYOUTS = {
+    lh: { x: 0, y: 0, w: 0.5, h: 1 }, rh: { x: 0.5, y: 0, w: 0.5, h: 1 },
+    lt: { x: 0, y: 0, w: 0.5, h: 0.5 }, rt: { x: 0.5, y: 0, w: 0.5, h: 0.5 },
+    lb: { x: 0, y: 0.5, w: 0.5, h: 0.5 }, rb: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
+    full: { x: 0, y: 0, w: 1, h: 1 }
+};
 const TCC_TABS = [["now", "現況"], ["comm", "通信"], ["ev", "事象・方針"], ["cap", "運転本数"], ["task", "未解決・予測"], ["log", "判断の記録"]];
 
 class TidCenter {
@@ -72,7 +79,10 @@ class TidCenter {
         if (save) { try { localStorage.setItem("tcc-rect", JSON.stringify(r)); } catch (e) { /* 覚えられなくても動く */ } }
     }
     preset(k) {
-        this.rect = { quarter: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }, half: { x: 0.5, y: 0, w: 0.5, h: 1 }, full: { x: 0, y: 0, w: 1, h: 1 } }[k] || this.rect;
+        const r = TCC_LAYOUTS[k];
+        if (!r) return;
+        if (k === "full" && this.rect && this.rect.w >= 0.99 && this.rect.h >= 0.99 && this.prevRect) { this.rect = this.prevRect; }   // 全画面をもう一度押すと元に戻る
+        else { if (!(this.rect && this.rect.w >= 0.99 && this.rect.h >= 0.99)) this.prevRect = Object.assign({}, this.rect); this.rect = Object.assign({}, r); }
         this.applyRect(true);
         this.render(true);
     }
@@ -85,10 +95,22 @@ class TidCenter {
             const box = vp.getBoundingClientRect();
             const r0 = Object.assign({}, this.rect || this.loadRect());
             const x0 = e.clientX, y0 = e.clientY;
+            const snapEl = document.getElementById("tcc-snap");
+            let snap = null;
             const move = (ev) => {
                 const dx = (ev.clientX - x0) / box.width, dy = (ev.clientY - y0) / box.height;
                 const r = Object.assign({}, r0);
-                if (mode === "move") { r.x = r0.x + dx; r.y = r0.y + dy; }
+                if (mode === "move") {
+                    r.x = r0.x + dx; r.y = r0.y + dy;
+                    // 線路図の欄の端に指が来たら、その側の半分 (上なら全画面) に吸い付かせる
+                    const px = ev.clientX - box.left, py = ev.clientY - box.top, E = 36;
+                    snap = px <= E ? "lh" : (px >= box.width - E ? "rh" : (py <= E ? "full" : null));
+                    if (snapEl) {
+                        const sr = snap ? TCC_LAYOUTS[snap] : null;
+                        snapEl.classList.toggle("is-on", !!sr);
+                        if (sr) { snapEl.style.left = sr.x * 100 + "%"; snapEl.style.top = sr.y * 100 + "%"; snapEl.style.width = sr.w * 100 + "%"; snapEl.style.height = sr.h * 100 + "%"; }
+                    }
+                }
                 else {
                     if (mode.indexOf("l") >= 0) { const right = r0.x + r0.w; r.w = Math.max(0.5, Math.min(right, r0.w - dx)); r.x = right - r.w; }
                     if (mode.indexOf("r") >= 0) r.w = r0.w + dx;
@@ -103,6 +125,8 @@ class TidCenter {
                 window.removeEventListener("pointermove", move);
                 window.removeEventListener("pointerup", up);
                 pane.classList.remove("is-dragging");
+                if (snapEl) snapEl.classList.remove("is-on");
+                if (snap) { this.prevRect = r0; this.rect = Object.assign({}, TCC_LAYOUTS[snap]); }
                 this.applyRect(true);
                 this.render(true);
             };
@@ -112,7 +136,11 @@ class TidCenter {
             e.preventDefault();
         };
         const head = pane.querySelector(".tcc-head");
-        if (head) head.addEventListener("pointerdown", (e) => { if (!(e.target.closest && e.target.closest("button"))) start(e, "move"); });
+        if (head) {
+            head.addEventListener("pointerdown", (e) => { if (!(e.target.closest && e.target.closest("button"))) start(e, "move"); });
+            // 見出しをダブルクリック: 全画面 ⇔ 元の大きさ
+            head.addEventListener("dblclick", (e) => { if (!(e.target.closest && e.target.closest("button"))) this.preset("full"); });
+        }
         pane.querySelectorAll("[data-tcc-grip]").forEach(g => g.addEventListener("pointerdown", (e) => start(e, g.dataset.tccGrip)));
         window.addEventListener("resize", () => this.applyRect(false));
     }
