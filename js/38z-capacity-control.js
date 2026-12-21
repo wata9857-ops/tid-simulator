@@ -281,7 +281,8 @@ class CapacityControl {
             const ahead = (typeof trainStationsAhead === "function") ? trainStationsAhead(g, t, 4) : [];
             const here = ccHere(g, t);
             const opts = (here ? [here] : []).concat(ahead.filter(n => n !== here).slice(0, 2));
-            const at = opts.find(n => n && n !== t.dest && (DEPOTS[n] || (typeof canReverseAt === "function" && canReverseAt(n))));
+            // ★渡り線の向きまで見る (着いた向きで折り返せる駅だけ。東貝塚で上りを折り返していた。利用者の指摘 2026-12)
+            const at = opts.find(n => n && n !== t.dest && (DEPOTS[n] || canReverseAtDir(n, t.dir)));
             if (!at) return;
             cands.push({ t: t, gap: gap, at: at, depot: !!DEPOTS[at] });
         });
@@ -393,6 +394,14 @@ class CapacityControl {
     }
 }
 
+/** その線区が運転本数を減らしていて、在線が上限に達しているか (折り返しで新しく営業列車にしない判断に使う。数えるだけで記録しない) */
+function capOverLimit(game, tid, stName) {
+    const cc = game && game.capCtl;
+    if (!cc || capOff()) return false;
+    const grp = capGroupOf(tid, STATION_MAP[stName]);
+    const s = grp && cc.st[grp];
+    return !!s && s.f < 0.99 && s.n >= cc.limit(s);
+}
 function capOf(game) { if (!game) return null; if (!game.capCtl) game.capCtl = new CapacityControl(game); return game.capCtl; }
 
 /* ================================================================== 既存の仕組みに重ねる */

@@ -847,7 +847,7 @@ class CommandCenter {
                 const st = ccStToward(g, s0.trackId, idx, d, UNITS_PER_STATION * 4);
                 if (!st) break;
                 let ok = false;
-                try { ok = typeof canReverseAt === "function" && canReverseAt(st.name); } catch (e) { ok = false; }
+                try { ok = canReverseAtDir(st.name, -d); } catch (e) { ok = false; }   // 支障へ向かって着く向き (-d) で折り返せるか
                 if (ok) { if (out.indexOf(st.name) < 0) out.push(st.name); break; }
                 idx = st.index;
             }

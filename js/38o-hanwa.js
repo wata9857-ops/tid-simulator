@@ -242,6 +242,22 @@ Object.assign(STATION_REVERSE_BY_CROSSOVER, {
     "紀伊":     [["Hanwa_Up", "Hanwa_Down"]],                                // 天王寺方に片渡り
     "りんくうタウン": [["Kanku_Up", "Kanku_Down"]]                           // 関西空港方に片渡り (強風で連絡橋が止まったときの折り返し)
 });
+/* 渡り線がどちら側ののどにあるか (js/03-stations.js の STATION_REVERSE_SIDE)。阪和線は Hanwa_Up (dir 1) が下り = 天王寺から来る列車。
+     up   … 天王寺方から来た列車 (dir 1) が天王寺方へ折り返せる (天王寺方に渡り線がある)
+     down … 和歌山方から来た列車 (dir -1) が和歌山方へ折り返せる (和歌山方に渡り線がある)
+   ★利用者の指摘 (2026-12): 書いていなかったので両向きとも折り返せる扱いになり、
+     天王寺方にしか渡り線の無い東貝塚で上りを折り返して熊取行きにするなど、配線の上でできない折り返しをしていた */
+Object.assign(STATION_REVERSE_SIDE, {
+    "杉本町":   { up: false, down: true },    // 和歌山方だけ
+    "鳳":       { up: true,  down: true },
+    "和泉府中": { up: true,  down: false },   // 天王寺方だけ
+    "東岸和田": { up: true,  down: false },
+    "東貝塚":   { up: true,  down: false },
+    "熊取":     { up: true,  down: true },
+    "日根野":   { up: true,  down: true },
+    "和泉砂川": { up: true,  down: true },
+    "紀伊":     { up: true,  down: false }
+});
 /* 待避・転線のできる駅 (天王寺・日根野・鳳は1つの駅の表で決める) */
 ["鶴ケ丘", "杉本町", "上野芝", "和泉府中", "東岸和田", "東貝塚", "熊取", "長滝", "和泉砂川", "紀伊"].forEach(n => {
     if (OVERTAKE_STATIONS.indexOf(n) < 0) OVERTAKE_STATIONS.push(n);
@@ -794,6 +810,31 @@ function hanwaToDepot(t, stName, depot) {
     hanwaNote(g, "depot", null, t);
     return true;
 }
+/** 2駅のあいだ (線路 tid の上) に見合わせの区間があるか */
+function hanwaSuspendedBetween(g, tid, a, b) {
+    const ba = stationBlockOn(g, tid, a), bb = stationBlockOn(g, tid, b);
+    if (!ba || !bb) return false;
+    for (let i = Math.min(ba.index, bb.index); i <= Math.max(ba.index, bb.index); i++) if (g.trackMgr.isSuspended(tid, i)) return true;
+    return false;
+}
+/** 天王寺方面 (上り線 Hanwa_Down の st〜天王寺) が、新しく天王寺行きを足すと困るほど詰まっているか。困るなら理由の文字列 */
+function hanwaReturnJammed(g, st) {
+    if (hanwaIdx(st) === undefined) return null;
+    if (hanwaSuspendedBetween(g, "Hanwa_Down", st, "天王寺")) return "天王寺方面が見合わせ中";
+    const hb = stationBlockOn(g, "Hanwa_Down", st), tb = stationBlockOn(g, "Hanwa_Down", "天王寺");
+    if (hb && tb) {
+        const lo = Math.min(hb.index, tb.index), hi = Math.max(hb.index, tb.index);
+        const stuck = g.trains.filter(o => o.trackId === "Hanwa_Down" && o.state !== "finished" && o.state !== "in_depot" &&
+            o.currBlockIndex >= lo && o.currBlockIndex <= hi && o.hasDeparted && !o._routineHold && (o.stuckTime || 0) >= 300).length;
+        if (stuck >= 3) return `天王寺方面で動けない列車 ${stuck}本`;
+    }
+    if (typeof capOverLimit === "function" && capOverLimit(g, "Hanwa_Down", st)) return "運転本数の削減中で在線が上限";
+    return null;
+}
+function hanwaJamNote(g, old, st, why, what) {
+    g.hanwaJamAvoid = (g.hanwaJamAvoid || 0) + 1;
+    g.ui.updateBanner(`【運転整理】${why}のため、${old} は${st}で天王寺行きにせず、${what}します。`, "banner-orange");
+}
 /** 着いた列車の行き先を決める。扱ったら true (扱わなければ既定の折り返しへ) */
 function hanwaTurnBack(t) {
     const g = t.game, sp = g.spawner, now = g.currentTime, h = (now / 3600) % 24;
@@ -877,8 +918,12 @@ function hanwaTurnBack(t) {
 
     /* 折り返せない駅 (渡り線の無い2面2線の駅) が終点になってしまった列車 (運転整理などで行先が縮められた) …
        その先の折り返せる駅まで走らせる */
-    if (/^Hanwa_/.test(tid) && !canReverseAt(st) && !STATION_REVERSE_SINGLE_LINE[platKey(st, tid)] && !DEPOTS[st]) {
-        const nd = hanwaFallbackDest(t.dir, st, tid);
+    if (/^Hanwa_/.test(tid) && !canReverseAtDir(st, t.dir) && !STATION_REVERSE_SINGLE_LINE[platKey(st, tid)] && !DEPOTS[st]) {
+        /* 上り (和歌山方から天王寺方へ) は、天王寺方へいちばん近い「和歌山方へ折り返せる駅」まで (無ければ天王寺) */
+        const here = hanwaIdx(st);
+        const up = (tid === "Hanwa_Down") ? ["杉本町"].concat(HANWA_TURN_DOWN)
+            .filter(n => here !== undefined && hanwaIdx(n) < here && canReverseAtDir(n, -1)).sort((a, b) => hanwaIdx(b) - hanwaIdx(a))[0] : null;
+        const nd = up || hanwaFallbackDest(t.dir, st, tid);
         if (nd && nd !== st) {
             t.dest = nd; t.isFinalStop = false;
             hanwaReady(t, st, 30);
@@ -969,7 +1014,9 @@ function hanwaTurnBack(t) {
     }
     /* 日根野で終わる列車 … 日根野発の上りの枠 (40分以内)。無ければ日根野支所へ */
     if (st === "日根野" && /^Hanwa_/.test(tid)) {
-        const s = sp.hanwaNextSlot(["hn"], 3 * 60, (DEPOTS["日根野"] ? 15 : 40) * 60);   // 長く待つなら日根野支所へ入る (ホームの1〜3番を長くふさいで下りが入れず、熊取〜東岸和田で詰まった)
+        let s = sp.hanwaNextSlot(["hn"], 3 * 60, (DEPOTS["日根野"] ? 15 : 40) * 60);   // 長く待つなら日根野支所へ入る (ホームの1〜3番を長くふさいで下りが入れず、熊取〜東岸和田で詰まった)
+        // 天王寺方面が詰まっているときは、新しく上りの営業列車にせず日根野支所に入れる (利用者の指摘 2026-12)
+        if (s && DEPOTS["日根野"] && hanwaReturnJammed(g, st)) s = null;
         if (s) {
             if (t.dir !== -1 && !hanwaTurn(t, st)) { t.timer = 30; return true; }
             hanwaTake(t, s, st); return true;
@@ -991,6 +1038,30 @@ function hanwaTurnBack(t) {
             const dep = DEPOTS[st] ? st : ((hanwaIdx(st) >= 79 || !DEPOTS["鳳"]) ? "日根野" : "鳳");
             if (DEPOTS[st]) { t.nextAction = "depot"; t.enterDepot(st); return true; }
             return hanwaToDepot(t, st, dep);
+        }
+        /* ★利用者の指摘 (2026-12): 熊取などで折り返す列車が、天王寺方面がすでに詰まっているのに次々と天王寺行きになり、
+             詰まりをさらに大きくしていた。天王寺方面が見合わせ・詰まり・運転本数の削減で在線が上限のときは、
+             新しく天王寺行きにせず、そのまま前 (和歌山方) の日根野支所へ回送する。前へも行けなければ鳳派出所へ回送する */
+        const jam = hanwaReturnJammed(g, st);
+        if (jam) {
+            const old = t.trainNo;
+            if (DEPOTS[st]) {
+                hanwaClear(t); hanwaRename(t, "回送", st, null, st); t.hanwaKind = null;
+                t.nextAction = "depot"; t.enterDepot(st);
+                hanwaJamNote(g, old, st, jam, st + "で入区");
+                return true;
+            }
+            if (DEPOTS["日根野"] && hanwaIdx(st) < hanwaIdx("日根野") && !hanwaSuspendedBetween(g, "Hanwa_Up", st, "日根野")) {
+                hanwaClear(t); hanwaRename(t, "回送", "日根野", null, st); t.hanwaKind = null;
+                t.nextAction = "depot"; t.isFinalStop = false;
+                hanwaReady(t, st, 60);
+                hanwaJamNote(g, old, st, jam, "折り返さずに日根野支所へ回送");
+                return true;
+            }
+            if (DEPOTS["鳳"] && hanwaIdx(st) > hanwaIdx("鳳") && !hanwaSuspendedBetween(g, "Hanwa_Down", st, "鳳") && hanwaToDepot(t, st, "鳳")) {
+                hanwaJamNote(g, old, st, jam, "折り返して鳳派出所へ回送 (営業しない)");
+                return true;
+            }
         }
         if (!hanwaTurn(t, st)) {
             /* ★折り返せない (渡り線の先が埋まっている) まま 3分たったら、回送でそのまま日根野へ進んで日根野支所に入る
@@ -1279,8 +1350,8 @@ function hanwaContext(startName, trackId) { return hanwaOnLine(trackId) || (!tra
 function hanwaFallbackDest(dir, startName, trackId) {
     if (/^Hagoromo_/.test(trackId || "")) return dir === 1 ? "東羽衣" : "鳳";
     if (/^Kanku_/.test(trackId || "")) return dir === 1 ? "関西空港" : "天王寺";
-    if (dir === -1) return "天王寺";
     const here = hanwaIdx(startName);
+    if (dir === -1) return "天王寺";
     const c = HANWA_TURN_DOWN.filter(n => here === undefined || hanwaIdx(n) > here);
     return c.length ? c[0] : "和歌山";
 }
