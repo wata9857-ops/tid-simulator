@@ -1586,8 +1586,8 @@ class CommandCenter {
                     ];
                     const c = { id: "C" + (++this.dseq), st: st, aId: A.id, aNo: A.trainNo, aDest: A.dest, bId: B.id, bNo: B.trainNo, from: la, to: p[1],
                                 walk: hub.walk, need: need, pax: pax, last: last, gap: gap, at: now, state: "asked", facts: facts, reason: reason, rec: rec };
-                    // 判断が混んでいるときは当務の指令員がその場で決める (画面に上げない)
-                    const ask = pending < 2 && (last || pax >= 60 || need >= 90);
+                    // ★利用者の指示 (2026-12): 接続はすべて自動で決める (判断待ちとして画面に上げない)
+                    const ask = false;
                     const limit = Math.max(15, Math.min(50, xb.e.leave - now - 15));
                     if (!ask) { this.applyConn(c, rec, "当務の指令員"); return; }
                     this.addDecision({ kind: "接続", ch: "liaison", title: `接続調整 ${st}: ${CC_LINE_NAMES[la] || la} ${A.trainNo} → ${CC_LINE_NAMES[p[1]] || p[1]} ${B.trainNo}`,

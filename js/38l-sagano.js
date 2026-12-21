@@ -152,6 +152,26 @@ function saganoAtKyoto(t) {
     };
 })();
 
+/** 嵯峨野線の特急 (きのさき・はしだて・まいづる) の名前の列車か */
+function saganoExpressName(no) { return /きのさき|はしだて|まいづる/.test(no || ""); }
+/* ★利用者の指示 (2026-12): 何かの不具合で嵯峨野線の特急が本線 (京都線) に出てきてしまったときのセーフティーネット。
+   西大路で向日町操行きの回送にする (受け持っていた枠は手放し、嵯峨野線の側で出し直せるようにする)。
+   西大路から向日町操へは下り (dir -1) で行くので、下りの列車だけ。上りは京都で方向を変えて下りで来たときに掛かる */
+function saganoExpressSafetyNet(t) {
+    if (isSaganoTrack(t.trackId) || t.dir !== -1 || t.type === "回送" || !saganoExpressName(t.trainNo)) return;
+    const b = (t.game.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
+    if (!b || !isRealStationBlock(b) || blockStationName(b) !== "西大路") return;
+    const g = t.game, sp = g.spawner, old = t.trainNo;
+    if (t.saganoSlot) { if (t.saganoSlot.train === t) t.saganoSlot.train = null; t.saganoSlot = null; }
+    sp.activeTrainNos.delete(t.trainNo);
+    t.dutyName = old;                 // 特急の編成のまま回送する
+    t.type = "回送"; t.dest = "向日町操"; t.nextAction = "depot";
+    t.saganoVia = false; t.saganoNext = null; t.toMainline = false; t.serviceChange = null;
+    t.trainNo = sp.generateTrainNumber("回送", -1, "西大路", t.trackId, "向日町操");
+    sp.activeTrainNos.add(t.trainNo);
+    g.ui.updateBanner(`【運転整理】嵯峨野線の特急 ${old} が本線に出たため、西大路で ${t.trainNo} (回送) として向日町操へ入区させます。`, "banner-orange");
+}
+
 /** 京都の嵯峨野線ホームの中で、空いている番線 (labels の順) へ移す (構内の入換)。移せたら true */
 function saganoShiftLane(t, labels) {
     const b = (t.game.trackMgr.blocks[t.trackId] || [])[t.currBlockIndex];
@@ -181,6 +201,7 @@ function saganoShiftLane(t, labels) {
                                         : (SAGANO_PLACES.indexOf(this.dest) >= 0 || SAGANO_BEYOND.indexOf(this.dest) >= 0);
             if (!ok) this.dest = (this.dir === 1) ? "京都" : "園部";
         }
+        saganoExpressSafetyNet(this);
         if (this.currBlockIndex !== saganoLinkIndex()) return;
         /* 本線 (上り外側線) → 京都 30番・31番 (嵯峨野線) */
         if (this.saganoVia && this.dir === 1 && this.trackId === "Up_Out") {
@@ -206,6 +227,17 @@ function saganoShiftLane(t, labels) {
             for (const lb of saganoLinkLabelsFor(this)) {
                 const l = saganoKyotoLane(lb);
                 if (l >= 0 && block.lanes[l] === null) return l;
+            }
+            /* ★利用者の指摘 (2026-12): 嵯峨野線の側から京都へ来る向日町操行きの回送などは、30番がはるかのために空けてあり
+               31番に特急が居ると、京都の手前でいつまでも止まり、後ろの嵯峨野線の列車がみな詰まっていた
+               (嵯峨野線がほぼ見合わせになり、在線が減って普通が本線の 6・7番線から出るなどのおかしな動きになっていた)。
+               渡り線の番線に入らないと困るのは本線 (上り外側線) から渡ってくる列車だけ。嵯峨野線の上の列車は
+               空いている 32・33番に入り、折り返しのときに 30・31番へ移る (saganoShiftLane) */
+            if (isSaganoTrack(this.trackId) && !saganoIsHaruka(this)) {
+                for (const lb of ["32", "33"]) {
+                    const l = saganoKyotoLane(lb);
+                    if (l >= 0 && block.lanes[l] === null) return l;
+                }
             }
             return -1;
         }
@@ -315,6 +347,7 @@ function saganoTakeSlot(t, s) {
     t.startName = "京都";
     t.nextAction = s.exp ? "remove" : "turnback";
     t.saganoSlot = s; s.train = t; t.saganoLastSlot = s;
+    t.saganoLinkUsed = 0; t.toMainline = false;   // 嵯峨野線の列車に戻る (次に京都へ来るとき 30・31番に縛らない)
     t.saganoStable = false;
     t.serviceChange = null;
     t.state = "waiting_start";

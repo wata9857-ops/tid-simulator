@@ -788,11 +788,7 @@ Train.prototype.checkHold = function (isStarting) {
                        if (approaching) {
                            // ★変更: 上限時間を超えても、優等列車が至近距離(veryCloseHigherPriority)にいれば確実に待つ強力なロジック
                            if (this.stuckTime < maxWait || veryCloseHigherPriority) {
-                               // ★追加: 退避予定の優等列車が遅延している場合の先行打診
-                               if (!this.notifiedEvents.passSkip && this.stuckTime > 180 && !veryCloseHigherPriority) {
-                                   this.notifiedEvents.passSkip = true;
-                                   this.game.ui.updateBanner(`【乗務員連絡】${stName}駅で通過待ち予定ですが、特急(優等)が大幅に遅れています。このまま先行してよろしいでしょうか？（${this.trainNo}）`, "banner-blue");
-                               }
+                               // ★利用者の指示 (2026-12): 先行・接続の打診は画面に出さない (すべて自動で決める)
                                { this._routineHold = true; return true; }
                            } else {
                                // 待機上限を超えた場合、強制的に先行する
@@ -800,14 +796,6 @@ Train.prototype.checkHold = function (isStarting) {
                                    this.game.ui.updateBanner(`【指令】${stName}駅 ${this.trainNo} 待避時間が上限を超過したため先行発車させます。`, "banner-orange");
                                }
                                return false;
-                           }
-                       } else {
-                           // ★追加: 後続の遅れ優等列車に対する接続待ちの確認
-                           if (followers > 0 && !this.notifiedEvents.connection && this.timer <= 0 && ["普通", "快速"].includes(this.type)) {
-                               if (Math.random() < 0.05) {
-                                   this.notifiedEvents.connection = true;
-                                   this.game.ui.updateBanner(`【乗務員連絡】${stName}駅発車定刻ですが、後続の遅れ優等列車が接近しています。当駅で接続待ちを行いますか？（${this.trainNo}）`, "banner-blue");
-                               }
                            }
                        }
                    } // ★事象①改善の if文 (lanes.length > 1) の閉じカッコ
