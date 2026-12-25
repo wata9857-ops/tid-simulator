@@ -228,6 +228,33 @@ function ccDeskOfLine(key) {
 }
 function ccDeskName(k) { return (CC_DESKS[k] || { short: k }).short; }
 
+/* ---- 方面指令ごとの仕分け (利用者の指摘 2026-12-26) ---- */
+const CC_LINE_DESKS = ["keihanshin", "biwako", "north", "loop", "south", "yamato", "kyoto", "sanyo"];      // 線区を受け持つ台
+const CC_DESK_WORDS = [["south", /阪和|関西空港線|羽衣/], ["yamato", /大和路|おおさか東/], ["loop", /環状|桜島|ゆめ咲|梅田貨物/], ["north", /宝塚|東西線|学研/],
+                       ["kyoto", /奈良線|嵯峨野|草津線/], ["biwako", /琵琶湖|湖西|北陸/], ["sanyo", /赤穂|姫路以西|山陽線/], ["keihanshin", /京都線|神戸線|京阪神|東海道/]];
+/** 文字の中の線区の名前 → 受け持ちの台 (いくつでも) */
+function ccDesksInText(s) { return s ? CC_DESK_WORDS.filter(w => w[1].test(s)).map(w => w[0]) : []; }
+/** 事象に関係する台 (受け持ち・直通する線区・影響の出ている線区) */
+function ccEventDesks(ev) {
+    const out = [ev.desk];
+    (ev.partners || []).forEach(p => out.push(ccDeskOfLine(p.a === ev.lineKey ? p.b : p.a)));
+    Object.keys(ev.effects || {}).forEach(k => out.push(ev.effects[k].desk));
+    return out.filter((d, i) => CC_LINE_DESKS.indexOf(d) >= 0 && out.indexOf(d) === i);
+}
+/** 通信の1件に関係する台。列車 → 事象 → 線区の名前 の順に決める */
+function ccFeedDesks(c, it) {
+    const out = [], add = (d) => { if (CC_LINE_DESKS.indexOf(d) >= 0 && out.indexOf(d) < 0) out.push(d); };
+    ccDesksInText(it.line).forEach(add);
+    if (!out.length) it.trainNos.slice(0, 4).forEach(n => {
+        const t = c.game.trains.find(x => x.trainNo === n && x.state !== "finished");
+        if (t) add(ccDeskOf(t.trackId, ccStIdx(c.game, t.trackId, t.currBlockIndex)));
+    });
+    if (!out.length) ccDesksInText(it.title).forEach(add);
+    const ev = it.ev && c.events.find(e => e.id === it.ev);
+    if (ev) add(ev.desk);
+    return out;
+}
+
 /** 線路のその位置から、近い駅の名前 (dir の向きに k ブロックずつ広げて探す) */
 function ccNearSt(game, tid, index) {
     const blks = game.trackMgr.blocks[tid] || [];
@@ -391,6 +418,7 @@ class CommandCenter {
                      text: m.text || "", level: m.level || "info", src: m.src || "", line: m.line || "",
                      trainNos: (m.trainNos || []).filter(Boolean), ev: m.ev || null, key: m.key || null, count: 1,
                      rec: m.rec || null, recs: m.rec ? [m.rec] : [], lines: m.lines || null };
+        it.desks = ccFeedDesks(this, it);
         this.feed.push(it);
         if (this.feed.length > CC_FEED_MAX) {
             const drop = this.feed.shift();
@@ -1983,7 +2011,8 @@ class CommandCenter {
     /** 画面へ出す事象の形 (参照を持たない) */
     eventView(ev) {
         return { id: ev.id, kind: ev.kind, name: ev.name, scenario: ev.scenario, famLabel: ev.famLabel, place: ev.place, posText: ev.posText,
-                 lineName: ev.lineName, desk: ccDeskName(ev.desk), trainNo: ev.trainNo, startedAt: ev.startedAt, phase: ev.phase,
+                 lineName: ev.lineName, desk: ccDeskName(ev.desk), deskKey: ev.desk, desks: ccEventDesks(ev),
+                 effects: Object.keys(ev.effects || {}).map(k => Object.assign({ g: k }, ev.effects[k])), trainNo: ev.trainNo, startedAt: ev.startedAt, phase: ev.phase,
                  phaseLog: ev.phaseLog.slice(), est: { known: ev.est.known, text: ev.est.text, history: ev.est.history.slice() },
                  policy: Object.keys(ev.policy).map(k => Object.assign({ name: CC_POLICY_TOPICS[k] || k }, ev.policy[k])),
                  policyLog: ev.policyLog.slice(-80).map(p => Object.assign({ name: CC_POLICY_TOPICS[p.topic] || p.topic }, p)),
@@ -1994,7 +2023,7 @@ class CommandCenter {
     feedView(it) {
         const lines = it.rec && it.rec.lines ? it.rec.lines.slice(-16).map(l => ({ at: l.at, role: l.role, who: l.who, text: l.text })) : (it.lines || []);
         return { id: it.id, at: it.at, lastAt: it.lastAt, ch: it.ch, kind: it.kind, title: it.title, text: it.text, level: it.level, src: it.src,
-                 line: it.line, trainNos: it.trainNos.slice(0, 12), ev: it.ev, count: it.count, lines: lines, renotify: it.renotify || 0,
+                 line: it.line, desks: it.desks || [], trainNos: it.trainNos.slice(0, 12), ev: it.ev, count: it.count, lines: lines, renotify: it.renotify || 0,
                  recN: it.recs ? it.recs.length : 0 };
     }
     snapshot() {

@@ -16,17 +16,17 @@
        susp    見合わせ区間があるか (あれば、両側の折返し駅の番線の数)
      を数え、詰まりの度合い P = (stuck + 1.5 × between) / n を出す。
      線区が受け持てる本数の割合 f を
-       平常 1.0 / 列車のトラブル 0.75 / 詰まり 1 − (P − 0.12) × 1.6 / 見合わせ 0.3 + 0.1 × 折返し駅の番線 (最大 0.65)
-     のいちばん小さいもの (0.35〜1) とする。下げるときはすぐ、上げるときは
+       平常 1.0 / 列車のトラブル 0.6 / 詰まり 0.9 − (P − 0.12) × 1.8 / 見合わせ 0.2 + 0.08 × 折返し駅の番線 (最大 0.5)
+     のいちばん小さいもの (0.25〜1) とする (2026-12-26 利用者の指摘「もう少し厳しめに」)。下げるときはすぐ、上げるときは
      「詰まりが解けて駅間停車が無い」ときだけ 5分ごとに +0.1 (段階的な回復。目安 40 → 60 → 80 → 100%)。
      ふだんの在線本数 (base) は、平常のあいだの在線数のならし (時間帯の需要に合わせて動く)。
    ■ 実際にすること
      1. 運休 (始発駅) … f × base を超える列車は、始発駅で生成しない (GameSystem.addTrain)。
         快速・普通の割合がふだんより片寄っているときは、少ない方の種別を1本までは通す。
      2. 出区見合わせ … 同じ条件で、車両所からの出区を待たせる (Train.tryDepotOut)。
-     3. 途中駅での打ち切り (間引き) … 在線が上限を2本以上超え、詰まりが大きい (P ≥ 0.25) とき、
+     3. 途中駅での打ち切り (間引き) … 在線が上限を2本以上超え、詰まりが大きい (P ≥ 0.18) とき、
         前の列車との間隔がいちばん詰まっている列車を、近くの折り返せる駅で打ち切って折り返す (反対方向の輸送に回す)。
-        車両所のある駅なら入区させる。5分に1本 (P ≥ 0.4 なら2本) まで。
+        車両所のある駅なら入区させる。3分に1本 (P ≥ 0.4 なら2本) まで。
      4. 臨時列車 … 本数を減らした線区が回復に向かうとき、間隔が 15分以上 (ふだんの 2.5倍以上) 開いた所に、
         その間に面した車両所の待機編成で臨時列車 (9000番台の列車番号) を出す。新しい車両は作らない。20分に1本・1日8本まで。
      5. 総合指令 … 線区ごとに「輸送力の低下」の事象を持ち、運転本数の方針 (割合・理由)・運休/打ち切り/出区見合わせ/臨時列車を
@@ -36,7 +36,7 @@
 
 const CAP_TICK = 30;
 const CAP_UP_STEP = 0.1, CAP_UP_EVERY = 300;      // 回復は5分ごとに +10%
-const CAP_THIN_EVERY = 300;
+const CAP_THIN_EVERY = 180;
 const CAP_RINJI_EVERY = 1200, CAP_RINJI_DAY = 8;
 const CAP_PAS_TYPES = ["普通", "快速", "新快速", "区間快速", "丹波路快速", "大和路快速", "関空快速", "紀州路快速", "直通快速", "みやこ路快速"];
 
@@ -51,6 +51,7 @@ function capGroupOf(tid, stIdx) {
 function capGroupName(g) {
     return { "main:keihanshin": "JR京都線・JR神戸線", "main:biwako": "琵琶湖線", "main:sanyo": "JR神戸線 (姫路以西)" }[g] || CC_LINE_NAMES[g] || g;
 }
+function capDeskOf(g) { return g.indexOf("main:") === 0 ? g.slice(5) : ccDeskOfLine(g); }
 function capTrainGroup(game, t) {
     let si;
     try { si = commStationIdx(game, t); } catch (e) { si = undefined; }
@@ -102,6 +103,8 @@ class CapacityControl {
         (g.trackMgr.manualSuspensions || []).forEach(r => {
             const grp = capGroupOf(r.trackId, ccStIdx(g, r.trackId, r.start));
             if (!grp) return;
+            // 数分で解ける見合わせ (確認のための短い停止) では本数を減らさない
+            if (r.owner && g.ops && g.ops.shortTurnRemain(r.owner, null) < 900) return;
             const s = this.S(grp);
             if (s._susp) return;
             s._susp = true;
@@ -128,10 +131,10 @@ class CapacityControl {
     decide(s) {
         const now = this.now();
         let fT = 1, why = [];
-        if (s.trouble && s.stuck >= 2) { fT = Math.min(fT, 0.75); why.push(`故障などで止まった列車 ${s.trouble}本`); }
-        if (s.badN >= 3) { fT = Math.min(fT, 1 - (s.P - 0.12) * 1.6); why.push(`動けない列車 ${s.stuck}本・駅間停車 ${s.between}本 (在線 ${s.n}本)`); }
-        if (s.susp) { fT = Math.min(fT, Math.min(0.65, 0.3 + 0.1 * s.lanes)); why.push(`${s.suspText}間 見合わせ (両側の折返し駅の番線 計${s.lanes}線)`); }
-        fT = Math.max(0.35, Math.min(1, fT));
+        if (s.trouble && s.stuck >= 2) { fT = Math.min(fT, 0.6); why.push(`故障などで止まった列車 ${s.trouble}本`); }
+        if (s.badN >= 3) { fT = Math.min(fT, 0.9 - (s.P - 0.12) * 1.8); why.push(`動けない列車 ${s.stuck}本・駅間停車 ${s.between}本 (在線 ${s.n}本)`); }
+        if (s.susp) { fT = Math.min(fT, Math.min(0.5, 0.2 + 0.08 * s.lanes)); why.push(`${s.suspText}間 見合わせ (両側の折返し駅の番線 計${s.lanes}線)`); }
+        fT = Math.max(0.25, Math.min(1, fT));
         s.fTarget = fT;
         const prevF = s.f;
         if (fT < s.f - 0.02) {
@@ -162,14 +165,35 @@ class CapacityControl {
     limit(s) { return Math.max(3, Math.ceil(s.f * (s.baseAtDegrade || s.base || s.n))); }
 
     // ------------------------------------------------------------ 総合指令へ
+    /** その線区の本数を減らす元になった事象 (同じ線区 → 直通する線区 → 同じ指令の台 の順)。終わって1時間までは影響とみなす */
+    causeEvent(s) {
+        const c = this.game.center, now = this.now();
+        if (!c) return null;
+        const line = s.g.replace(/^main:.*/, "main"), desk = capDeskOf(s.g);
+        const live = c.events.filter(e => e.kind === "incident" && (e.phase !== "終結" || now - (e.closedAt || 0) < 3600))
+                             .sort((a, b) => b.startedAt - a.startedAt);
+        return live.find(e => capGroupOf(e.trackId, e.stIdx) === s.g) ||
+               live.find(e => (e.partners || []).some(p => p.a === line || p.b === line) && (line !== "main" || e.desk === desk || e.lineKey !== "main")) ||
+               live.find(e => e.desk === desk) || null;
+    }
+    /** 輸送力の低下は、元の事象の「影響」として扱う (利用者の指摘 2026-12-26: 個別の事象になっているのがおかしい)。
+        元の事象が無いときだけ、列車の集中として1件にする */
     capEvent(s, create) {
         const c = this.game.center;
         if (!c) return null;
         let ev = c.events.find(e => e.kind === "capacity" && e.group === s.g && e.phase !== "終結");
+        const cause = this.causeEvent(s);
+        if (cause) {
+            if (ev) { c.evLog(ev, `${cause.name} (${cause.place}) の影響として扱う`, "capacity"); c.events.splice(c.events.indexOf(ev), 1); }
+            if (create || (cause.effects && cause.effects[s.g])) {
+                (cause.effects || (cause.effects = {}))[s.g] = { name: capGroupName(s.g), desk: capDeskOf(s.g), f: s.f, reason: s.reason, at: this.now() };
+            }
+            return cause;
+        }
         if (!ev && create) {
-            ev = { id: "E" + (++c.eseq), kind: "capacity", group: s.g, name: "輸送力の低下", scenario: "", family: "capacity", famLabel: "線区の輸送力の低下",
+            ev = { id: "E" + (++c.eseq), kind: "capacity", group: s.g, name: "列車の集中・遅れ", scenario: "", family: "capacity", famLabel: "線区の輸送力の低下",
                    place: capGroupName(s.g), posText: capGroupName(s.g), lineKey: s.g.replace(/^main:.*/, "main"), lineName: capGroupName(s.g),
-                   desk: s.g.indexOf("main:") === 0 ? s.g.slice(5) : ccDeskOfLine(s.g), startedAt: this.now(), phase: "運転本数の削減",
+                   desk: capDeskOf(s.g), startedAt: this.now(), phase: "運転本数の削減",
                    phaseLog: [{ at: this.now(), phase: "運転本数の削減" }], est: { known: false, text: "詰まりの解消しだい", history: [] },
                    policy: {}, policyLog: [], timeline: [], related: [], f: {}, deptAt: {}, partners: [], stations: [], held: [], interact: [] };
             c.events.push(ev);
@@ -198,7 +222,10 @@ class CapacityControl {
         const up = s.f > prevF;
         const text = to === "平常" ? "所定の本数に戻す" : `運転本数を平常の約${pct}% (在線 ${lim}本まで) とする。始発駅の運休・出区見合わせ・途中駅での打ち切りで調整`;
         const reason = to === "平常" ? "詰まりが解け、駅間停車が無くなった" : (up ? `段階的な回復 (${s.reason || "詰まりの解消"})` : (s.reason || "線区の輸送力の低下"));
-        if (ev && c) {
+        if (ev && c && ev.kind === "incident") {
+            if (to === "平常" && ev.effects) delete ev.effects[s.g];
+            c.evLog(ev, `影響 ${capGroupName(s.g)}: ${text} (${reason})`, "capacity");
+        } else if (ev && c) {
             c.setPolicy(ev, "frequency", to === "平常" ? "完了" : "実施", text, reason, "指令", { quiet: true, executed: true });
             if (to === "平常") { c.setPhase(ev, "終結"); ev.closedAt = this.now(); }
             else c.setPhase(ev, up ? "段階的な回復" : "運転本数の削減");
@@ -259,7 +286,7 @@ class CapacityControl {
     thin(s) {
         const g = this.game, now = this.now();
         const lim = this.limit(s);
-        if (s.n <= lim + 1 || s.P < 0.25 || now - s.lastThin < CAP_THIN_EVERY) return;
+        if (s.n <= lim + 1 || s.P < 0.18 || now - s.lastThin < CAP_THIN_EVERY) return;
         s.lastThin = now;
         const howMany = s.P >= 0.4 ? 2 : 1;
         const cands = [];
@@ -282,7 +309,7 @@ class CapacityControl {
             const here = ccHere(g, t);
             const opts = (here ? [here] : []).concat(ahead.filter(n => n !== here).slice(0, 2));
             // ★渡り線の向きまで見る (着いた向きで折り返せる駅だけ。東貝塚で上りを折り返していた。利用者の指摘 2026-12)
-            const at = opts.find(n => n && n !== t.dest && (DEPOTS[n] || canReverseAtDir(n, t.dir)));
+            const at = opts.find(n => n && n !== t.dest && (DEPOTS[n] || (canReverseAtDir(n, t.dir) && !mustCrossOnArrival(n, t.dir))));
             if (!at) return;
             cands.push({ t: t, gap: gap, at: at, depot: !!DEPOTS[at] });
         });
@@ -379,6 +406,7 @@ class CapacityControl {
             try {
                 this.decide(s);
                 if (capOff()) return;
+                if (s.f < 0.99) this.capEvent(s, true);            // あとから元の事象が分かったら、そちらの影響にまとめる
                 this.thin(s);
                 this.rinji(s);
             } catch (e) { console.error("運転本数の調整に失敗しました", k, e); }

@@ -238,3 +238,15 @@
 /* 端へ寄せたときの吸い付き先の見本 */
 .tcc-snap { display: none; position: absolute; z-index: 40; border: 3px dashed #0E58C8; background: rgba(14, 88, 200, .12); border-radius: 6px; pointer-events: none; box-sizing: border-box; }
 .tcc-snap.is-on { display: block; }
+
+/* 方面指令の切り替え・事象の影響 (利用者の指摘 2026-12-26) */
+.tcc-deskbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; margin-bottom: 6px; background: #E6EBF5; border: 1px solid #9AA4BC; position: sticky; top: 0; z-index: 2; }
+.tcc-deskbar > span { font-size: 11px; font-weight: bold; color: #0B2550; margin-right: 2px; }
+.tcc-deskbtn { font-size: 12px; font-family: inherit; color: #111; background: #fff; border: 1px solid #9AA4BC; padding: 2px 8px; cursor: pointer; }
+.tcc-deskbtn i { font-style: normal; background: #C25E00; color: #fff; border-radius: 6px; padding: 0 5px; }
+.tcc-deskbtn.is-picked { border-color: #0B2550; background: #DCE6FA; font-weight: bold; }
+.tcc-deskbtn.is-active { background: #0B2550; color: #fff; border-color: #0B2550; font-weight: bold; }
+.tcc-deskhead { margin: 8px 0 4px; padding: 2px 6px; background: #0B2550; color: #fff; font-size: 12px; }
+.tcc-deskhead small { color: #D6E0F5; }
+.tcc-effects { margin-top: 4px; font-size: 11px; color: #111; }
+.tcc-effects span { display: inline-block; margin: 1px 4px 1px 0; padding: 0 5px; background: #FFF0D6; border: 1px solid #C25E00; color: #111; }

@@ -845,7 +845,7 @@ function suspensionQueueHold(t, blks) {
         const b = blks[t.currBlockIndex + t.dir * k];
         if (!b || b.x === -1000) return false;
         // 次の駅より手前で見合わせ区間に当たる: 発車しても区間の手前の駅間で止まるだけなので、この駅で待つ
-        if (t.game.trackMgr.isSuspended(t.trackId, b.index)) return true;
+        if (t.game.trackMgr.isSuspended(t.trackId, b.index, t)) return true;
         if (isRealStationBlock(b)) {
             if (stopped || t.findFreeLane(b) === -1) return true;
             /* 次の駅が手前で折り返せる駅なら、折り返す列車のために番線を残す (4線以上は2本・2〜3線は1本)。

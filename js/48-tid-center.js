@@ -27,6 +27,9 @@ class TidCenter {
         this.ackItem = {};       // 通信の id → 確認した lastAt
         this.openItem = null;
         this.evSel = null;
+        /* 表示する方面指令。auto … いま起きている事象に関係する指令だけ / all … すべて / 台の名前 (js/38y-command-center.js の CC_LINE_DESKS) */
+        this.scope = "auto";
+        try { this.scope = localStorage.getItem("tcc-desk") || "auto"; } catch (e) { this.scope = "auto"; }
         this.build();
     }
     esc(s) { return (typeof escapeLogHtml === "function") ? escapeLogHtml(s) : String(s == null ? "" : s); }
@@ -41,9 +44,14 @@ class TidCenter {
         if (tabs) tabs.innerHTML = TCC_TABS.map(([k, l]) => `<button class="tid-tab" data-tcc-tab="${k}">${l}<i data-tcc-n="${k}"></i></button>`).join("");
         // ボタンは描き直すたびに作り直すので、まとめて受ける
         const onClick = (e) => {
-            const t = e.target.closest ? e.target.closest("[data-tcc-tab],[data-tcc-ch],[data-tcc-item],[data-tcc-ack],[data-tcc-ackall],[data-tcc-dec],[data-tcc-ev],[data-tcc-open]") : null;
+            const t = e.target.closest ? e.target.closest("[data-tcc-tab],[data-tcc-ch],[data-tcc-item],[data-tcc-ack],[data-tcc-ackall],[data-tcc-dec],[data-tcc-ev],[data-tcc-open],[data-tcc-desk]") : null;
             if (!t) { if (e.target.id === "tcc-close") this.toggle(false); return; }
-            if (t.dataset.tccTab) { this.tab = t.dataset.tccTab; if (t.dataset.tccCh) { this.ch = t.dataset.tccCh; this.openItem = null; } this.render(true); }
+            if (t.dataset.tccDesk) {
+                this.scope = t.dataset.tccDesk;
+                try { localStorage.setItem("tcc-desk", this.scope); } catch (e) { /* 覚えられなくても動く */ }
+                this.render(true);
+            }
+            else if (t.dataset.tccTab) { this.tab = t.dataset.tccTab; if (t.dataset.tccCh) { this.ch = t.dataset.tccCh; this.openItem = null; } this.render(true); }
             else if (t.dataset.tccCh) { this.ch = t.dataset.tccCh; this.openItem = null; this.render(true); }
             else if (t.dataset.tccItem) { this.openItem = this.openItem === t.dataset.tccItem ? null : t.dataset.tccItem; this.ackOne(t.dataset.tccItem); this.render(true); }
             else if (t.dataset.tccAck) { this.ackOne(t.dataset.tccAck); this.render(true); }
@@ -174,6 +182,45 @@ class TidCenter {
         return it.lastAt > (this.ackAt[it.ch] || -1);
     }
 
+    // ------------------------------------------------------------ 方面指令ごとの表示
+    /** いま見る台の一覧 (null なら全部) */
+    scopeDesks(v) {
+        if (this.scope === "all") return null;
+        if (this.scope !== "auto") return [this.scope];
+        const out = [];
+        v.events.filter(e => e.phase !== "終結").forEach(e => (e.desks || []).forEach(d => { if (out.indexOf(d) < 0) out.push(d); }));
+        return out.length ? out : null;               // 事象が無いときは全部
+    }
+    /** 選んだ台に関係するものだけの写し。判断待ちは、どの台を見ていても答えられるよう絞らない */
+    scoped(v) {
+        const ds = this.scopeDesks(v);
+        if (!ds) return v;
+        const hit = (a) => (a || []).some(d => ds.indexOf(d) >= 0), auto = this.scope === "auto";
+        const evs = v.events.filter(e => auto ? hit(e.desks) : (e.deskKey === this.scope || (e.effects || []).some(x => x.desk === this.scope) || hit(e.desks)));
+        const ids = {};
+        evs.forEach(e => { if (!auto || e.phase !== "終結") ids[e.id] = true; });
+        const byEv = (x) => !x.ev || ids[x.ev];
+        const w = Object.assign({}, v, { events: evs, tasks: v.tasks.filter(byEv), forecast: v.forecast.filter(byEv),
+            feed: v.feed.filter(f => (f.ev && ids[f.ev]) || hit(f.desks) || (auto && f.ch === "alert")) });
+        if (v.capacity) w.capacity = Object.assign({}, v.capacity, { lines: v.capacity.lines.filter(l => ds.indexOf(capDeskOf(l.g)) >= 0), log: v.capacity.log.filter(l => ds.indexOf(capDeskOf(l.g)) >= 0) });
+        return w;
+    }
+    deskBar(v) {
+        const e = (s) => this.esc(s), act = v.events.filter(x => x.phase !== "終結"), ds = this.scopeDesks(v);
+        const btn = (k, label, n, title) => `<button class="tcc-deskbtn${this.scope === k ? " is-active" : ""}${this.scope === "auto" && ds && ds.indexOf(k) >= 0 ? " is-picked" : ""}" data-tcc-desk="${k}" title="${e(title)}">${e(label)}${n ? ` <i>${n}</i>` : ""}</button>`;
+        return `<div class="tcc-deskbar"><span>方面指令</span>` + btn("auto", "自動 (関係する指令)", 0, "いま起きている事象に関係する指令だけを表示します。事象が無いときはすべて表示します") + btn("all", "すべて", act.length, "すべての指令") +
+            CC_LINE_DESKS.map(k => btn(k, ccDeskName(k).replace(/指令$/, ""), act.filter(x => x.deskKey === k).length, CC_DESKS[k].name)).join("") + `</div>`;
+    }
+    /** 事象を受け持ちの台ごとに分ける */
+    byDesk(evs, card) {
+        return CC_LINE_DESKS.map(k => { const L = evs.filter(x => x.deskKey === k); return L.length ? `<h4 class="tcc-deskhead">${this.esc(ccDeskName(k))} <small>${L.length}件</small></h4>${L.map(card).join("")}` : ""; }).join("") +
+               evs.filter(x => CC_LINE_DESKS.indexOf(x.deskKey) < 0).map(card).join("");
+    }
+    effectsHtml(ev) {
+        const e = (s) => this.esc(s);
+        return (ev.effects || []).length ? `<div class="tcc-effects">この事象の影響: ${ev.effects.map(x => `<span title="${e(x.reason)}">${e(x.name)} 本数 約${Math.round(x.f * 100)}%</span>`).join("")}</div>` : "";
+    }
+
     // ------------------------------------------------------------ 1秒ごと
     render(force) {
         const v = this.view();
@@ -193,18 +240,21 @@ class TidCenter {
         const nset = { now: v.decisions.length, task: v.tasks.length, comm: urg };
         pane.querySelectorAll("[data-tcc-n]").forEach(i => { const n = nset[i.dataset.tccN]; i.textContent = n ? " " + n : ""; });
         // 開いた通信を読んでいるときは、内容が変わらなければ描き直さない (スクロールを保つ)
-        const sig = this.tab + "|" + this.ch + "|" + this.openItem + "|" + this.evSel + "|" + v.feed.length + "|" + (v.feed.length ? v.feed[v.feed.length - 1].lastAt : 0) +
+        const sig = this.scope + "|" + this.tab + "|" + this.ch + "|" + this.openItem + "|" + this.evSel + "|" + v.feed.length + "|" + (v.feed.length ? v.feed[v.feed.length - 1].lastAt : 0) +
                     "|" + v.decisions.map(d => d.id).join(",") + "|" + Math.floor(v.at / 30);
         if (!force && sig === this._sig) { if (this.tab === "dec" || this.tab === "now") this.tickBars(v); return; }
         this._sig = sig;
         const body = document.getElementById("tcc-body");
         const clk = document.getElementById("tcc-clock");
         if (clk) clk.textContent = recClock(v.at, true);
-        const html = { now: () => this.nowHtml(v, unread), comm: () => this.commHtml(v, unread), dec: () => this.decHtml(v, false),
-                       task: () => this.taskHtml(v) + `<h4>今後の予測 (いまの方針を続けた場合)</h4>` + this.fcHtml(v),
-                       ev: () => this.evHtml(v), cap: () => this.capHtml(v), fc: () => this.fcHtml(v), log: () => this.logHtml(v) }[this.tab];
+        const s = this.scoped(v);
+        const su = {};
+        s.feed.forEach(f => { if (this.unread(f)) su[f.ch] = (su[f.ch] || 0) + 1; });
+        const html = { now: () => this.nowHtml(s, su), comm: () => this.commHtml(s, su), dec: () => this.decHtml(s, false),
+                       task: () => this.taskHtml(s) + `<h4>今後の予測 (いまの方針を続けた場合)</h4>` + this.fcHtml(s),
+                       ev: () => this.evHtml(s), cap: () => this.capHtml(s), fc: () => this.fcHtml(s), log: () => this.logHtml(s) }[this.tab];
         const st = body.scrollTop;
-        try { body.innerHTML = html ? html() : ""; } catch (e) { console.error(e); body.innerHTML = '<p class="tid-empty">表示できませんでした。</p>'; }
+        try { body.innerHTML = html ? this.deskBar(v) + html() : ""; } catch (e) { console.error(e); body.innerHTML = '<p class="tid-empty">表示できませんでした。</p>'; }
         body.scrollTop = st;
     }
 
@@ -294,7 +344,7 @@ class TidCenter {
         const e = (s) => this.esc(s);
         const evs = v.events.filter(x => x.phase !== "終結").slice().reverse();
         const pol = (ev, k) => { const p = ev.policy.find(x => x.topic === k); return p ? p : null; };
-        const evCards = evs.length ? evs.map(ev => {
+        const evCards = evs.length ? this.byDesk(evs, ev => {
             const sec = pol(ev, "section"), tb = pol(ev, "turnback"), fr = pol(ev, "frequency");
             const pct = Math.round((ev.ratio || 0) * 100);
             return `<button class="tcc-evcard tcc-fam-${e(ev.kind)}" data-tcc-ev="${e(ev.id)}">` +
@@ -302,8 +352,8 @@ class TidCenter {
                 `<div class="tcc-evcard-pos">${e(ev.posText)} <small>${e(ev.lineName)}</small></div>` +
                 (ev.kind === "incident" ? `<div class="tcc-meter"><i style="width:${pct}%"></i></div>` : "") +
                 `<div class="tcc-evcard-eta">復旧見込み <b>${e(ev.est.text)}</b></div>` +
-                [sec, tb, fr].filter(Boolean).map(p => `<div class="tcc-evcard-pol"><span>${e(p.name)}</span>${e(p.text)}</div>`).join("") + `</button>`;
-        }).join("") : '<div class="tcc-calm">現在、進行中の事象はありません。<br>平常運転です。</div>';
+                [sec, tb, fr].filter(Boolean).map(p => `<div class="tcc-evcard-pol"><span>${e(p.name)}</span>${e(p.text)}</div>`).join("") + this.effectsHtml(ev) + `</button>`;
+        }) : '<div class="tcc-calm">現在、進行中の事象はありません。<br>平常運転です。</div>';
         // 通信 (緊急・全体・個別・関係箇所の新しいもの。通常申告は件数だけ)
         const feed = v.feed.filter(f => f.ch !== "routine").slice().sort((a, b) => b.lastAt - a.lastAt).slice(0, 40);
         const chips = CC_CHANNELS.map(c => `<button class="tcc-chipbtn tcc-ch-${c.key}" data-tcc-ch="${c.key}" data-tcc-tab="comm">${e(c.short)}${unread[c.key] ? ` <i>${unread[c.key]}</i>` : ""}</button>`).join("");
@@ -343,8 +393,8 @@ class TidCenter {
         const evs = v.events.slice().reverse();
         if (!evs.length) return '<p class="tid-empty">事象はありません。</p>';
         if (!this.evSel || !evs.some(x => x.id === this.evSel)) this.evSel = (evs.find(x => x.phase !== "終結") || evs[0]).id;
-        const tabs = `<div class="tcc-evtabs">${evs.map(x => `<button class="tcc-evbtn${x.id === this.evSel ? " is-active" : ""}${x.phase === "終結" ? " is-done" : ""}" data-tcc-ev="${e(x.id)}">` +
-            `${e(recClock(x.startedAt))} ${e(x.name)}<small>${e(x.place)} / ${e(x.phase)}</small></button>`).join("")}</div>`;
+        const tabs = `<div class="tcc-evtabs">${evs.slice().sort((a, b) => (a.phase === "終結") - (b.phase === "終結") || CC_LINE_DESKS.indexOf(a.deskKey) - CC_LINE_DESKS.indexOf(b.deskKey)).map(x => `<button class="tcc-evbtn${x.id === this.evSel ? " is-active" : ""}${x.phase === "終結" ? " is-done" : ""}" data-tcc-ev="${e(x.id)}">` +
+            `[${e(x.desk)}] ${e(recClock(x.startedAt))} ${e(x.name)}<small>${e(x.place)} / ${e(x.phase)}</small></button>`).join("")}</div>`;
         const ev = evs.find(x => x.id === this.evSel);
         const pol = ev.policy.map(p => `<tr class="tcc-st-${e(p.status)}"><th>${e(p.name)}</th><td class="tcc-st">${e(p.status)}</td><td>${e(p.text)}` +
             `<div class="tcc-why">理由: ${e(p.reason)}${p.by ? " / " + e(p.by) : ""}${p.executed ? " / 運行に反映済み" : ""}</div></td><td>${e(recClock(p.at))}</td></tr>`).join("");
@@ -355,12 +405,14 @@ class TidCenter {
         const est = ev.est.history.length ? ev.est.history.map(h => `<div class="tcc-hist"><span class="tcc-time">${e(recClock(h.at))}</span>${e(h.text)} — ${e(h.basis || "")}</div>`).join("") : "";
         const tl = ev.timeline.slice().reverse().slice(0, 60).map(x => `<div class="tcc-hist"><span class="tcc-time">${e(recClock(x.at))}</span>${e(x.text)}</div>`).join("");
         const fc = v.forecast.filter(f => f.ev === ev.id);
+        const eff = (ev.effects || []).length ? `<h4>この事象の影響 (運転本数を減らしている線区)</h4><table class="tcc-table"><tr><th>線区</th><th>受け持ち</th><th>本数</th><th>理由</th></tr>${ev.effects.map(x =>
+            `<tr><td>${e(x.name)}</td><td>${e(ccDeskName(x.desk))}</td><td>約${Math.round(x.f * 100)}%</td><td>${e(x.reason)}</td></tr>`).join("")}</table>` : "";
         return tabs + `<div class="tcc-evhead"><b>${e(ev.name)}${ev.scenario ? " (" + e(ev.scenario) + ")" : ""}</b> ${e(ev.posText)} / ${e(ev.lineName)} / 担当 ${e(ev.desk)}` +
             `<span class="tcc-phase">${e(ev.phase)}</span><span>復旧見込み: <b>${e(ev.est.text)}</b></span></div>` +
             (ev.interact.length ? `<div class="tcc-interact">${ev.interact.map(x => "⚠ " + e(x.text)).join("<br>")}</div>` : "") +
             (ev.partners.length ? `<div class="tcc-why">直通運転の関係: ${e(ev.partners.join(" / "))}</div>` : "") +
             (ev.recovery ? `<div class="tcc-why">ダイヤ回復: 遅れ5分以上 ${ev.recovery.late}本 (最大${ev.recovery.maxDelay}分)・折返し中 ${ev.recovery.turning}本・抑止中の貨物 ${ev.recovery.freight}本</div>` : "") +
-            `<h4>運転整理方針 (いまの方針と理由)</h4><table class="tcc-table tcc-pol">${pol}</table>` +
+            `<h4>運転整理方針 (いまの方針と理由)</h4><table class="tcc-table tcc-pol">${pol}</table>` + eff +
             (fc.length ? `<h4>この事象の予測</h4>${fc.map(f => this.fcRow(f)).join("")}` : "") +
             `<h4>関係列車 (周辺列車の抽出)</h4>${rel}<div class="tcc-cols"><div><h4>方針の履歴 (変更と理由)</h4>${hist}</div>` +
             `<div><h4>復旧見込みの移り変わり</h4>${est || '<p class="tid-empty">まだ見込みは立っていません。</p>'}<h4>経過</h4>${tl}</div></div>`;

@@ -1679,7 +1679,7 @@ class RecoveryControl {
                     return false;
                 }
                 if (t.recoveryHold !== plan.id) return false;
-                if (!t.isManuallySuspended) {
+                if (!t.isManuallySuspended && !t.strictHoldAt) {      // strictHoldAt … 最寄りの駅に着いてから抑止する列車 (js/38zz-strict-control.js)
                     // 指令卓の「抑止解除」「強制発車」で個別に解いた
                     t.recoveryHold = null;
                     t.recoveryReleased = plan.id;
