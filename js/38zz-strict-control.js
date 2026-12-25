@@ -294,7 +294,8 @@ class StrictControl {
             if (!b || b.x === -1000 || isRealStationBlock(b)) break;
             n -= b.lanes.filter(l => l && l !== except && l.dir === dir).length;
         }
-        n -= g.trains.filter(o => o !== except && o.strictGo && o.strictGo.trackId === tid && o.strictGo.idx === S.index && strictAtStation(g, o)).length;
+        // 自分も同じ駅への許しを持っているときは、互いに譲り合って止まらないようにする
+        if (!(except && except.strictGo && except.strictGo.idx === S.index)) n -= g.trains.filter(o => o !== except && o.strictGo && o.strictGo.trackId === tid && o.strictGo.idx === S.index && strictAtStation(g, o)).length;
         return n;
     }
     nextStation(tid, from, dir) {
@@ -341,6 +342,13 @@ class StrictControl {
             const S = this.nextStation(t.trackId, t.currBlockIndex, t.dir);
             if (S && t.findFreeLane(S) === -1) this.push(p, t.trackId, S, t.dir, 0);
         });
+        // 見合わせの区間のすぐ外 (区間の端の駅の手前) の駅間で待っている列車も、その駅を空けて入れる
+        g.trains.forEach(t => {
+            if (t.state === "finished" || t.state === "in_depot" || t === p.inc.train || (t.stuckTime || 0) < 60 || inZone(t)) return;
+            if (strictAtStation(g, t) || strictGroup(g, t.trackId, t.currBlockIndex) !== p.group) return;
+            const S = this.nextStation(t.trackId, t.currBlockIndex, t.dir);
+            if (S && t.findFreeLane(S) === -1) this.push(p, t.trackId, S, t.dir, 0);
+        });
         // 主要駅まで (1分に1回、線路ごとに1本)
         if (age < STRICT.hubAfter || now < (p.hubNext || 0)) return;
         p.hubNext = now + 60;
@@ -383,10 +391,16 @@ class StrictControl {
         const j = lineJunctionTrack(tid, b.stationIdx, t.dest);
         if (j && trackDirOf(j) === t.dir) tid = j;
         const grp = strictGroup(g, tid, t.currBlockIndex);
-        if (!this.active(grp)) return null;
-        const S = this.nextStation(tid, t.currBlockIndex, t.dir);
+        const d = trackDirOf(tid) || t.dir;      // 折り返しの途中は t.dir がまだ前の向きのことがある (後ろの駅を見て互いに待ち合わないように)
+        const S = this.nextStation(tid, t.currBlockIndex, d);
+        /* 折り返しの列車が発車できずに番線をふさいでいる (次にその番線へ入る列車が駅の手前で止まる) ときは、その列車を先に出す */
+        const turnWait = (o) => o && o !== t && o.turnbackTrack && o.turnbackTrack !== o.trackId && o.state === "running" && !o.isManuallySuspended && (o.stuckTime || 0) >= 120 && blockStationName(strictBlock(g, o) || {}) === blockStationName(b);
+        if (t.turnbackTrack && t.turnbackTrack !== t.trackId && (t.stuckTime || 0) >= 120) return null;
+        if (g.trains.some(o => turnWait(o) && o.turnbackTrack === tid && Math.abs(o.currBlockIndex - t.currBlockIndex) <= 1)) return "折り返しの列車を先に出す";
+        // 線区の境目では、次の駅の線区が乱れているときも見る
+        if (!this.active(grp) && !(S && this.active(strictGroup(g, tid, S.index)))) return null;
         if (S) {
-            if (this.room(tid, S, t.dir, t) <= 0 && !(blockStationName(S) === t.dest && t.terminalCrossArrival(S))) return "次の駅に入る番線が空くまで駅で待つ";
+            if (this.room(tid, S, d, t) <= 0 && !(blockStationName(S) === t.dest && t.terminalCrossArrival(S))) return "次の駅に入る番線が空くまで駅で待つ";
         }
         if (!t.hasDeparted) return this.originHold(t, tid, grp);
         return null;
@@ -396,23 +410,25 @@ class StrictControl {
     originHold(t, tid, grp) {
         const g = this.game, now = this.now();
         if (STRICT_REV.indexOf(t.type) < 0 || t.specialEvent || t.ccRinji) return null;
-        const blks = g.trackMgr.blocks[tid], st = blockStationName(strictBlock(g, t));
+        const blks = g.trackMgr.blocks[tid], st = blockStationName(strictBlock(g, t)), d = trackDirOf(tid) || t.dir;
         let stuck = 0, turn = false, why = null;
         for (let k = 1; k <= UNITS_PER_STATION * 12; k++) {
-            const b = blks[t.currBlockIndex + t.dir * k];
+            const b = blks[t.currBlockIndex + d * k];
             if (!b || b.x === -1000) break;
             if (g.trackMgr.isSuspended(tid, b.index)) { if (!turn) why = "すぐ先が運転見合わせで、手前に折り返せる駅が無い"; break; }
-            if (k <= UNITS_PER_STATION * 7) b.lanes.forEach(l => { if (l && l !== t && l.dir === t.dir && (l.stuckTime || 0) >= 180 && !l.isFinalStop && l.hasDeparted) stuck++; });
+            if (k <= UNITS_PER_STATION * 7) b.lanes.forEach(l => { if (l && l !== t && l.dir === d && (l.stuckTime || 0) >= 180 && !l.isFinalStop && l.hasDeparted) stuck++; });
             if (isRealStationBlock(b)) {
                 const n = blockStationName(b);
                 if (n === t.dest) break;
-                if (canReverseAtDir(n, t.dir)) turn = true;
+                if (canReverseAtDir(n, d)) turn = true;
             }
         }
         if (!why && stuck >= 2) why = `先で ${stuck}本が動けない`;
         const s = g.capCtl && g.capCtl.st[grp], f = s ? s.f : 1, key = st + "|" + tid;
         // 自分の駅の番線が残り1本以下なら、間隔のためだけには待たせない (後ろの列車が駅に入れなくなる)
-        const own = strictBlock(g, t).lanes.filter(l => l === null).length;
+        // (この線路から入れる番線だけを数える。天王寺などは、ほかの線区の番線が空いていても使えない)
+        const use = stationRouteLanes(st, t.trackId, "arrive") || stationRouteLanes(st, tid, "depart");
+        const own = strictBlock(g, t).lanes.filter((l, i) => l === null && (!use || use.indexOf(i) >= 0)).length;
         if (!why && f < 0.8 && own >= 2) {
             const head = Math.min(1500, 420 / Math.max(0.3, f));
             const last = this.lastDep[key];
@@ -439,6 +455,16 @@ class StrictControl {
         return true;
     }
     /** 新しい列車を出さない理由 (無ければ null) */
+    /** 駅へ向かっている列車が入る番線を、車両所などから出る列車で先にふさがない */
+    spoken(tid, st) {
+        const g = this.game, S = !strictOff() && tid ? stationBlockOn(g, tid, st) : null;
+        if (!S || !this.active(strictGroup(g, tid, S.index))) return false;
+        return g.trains.some(o => {
+            if (o.state === "finished" || o.state === "in_depot" || !(o.currBlockIndex >= 0) || strictAtStation(g, o)) return false;
+            const T = this.nextStation(o.trackId, o.currBlockIndex, o.dir);
+            return !!T && T.lanes === S.lanes && this.room(o.trackId, T, o.dir, null) <= 0;
+        });
+    }
     veto(type, tid, st) {
         if (strictOff() || STRICT_REV.indexOf(type) < 0 || !tid) return null;
         const b = stationBlockOn(this.game, tid, st);
@@ -535,7 +561,7 @@ function strictOf(g) { return g.strictCtl || (g.strictCtl = new StrictControl(g)
     const baseAdd = GameSystem.prototype.addTrain;
     GameSystem.prototype.addTrain = function (c) {
         if (c && this.strictCtl) {
-            if (this.strictCtl.veto(c.type, c.trackId, c.startName)) return false;
+            if (this.strictCtl.veto(c.type, c.trackId, c.startName) || this.strictCtl.spoken(c.trackId, c.startName)) return false;
             // 6. 環状線には 8両だけ
             if (!strictOff() && c.vehicles && /^Loop/.test(c.trackId || "") && c.type !== "特急" && STRICT_REV.indexOf(c.type) >= 0 && strictCars(c.vehicles) !== 8) return false;
         }
@@ -547,9 +573,19 @@ function strictOf(g) { return g.strictCtl || (g.strictCtl = new StrictControl(g)
         if (!force && !this.forceDepotOut && c && sc && sc.plans.length) {
             let tid = null;
             try { tid = depotTrackId(depotName, c.dir, c.type); } catch (e) { tid = null; }
-            if (sc.veto(c.type, tid, depotName)) return;
+            if (sc.veto(c.type, tid, depotName) || sc.spoken(tid, depotName)) return;
         }
         return baseOut.apply(this, arguments);
+    };
+    // 6. 大和路線の枠の編成を選ぶ条件: 環状線へ行く列車は 4両+4両か 8両固定。線内だけの列車は 6両を先に使い、8両ぶんを残す
+    const baseProf = ServiceRules.profileFor;
+    ServiceRules.profileFor = function (startName, type, trackId, dest) {
+        const p = baseProf.apply(this, arguments);
+        if (!p || strictOff() || p.newLine === "higashi" || ["普通", "快速"].indexOf(type) < 0 || (p.groups || []).indexOf("NARA") < 0) return p;
+        const loop = /^Loop/.test(trackId || "") || NL_EMG_LOOP_DEST(dest);
+        if (loop) return Object.assign({}, p, { pred: (v) => VEH.is221(v) && (v.cars === 8 || v.cars === 4), minCars: 8, formations: [[4, 4], [8]] });   // 8両固定は おおさか東線の直通快速に残す
+        if (/^Yamatoji/.test(trackId || "")) return Object.assign({}, p, { formations: [[6], [4]] });
+        return p;
     };
     // 6. 大和路線の枠の編成 (環状線を走るものは 8両だけ)
     const baseVs = Spawner.prototype.yjVehicles;
@@ -558,6 +594,18 @@ function strictOf(g) { return g.strictCtl || (g.strictCtl = new StrictControl(g)
         if (!vs || strictOff() || type === "特急" || strictCars(vs) === 8 || !(/^Loop/.test(track || "") || NL_EMG_LOOP_DEST(dest))) return vs;
         try { this.game.fleet.release(DEPOTS[origin] ? origin : yjDepot(), vs); } catch (e) { console.error(e); }
         return null;
+    };
+    /* 折り返して発車を待つ列車は、これから入る線路 (turnbackTrack) で行先に着けるかを見る。
+       いまの線路 (反対向き) だけで見ると「行けない」と誤って、JR難波行きを後ろの王寺行きに書き換え、進めなくなっていた (柏原) */
+    const baseReach = OperationsManager.prototype.canReach;
+    OperationsManager.prototype.canReach = function (t) {
+        const r = baseReach.apply(this, arguments), to = t.turnbackTrack;
+        if (r || !to || to === t.trackId || trackDirOf(to) !== t.dir || trackDirOf(t.trackId) === t.dir) return r;
+        const b = this.game.trackMgr.blocks[to];
+        if (!b || !b[t.currBlockIndex] || b[t.currBlockIndex].x === -1000) return r;
+        const keep = t.trackId;
+        t.trackId = to;
+        try { return baseReach.apply(this, arguments); } finally { t.trackId = keep; }
     };
     const baseOps = OperationsManager.prototype.update;
     OperationsManager.prototype.update = function (ct) {

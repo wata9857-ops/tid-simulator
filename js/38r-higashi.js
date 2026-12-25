@@ -334,6 +334,18 @@ function higashiRapidApproachingKyuhoji(g) {
     return g.trains.some(o => o.state !== "finished" && o.higashiRapid && o.trackId === "Yamatoji_Down" &&
                               o.currBlockIndex > at && o.currBlockIndex <= at + 3 * U);
 }
+/** 直通快速の送り込みの回送 (奈良支所 → 大阪) が 3番を通りに来るか。折り返しの列車の発車まで4分を切っていれば、先に 3番へ戻して出す。
+    (3番で発車を8〜15分待つあいだ回送が駅の手前で止まり、大和路線の下りが柏原まで詰まっていた) */
+function higashiDeadApproachingKyuhoji(t) {
+    const g = t.game, at = lineStationIdx("yamatoji", "久宝寺") * UNITS_PER_STATION, s = t.higashiSlot || t.higashiClaim;
+    const due = s && s.at !== undefined && s.at - g.currentTime < 240;
+    if (due) return false;
+    // 後ろのおおさか東線の列車が 3駅以内に来ていれば、2番を空けるのを先にする
+    const me = lineStationIdx("higashi", "久宝寺") * UNITS_PER_STATION;
+    if (g.trains.some(o => o !== t && o.state !== "finished" && o.trackId === "Higashi_Up" && o.currBlockIndex < me && o.currBlockIndex >= me - 3 * UNITS_PER_STATION)) return false;
+    return g.trains.some(o => o.state !== "finished" && o.type === "回送" && o.dest === "大阪" && o.trackId === "Yamatoji_Down" &&
+                              o.currBlockIndex > at && o.currBlockIndex <= at + 4 * UNITS_PER_STATION);
+}
 /** 久宝寺: 2番 (Higashi_Up) から八尾方の引上線を通って 3番 (Higashi_Down) へ (1つの駅の共通の番線の表。上下で同じレーンの配列) */
 function higashiPulloutKyuhoji(t) {
     const g = t.game;
@@ -575,7 +587,7 @@ function higashiOwnsTurn(t, st) {
             /* ★2026-12 (利用者の指摘「久宝寺の手前で大渋滞」): 枠の5分前まで 2番で待たせると 2番がふさがり、後ろのおおさか東線の列車が
                  久宝寺に入れずに詰まっていた。また、引上線 (SIDINGS["久宝寺"]) へはおおさか東線の線路の端の先なので入れず、2番に居座っていた。
                  2番に着いたらすぐ 3番へ移る (直通快速 (大阪行き) が八尾方から 3番へ近づいているときだけ待つ) */
-            if (higashiRapidApproachingKyuhoji(g)) { this.timer = 30; return; }
+            if (higashiRapidApproachingKyuhoji(g) || higashiDeadApproachingKyuhoji(this)) { this.timer = 30; return; }
             if (!higashiPulloutKyuhoji(this)) {
                 this.timer = 30;
                 // 3番が空かないまま枠の時刻を過ぎた … 枠を手放して奈良へ

@@ -311,6 +311,10 @@ class CapacityControl {
             // ★渡り線の向きまで見る (着いた向きで折り返せる駅だけ。東貝塚で上りを折り返していた。利用者の指摘 2026-12)
             const at = opts.find(n => n && n !== t.dest && (DEPOTS[n] || (canReverseAtDir(n, t.dir) && !mustCrossOnArrival(n, t.dir))));
             if (!at) return;
+            // そこで折り返す・そこ止まりの列車がもう居れば、重ねて打ち切らない (折り返しの番線に入れず、駅の手前に並んで本線をふさぐ)
+            if (cands.some(c => c.at === at) || g.trains.some(o => o !== t && o.state !== "finished" && o.state !== "in_depot" && capTrainGroup(g, o) === s.g &&
+                (o.dest === at && Math.abs(o.currBlockIndex - t.currBlockIndex) <= UNITS_PER_STATION * 8 || o.startName === at && !o.hasDeparted ||
+                 o.turnbackTrack && ccHere(g, o) === at))) return;
             cands.push({ t: t, gap: gap, at: at, depot: !!DEPOTS[at] });
         });
         cands.sort((a, b) => a.gap - b.gap);

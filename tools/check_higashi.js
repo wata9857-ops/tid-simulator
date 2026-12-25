@@ -11,6 +11,7 @@
 'use strict';
 // 奈良支所の編成が入ったので仮の編成は使わない (HIGASHI_STUB_STOCK)
 __boot();
+if (__argv.indexOf('--calm') >= 0) { CONFIG.majorIncidentChance = 0; game.recovery.majorAt = Infinity; game.incidents.nextAt = Infinity; game.nextMinorTroubleTime = Infinity; game.incidents.trigger = () => null; game.incidents.triggerArea = () => null; }   // 輸送障害の無い日で比べる
 const G = game, tm = G.trackMgr;
 let fail = 0;
 const ok = (label, cond, detail) => { console.log((cond ? '  OK   ' : '  NG   ') + label + (detail ? '  (' + detail + ')' : '')); if (!cond) fail++; };

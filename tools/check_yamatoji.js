@@ -10,6 +10,7 @@
 
 if (__argv.indexOf('--borrow') >= 0) { globalThis.__YJ_BORROW_FROM = '京都'; globalThis.__NOFIX = true; }
 __boot();
+if (__argv.indexOf('--calm') >= 0) { CONFIG.majorIncidentChance = 0; game.recovery.majorAt = Infinity; game.incidents.nextAt = Infinity; game.nextMinorTroubleTime = Infinity; game.incidents.trigger = () => null; game.incidents.triggerArea = () => null; }   // 輸送障害の無い日で比べる
 
 let failures = 0;
 function ok(label, cond, detail) {
