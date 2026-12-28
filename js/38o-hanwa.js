@@ -1423,10 +1423,41 @@ function hagoromoTurn(t, st) {
     g.hagoromoLastDep = next;
     return true;
 }
+/** 羽衣線を受け持つ編成。鳳の車両所で出区を待つもの・出区して阪和線側の線路から5番へ向かうものも数える
+    (数えていなかったので、支障のあとに2本目を出し、鳳5番と東羽衣で向き合って動けなくなっていた。利用者の指摘 2026-12) */
+function hagoromoUnits(g) {
+    return g.trains.filter(t => {
+        if (t.state === "finished") return false;
+        const c = t.state === "in_depot" ? t.depotOutConfig : null;
+        return /^Hagoromo_/.test(t.trackId || "") || t.dest === "東羽衣" || !!c && (c.dest === "東羽衣" || /^Hagoromo_/.test(c.trackId || ""));
+    });
+}
+/** 羽衣線は単線で、入れる編成は1本だけ。2本以上になったら鳳に居るほうを入区させて5番を空ける。行先は向きに合わせる */
+function hagoromoGuard(g) {
+    const U = hagoromoUnits(g);
+    U.forEach(t => {
+        if (t.type !== "普通" || !/^Hagoromo_/.test(t.trackId || "") || ["running", "holding", "stopped", "waiting_start"].indexOf(t.state) < 0) return;
+        const d = trackDirOf(t.trackId) === 1 ? "東羽衣" : "鳳";
+        if (t.nextAction !== "hanwa_turn") t.nextAction = "hanwa_turn";       // 運転整理で入区・打ち切りにされても往復を続ける (回送に変えた列車は入区できる)
+        if (trackDirOf(t.trackId) === t.dir && t.dest !== d && hanwaHere(t) !== d) { t.dest = d; t.nextAction = "hanwa_turn"; }
+    });
+    if (U.length < 2) return;
+    // 線路に出ていない (出区待ち) → 鳳に居る、の順に片付ける。駅間・東羽衣の編成は残す
+    const rank = (t) => t.state === "in_depot" ? 0 : (hanwaHere(t) === "鳳" ? 1 : 9);
+    const x = U.filter(t => rank(t) < 9 && !t.minorTrouble && !t.commIncident).sort((a, b) => rank(a) - rank(b))[0];
+    if (!x || (x.state === "in_depot" && x.forceDepotOut)) return;
+    const no = x.trainNo || (x.depotOutConfig && x.depotOutConfig.trainNo) || "";
+    if (x.state === "in_depot") { x.depotOutConfig = null; return; }        // 出区を取りやめて、車両所に残す
+    const D = DEPOTS["鳳"];
+    if (D && (D.trains || []).length < (D.capacity || 0)) x.enterDepot("鳳"); else x.remove();
+    g.hagoromoSurplus = (g.hagoromoSurplus || 0) + 1;
+    g.ui.updateBanner(`【羽衣線】${no} は、羽衣線の編成が2本になるため鳳で入区させ、5番のりばを空けます。`, "banner-orange");
+}
 Spawner.prototype.hagoromoStep = function (ct) {
     const g = this.game, h = (ct / 3600) % 24;
+    hagoromoGuard(g);
     if (h < 5.3 || h >= 23.0) return;
-    if (g.trains.some(t => t.state !== "finished" && /^Hagoromo_/.test(t.trackId || ""))) return;
+    if (hagoromoUnits(g).length) return;
     if (ct < (this.hagoromoNextTry || 0)) return;
     this.hagoromoNextTry = ct + 600;
     const t = hanwaSpawn(g, { type: "普通", dir: 1, trackId: "Hagoromo_Up", startName: "鳳", dest: "東羽衣", nextAction: "hanwa_turn" });

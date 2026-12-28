@@ -293,6 +293,7 @@ class CapacityControl {
         g.trains.forEach(t => {
             if (!t.trainNo || !capPassType(t.type) || t.state === "finished" || t.state === "in_depot" || !t.hasDeparted) return;
             if (t.ccHold || t.recoveryHold || t.commIncident || t.shortTurnAt || t.isManuallySuspended || t.minorTrouble || t.capThinned) return;
+            if (/^Hagoromo_/.test(t.trackId || "")) return;        // 羽衣線は1本の編成の往復。間引くと列車が無くなる
             if (capTrainGroup(g, t) !== s.g) return;
             const blks = g.trackMgr.blocks[t.trackId];
             if (!blks) return;

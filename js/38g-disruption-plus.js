@@ -131,6 +131,7 @@ class DisruptionPlus {
         for (const t of g.trains.slice()) {
             if (t.hasDeparted || t.state === "finished" || t.state === "in_depot" || t.overnightStable) continue;
             if (["普通", "快速", "新快速"].indexOf(t.type) < 0 || t.specialEvent || t.workTrain) continue;
+            if (/^Hagoromo_/.test(t.trackId || "")) continue;      // 羽衣線は1本の編成の往復。消さずに、その駅で再開を待つ
             const z = this.zoneAt(zones, t.trackId, t.currBlockIndex);
             if (!z || z.remain < DPLUS_MIN_REMAIN) continue;
             const blk = g.trackMgr.blocks[t.trackId][t.currBlockIndex];

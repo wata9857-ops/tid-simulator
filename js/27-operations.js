@@ -953,6 +953,8 @@ class OperationsManager {
     convertToRecoveryDeadhead(train, reason) {
         if (!train || train.state === "finished") return false;
         if (train.type === "貨物") return false;
+        /* 羽衣線の編成は、駅間でその場から入区させずに (消えていた)、そのまま往復に戻す。修繕は夜の入区で受ける */
+        if (/^Hagoromo_/.test(train.trackId || "")) return false;
 
         const here = this.currentStationName(train);
         const target = this.nearestDepotAhead(train, here);
@@ -1646,6 +1648,7 @@ OperationsManager.prototype.canReach = function (train) {
  */
 OperationsManager.prototype.fixIllegalStock = function (train) {
     if (["回送", "貨物", "臨時", "特急"].indexOf(train.type) >= 0) return false;
+    if (/^Hagoromo_/.test(train.trackId || "")) return false;      // 羽衣線は1本の編成の往復 (修繕の印が付いても、夜の入区まで走る)
     if (!train.vehicles || !train.vehicles.length) return false;
     if (this.game.fleet.canServe(train.vehicles, train.startName, train.type,
                                  train.trackId, train.dest, train.dutyName)) return false;

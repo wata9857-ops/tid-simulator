@@ -441,6 +441,7 @@ class StrictControl {
     /** 始発駅で出せないまま時間がたった列車を入区させる (運休) */
     originDepot(t) {
         const g = this.game, now = this.now();
+        if (/^Hagoromo_/.test(t.trackId || "")) return false;      // 羽衣線の1本だけの編成は入区させない
         if (!t.strictOriginAt || now - t.strictOriginAt < STRICT.originDepot || t.hasDeparted || t.isManuallySuspended) return false;
         const b = strictBlock(g, t), st = b && isRealStationBlock(b) ? blockStationName(b) : "", dep = DEPOTS[st];
         if (!dep || (dep.trains || []).length >= (dep.capacity || 0) || t.type === "特急") return false;
