@@ -1261,7 +1261,7 @@ class TidRenderer {
                 const pad = 8;
                 ctx.fillStyle = g.dir === 1 ? "rgba(60,110,210,0.16)" : "rgba(230,130,40,0.16)";
                 ctx.fillRect(Y.x1 - 4, g.yTop - pad, (Y.x2 - Y.x1) + 8, (g.yBot - g.yTop) + pad * 2);
-                tag(Y.x1 - lead - 30, (g.yTop + g.yBot) / 2, g.dir === 1 ? "上り着発線" : "下り着発線",
+                tag(Y.x1 - lead - 30, (g.yTop + g.yBot) / 2, freightTerminalDirName(key, g.dir) + "着発線",
                     g.dir === 1 ? "#2F5FB8" : "#C06A14");
             });
             // はしご状の取付線: 帯の線路の転てつ器から、いちばん外の着発線の端へ

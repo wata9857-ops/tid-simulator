@@ -656,12 +656,12 @@ Train.prototype.move = function () {
                 this.nextAction = "freight_turn";
                 return;
             }
-            /* 大阪タ (城東貨物線)・百済タ・安治川口 (梅田貨物線) 行きは
+            /* 大阪タ行きは (百済タ・安治川口タ行きは線路図の中を走る。js/38u-ajikawa.js)
                吹田貨物ターミナル (吹田タ) の着発線で機関車の付け替えと乗務員の交代をしてから
                線路図の外へ出ていく (上の arriveFreightTerminal)。
                ★以前は旅客駅の吹田・北方貨物線の吹田貨で消していた。
                  着発線にたどり着けなかった列車 (線路図の端など) のための保険だけ残す。 */
-            if (this.type === "貨物" && st.name === "吹田貨" && ["大阪タ", "百済タ", "安治川タ"].includes(this.dest) &&
+            if (this.type === "貨物" && st.name === "吹田貨" && FREIGHT_EXIT_VIA_SUITA.includes(this.dest) &&
                 this.dir === -1) {
                 this.state = "stopped";
                 this.hasStoppedAtCurrent = true;

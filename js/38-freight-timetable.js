@@ -25,7 +25,7 @@
        e / w … 吹田タの東 (千里丘方)・西 (吹田方) の着発線
        "---" "--" … 通らない
      梅小路 = 京都貨物駅 (京都タ) の付近 = 京都・米原方、神戸 = 神戸貨物ターミナル (神戸タ) = 姫路方。
-     大阪タ・百済タ・安治川口は線路図の外 (梅田貨物線・城東貨物線・大阪環状線の先)。
+     大阪タは線路図の外。百済タ・安治川口タは線路図の中 (js/38u-ajikawa.js)。
      ここを発着する列車は、線路図の中では吹田タで機関車を付け替えて出入りする。
      機関車が T51 (EF510) の列車は日本海縦貫線で、線路図では湖西線 (敦賀) を通る。
 */
@@ -236,8 +236,12 @@ function freightTimetableLegs() {
             } else if (has(originCell)) {
                 if (dir === -1) from = T51 ? "敦賀" : "米原";
                 else from = (realFrom === "姫路貨") ? "姫路タ" : "上郡";
+            } else if (/発/.test(kud) || /発/.test(aji)) {
+                // 百済タ・安治川口タ 始発 (2026-12。線路図の中を吹田タまで走る)
+                from = /発/.test(kud) ? "百済タ" : "安治川タ";
+                anchor = frtHm(/発/.test(kud) ? kud : aji); lead = FREIGHT_START_PREP; claimable = true;
             } else {
-                from = "吹田タ";                                 // 吹田タ始発、大阪タ・百済タ・安治川口から
+                from = "吹田タ";                                 // 吹田タ始発、大阪タから
                 claimable = /^吹田/.test(realFrom);
             }
             // ---- 行先
@@ -258,23 +262,27 @@ function freightTimetableLegs() {
             // ---- 時刻を合わせる所
             let anchorAt = "origin";
             if (from === "姫路タ") claimable = true;
-            if (from === "吹田タ") { anchor = S.dep !== null ? S.dep : S.arr; lead = FREIGHT_START_PREP; anchorAt = "suita"; }
+            if (FREIGHT_SOUTH.indexOf(from) >= 0) { /* 始発の時刻のまま */ }
+            else if (from === "吹田タ") { anchor = S.dep !== null ? S.dep : S.arr; lead = FREIGHT_START_PREP; anchorAt = "suita"; }
             else if (S.arr !== null && FREIGHT_LEAD[from]) {
                 // 吹田タに時刻のある列車は、吹田タの時刻に合わせる (始発駅の時刻より、吹田での時刻を優先する)
                 anchor = S.arr; lead = (FREIGHT_LEAD[from]["吹田タ"] + frtLeadAdj(S.arr, from)) * 60; anchorAt = "suita";
             } else if (anchor === null && from === "姫路タ") { anchor = frtHm(fromS); lead = FREIGHT_START_PREP; }
             else if (anchor !== null && lead > FREIGHT_START_PREP) anchorAt = "kyoto";
             if (anchor === null) return;
-            const base = { no: no, dir: dir, loco: loco, realFrom: realFrom, realTo: realTo, note: note, anchorAt: anchorAt,
+            /* 百済タ・安治川口タの向き: 吹田タからは画面の右 (-1) へ出る。百済タ発は 1、安治川口タ発は -1 */
+            const toSouth = FREIGHT_SOUTH.indexOf(dest) >= 0, fromSouth = FREIGHT_SOUTH.indexOf(from) >= 0;
+            const dirA = from === "安治川タ" ? -1 : (from === "吹田タ" && toSouth) ? -1 : dir;
+            const base = { no: no, dir: dirA, loco: loco, realFrom: realFrom, realTo: realTo, note: note, anchorAt: anchorAt,
                            suitaArr: S.arr, suitaDep: S.dep };
             const through = from !== "吹田タ" && dest !== "吹田タ" && FREIGHT_EXIT_VIA_SUITA.indexOf(dest) < 0 &&
-                            !FREIGHT_TERMINALS[from] && S.arr !== null && S.dep !== null;
+                            (!FREIGHT_TERMINALS[from] || fromSouth) && S.arr !== null && S.dep !== null;
             let dwell = S.dep - S.arr; if (dwell < 0) dwell += 1440;
-            if (through && dwell >= FREIGHT_SPLIT_DWELL) {
+            if (through && (dwell >= FREIGHT_SPLIT_DWELL || (toSouth && dir === 1))) {   // 西から来た百済タ行きは吹田タで向きを変える
                 // 吹田タで長く止まる: 着と発の2本に分け、着いた列車がそのまま発車する
                 const a = Object.assign({}, base, { id: no + "a", from: from, dest: "吹田タ", anchor: anchor * 60, lead: lead, kind: "arr" });
                 let dep = S.dep; if (dep < S.arr) dep += 1440;
-                const b = Object.assign({}, base, { id: no + "b", from: "吹田タ", dest: dest, anchor: dep * 60,
+                const b = Object.assign({}, base, { id: no + "b", dir: toSouth ? -1 : dir, from: "吹田タ", dest: dest, anchor: dep * 60,
                                                     lead: FREIGHT_START_PREP, kind: "dep", link: a.id });
                 legs.push(a, b);
                 return;

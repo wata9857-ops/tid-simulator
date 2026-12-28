@@ -727,7 +727,6 @@ Spawner.prototype.getDestination = function (type, dir, startName, trackId) {
                         {d: "東京タ", w: 30},
                         {d: "大阪タ", w: 10},
                         {d: "吹田タ", w: 14},
-                        {d: "百済タ", w: 10},
                         {d: "名古屋タ", w: 20},
                         {d: "富山タ", w: 15},
                         {d: "神戸タ", w: 8},

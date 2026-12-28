@@ -209,8 +209,8 @@ class Renderer {
             // 本線 (外側線) から構内への取付線
             ctx.strokeStyle = CONFIG.lineMain; ctx.lineWidth = 2;
             ctx.setLineDash([6, 4]);
-            ctx.beginPath(); ctx.moveTo(g.cx - 56, tY["Down_Out"]); ctx.lineTo(g.cx - 56, g.top - 8); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(g.cx + 56, tY["Up_Out"]); ctx.lineTo(g.cx + 56, tY["Up_Out"] + 20); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(g.cx - 56, ft.line ? tY[BRANCH_LINE_BY_KEY[ft.line].prefix + "_Down"] : tY["Down_Out"]); ctx.lineTo(g.cx - 56, g.top - 8); ctx.stroke();
+            if (!ft.line) { ctx.beginPath(); ctx.moveTo(g.cx + 56, tY["Up_Out"]); ctx.lineTo(g.cx + 56, tY["Up_Out"] + 20); ctx.stroke(); }
             ctx.setLineDash([]);
             // 着発線 (下り = 左の列、上り = 右の列)
             ctx.lineWidth = 3;

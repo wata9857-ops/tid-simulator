@@ -52,7 +52,7 @@ class TrackManager {
            福島どうし・天王寺と寺田町を半円でつないで長円にする。同じ段の線区は横位置が重ならない (端の同じ駅1つだけは重なってよい)。
            草津線は嵯峨野線の段 (row: "sagano") を使う。
            [段, 上下線のあいだ, 次の段までのすき間, 上下を入れかえるか]。間隔は利用者の指摘 (「詰めすぎ」) で前の 1.2〜1.3倍 */
-        const NEW_ROWS = [["higashi", 130, 210], ["yamatoji", 130, 210], ["sakura", 120, 270],
+        const NEW_ROWS = [["higashi", 130, 210], ["yamatoji", 130, 410], ["sakura", 120, 400],
                           ["loopW", 170, 110, true], ["loopE", 120, 230, true]];   // 天王寺 (12本の番線) のぶん環状線 西九条方は広く
         // 放出の電留線 (学研都市線の下に描く) の下から始める
         if (BRANCH_LINES.some(L => L.isNew && L.row !== "sagano")) currentY += 140;
@@ -73,7 +73,11 @@ class TrackManager {
            構内を描く (js/17-renderer.js の drawFreightTerminals)。
            ターミナルどうし・ほかの線区とは横位置が重ならない。 */
         TRACKS.forEach(trk => {
-            if (trk.type === "freight_terminal") this.trackY[trk.id] = this.trackY["Down_Hoppo"] + 70;
+            if (trk.type === "freight_terminal") {
+                const ft = FREIGHT_TERMINALS[trk.terminal];     // 百済タ・安治川口タは、その線区の段の下
+                const L = ft && ft.line ? BRANCH_LINE_BY_KEY[ft.line] : null;
+                this.trackY[trk.id] = L ? this.trackY[L.prefix + "_Down"] + 110 : this.trackY["Down_Hoppo"] + 70;
+            }
             if (trk.type === "siding") this.trackY[trk.id] = (stationBranchLine(trk.siding) === "tozai") ? this.trackY["Tozai_Up"] : this.trackY["Up_In"];
             /* 新線の引上線・留置線 (SIDINGS の rows。阪和線の天王寺・和歌山など) は、その線区の段に置く (2026-12) */
             const sdr = trk.type === "siding" && SIDINGS[trk.siding] && SIDINGS[trk.siding].rows;

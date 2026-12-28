@@ -14,7 +14,8 @@
      ・通過する貨物列車 … 着発線に入って乗務員交代・待避をしてから先へ進む
        (以前は旅客駅の ひめじ別所・鷹取・西大路・吹田貨 に停まっていた。停まる割合と時間は同じ)
        着発線が全部ふさがっていれば、止まらずに本線を通る (本線をふさがない)
-     ・大阪タ・百済タ・安治川タ行き … 吹田タで機関車を付け替えて、線路図の外 (梅田貨物線・城東貨物線) へ出る
+     ・大阪タ行き … 吹田タで機関車を付け替えて、線路図の外へ出る
+     ・百済タ・安治川口タ行き … 吹田タに寄ってから、おおさか東線・梅田貨物線を走る (js/38u-ajikawa.js)
 
    ■ 着発線での作業 (freightTerminalWork / freightTerminalStage)
      到着・機関車開放 → 機回し → 荷役 (E&S 着発線荷役) → 機関車連結 → ブレーキ試験 → 出発待ち
@@ -23,7 +24,10 @@
 */
 
 /* 吹田タで機関車を付け替え、線路図の外へ出ていく行先 */
-const FREIGHT_EXIT_VIA_SUITA = ["大阪タ", "百済タ", "安治川タ"];
+const FREIGHT_EXIT_VIA_SUITA = ["大阪タ"];
+/* 吹田タに寄ってから、線路図の中の貨物線・おおさか東線を走る行先 (js/38u-ajikawa.js) */
+const FREIGHT_SOUTH = ["百済タ", "安治川タ"];
+const freightViaSuita = (dest) => FREIGHT_EXIT_VIA_SUITA.indexOf(dest) >= 0 || FREIGHT_SOUTH.indexOf(dest) >= 0;
 
 /**
  * 着発線にいる列車の「出ていく本線」を決める。
@@ -70,7 +74,7 @@ function freightTerminalLaneFor(block, intent) {
 
 /** この列車が着発線に入る目的 */
 Train.prototype.freightTerminalIntent = function (key) {
-    if (this.dest === key || (key === "吹田タ" && FREIGHT_EXIT_VIA_SUITA.indexOf(this.dest) >= 0)) return "dest";
+    if (this.dest === key || (key === "吹田タ" && freightViaSuita(this.dest))) return "dest";
     return this.hasDeparted || this.terminalWork ? "through" : "depart";
 };
 
@@ -85,7 +89,7 @@ Train.prototype.suitaCorridorTrack = function (nextIdx, targetTrackId) {
     if (this.type !== "貨物") return null;
     const ft = FREIGHT_TERMINALS["吹田タ"];
     if (!ft) return null;
-    const needs = this.dest === "吹田タ" || FREIGHT_EXIT_VIA_SUITA.indexOf(this.dest) >= 0;
+    const needs = this.dest === "吹田タ" || freightViaSuita(this.dest);
     if (!needs) return null;
     const want = this.dir === 1 ? "Up_Hoppo" : "Down_Hoppo";
     if (targetTrackId === want || isFreightTerminalTrack(targetTrackId)) return null;
@@ -110,7 +114,7 @@ Train.prototype.wantsFreightTerminal = function (key) {
        ★以前も停まっていたのは北方貨物線の上の吹田貨だけで、東海道本線 (列車線) を
          通る貨物列車は吹田に停まらなかった。全部を停めると、13分停まったあと
          列車線へ合流する貨物列車が増え、JR京都線・JR神戸線の間隔が乱れた (実測)。 */
-    if (key === "吹田タ") return this.trackId.indexOf("Hoppo") >= 0 || FREIGHT_EXIT_VIA_SUITA.indexOf(this.dest) >= 0;
+    if (key === "吹田タ") return this.trackId.indexOf("Hoppo") >= 0 || freightViaSuita(this.dest);
     if (key === "姫路タ") return !this.skipHimejiFreight;
     if (key === "京都タ") return !this.skipKyotoFreight;
     return true;                                          // 神戸タ

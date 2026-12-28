@@ -293,7 +293,7 @@ function tidGroupReserveAt(group, i) {
         const name = tidGroupStationMap(group)[i];
         if (!name || group === "北方貨物線") {
             out = { top: TID_LABEL_RESERVE, bot: TID_LABEL_RESERVE };
-            if (group === "本線" || group === "北方貨物線") {
+            {
                 const fy = tidFreightYardExtent(i, group);
                 out = { top: Math.max(out.top, fy.top), bot: Math.max(out.bot, fy.bot) };
             }
@@ -314,7 +314,7 @@ function tidGroupReserveAt(group, i) {
                 bot: below + pg.bot + TID_GEO.plateH / 2 + TID_PLATE_MARGIN
             };
             // 貨物ターミナルの構内 (本線の上か下に張り出す)
-            if (group === "本線") {
+            {
                 const fy = tidFreightYardExtent(i, group);
                 out = { top: Math.max(out.top, fy.top), bot: Math.max(out.bot, fy.bot) };
             }
@@ -345,6 +345,7 @@ const TID_YARD = {
 
 /** 構内がつながる帯の線路 (その帯を表示していなければ trackY に無い) */
 function tidFreightYardRowId(ft) {
+    if (ft.line) return BRANCH_LINE_BY_KEY[ft.line].prefix + (ft.side === "top" ? "_Down" : "_Up");   // Super-TID では _Down が上の線
     if (ft.band === "hoppo") return (ft.side === "top") ? "Down_Hoppo" : "Up_Hoppo";
     return (ft.side === "top") ? "Down_Out" : "Up_Out";
 }
@@ -419,7 +420,7 @@ function tidFreightYardExtent(i, group) {
     const band = (group === "北方貨物線") ? "hoppo" : "main";
     for (const k in FREIGHT_TERMINALS) {
         const ft = FREIGHT_TERMINALS[k];
-        if ((ft.band || "main") !== band) continue;
+        if (ft.line ? BRANCH_LINE_BY_KEY[ft.line].tidGroup !== group : (group !== "本線" && group !== "北方貨物線") || (ft.band || "main") !== band) continue;
         const at = (ft.pos + (ft.drawShift || 0)) / UNITS_PER_STATION;
         if (Math.abs(at - i) >= 1) continue;          // となりの駅とのあいだにある構内だけ
         const need = TID_YARD.offset + tidFreightYardSpan(ft) + TID_YARD.plateGap +
@@ -1516,8 +1517,7 @@ const TID_JUNCTIONS = {
     "JR難波":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "x", "L"]] },
     /* 平野 … 上り線と下り線をつなぐ渡り線は無い (954)。貨物線は上り側 (3番 上り副本線の外) につながる
        (★以前は下り側から出していた) */
-    "平野":     { stubs: [{ side: "R", from: "Yamatoji_Up", up: true, label: "関西本線貨物支線 百済貨物ターミナル方" },
-                          { side: "L", from: "Yamatoji_Up", up: true, label: "城東貨物線 正覚寺(信)方" }] },
+    "平野":     { stubs: [{ side: "L", from: "Yamatoji_Up", up: true, label: "城東貨物線 正覚寺(信)方" }] },
     "久宝寺":   { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "r", "L"]],
                   stubs: [{ side: "L", from: "Yamatoji_Down", up: false, label: "久宝寺 八尾方引上線" }] },
     "柏原":     { crossovers: [["Yamatoji_Up", "Yamatoji_Down", "l", "R"]],
@@ -1893,8 +1893,3 @@ function tidDrawPredictPlate(ctx, cx, cy, rowLabel, train) {
 /* 新しい線区の快速の色 (直通快速・関空快速・紀州路快速。js/38t-newline-names.js) */
 if (typeof NEWLINE_TYPE_COLORS !== "undefined") Object.assign(TID_TYPE_COLORS, NEWLINE_TYPE_COLORS);
 
-/* 安治川口タ (安治川口の北側の貨物駅。js/38u-ajikawa.js) の札 */
-if (typeof AJIKAWA_ON !== "undefined" && AJIKAWA_ON) {
-    const d = TID_JUNCTIONS["安治川口"] || (TID_JUNCTIONS["安治川口"] = {});
-    d.stubs = (d.stubs || []).concat([{ side: "L", from: "Sakurajima_Up", up: true, label: "安治川口タ (貨物駅)" }]);
-}

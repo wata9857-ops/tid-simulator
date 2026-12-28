@@ -700,6 +700,10 @@ const TRACKS = [
     { id: "Frt_Suita_Down", label: "吹田タ 下り着発線", dir: -1, type: "freight_terminal", terminal: "吹田タ" },
     { id: "Frt_Kyoto_Up", label: "京都タ 上り着発線", dir: 1, type: "freight_terminal", terminal: "京都タ" },
     { id: "Frt_Kyoto_Down", label: "京都タ 下り着発線", dir: -1, type: "freight_terminal", terminal: "京都タ" },
+    { id: "Frt_Kudara_Up", label: "百済タ 上り着発線", dir: 1, type: "freight_terminal", terminal: "百済タ" },
+    { id: "Frt_Kudara_Down", label: "百済タ 下り着発線", dir: -1, type: "freight_terminal", terminal: "百済タ" },
+    { id: "Frt_Ajikawa_Up", label: "安治川口タ 下り着発線", dir: 1, type: "freight_terminal", terminal: "安治川タ" },
+    { id: "Frt_Ajikawa_Down", label: "安治川口タ 上り着発線", dir: -1, type: "freight_terminal", terminal: "安治川タ" },
     // 駅の引上線 (SIDINGS)。折り返す列車が待ちのあいだ入る
     { id: "Sid_Kobe", label: "神戸 引上線", dir: 0, type: "siding", siding: "神戸" },
     { id: "Sid_Matsuiyamate", label: "松井山手 引上線", dir: 0, type: "siding", siding: "松井山手" },
@@ -812,7 +816,7 @@ function singleUnitAt(trackId, blockIndex) {
     return null;
 }
 const TOTAL_WIDTH = (STATIONS.length * UNITS_PER_STATION * BLOCK_WIDTH) + 200;
-const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 1900 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
+const CANVAS_HEIGHT = 1540 + (NEW_LINES_ON ? 2230 : 0);   // 嵯峨野線の2段ぶん (240) 広げた。新しい線区の段 (js/05-track-manager.js の NEW_ROWS) のぶんも
 const INTERVALS = { "普通": 650, "快速": 1250, "新快速": 1100, "特急": 5400, "貨物": 1600, "回送": 7200 };
 /* ★回送は新快速と同じ格 (利用者の指摘 ⑤)。以前は 7 で何よりも先に通していたが、
      逆に新快速と同格にしておかないと「新快速が来るから回送が待避する」「回送が来るから新快速が待つ」の
@@ -1120,14 +1124,14 @@ const LOOP_PLACES = _stationsOf(LOOP_E_STATIONS_MAP, LOOP_W_STATIONS_MAP);
 const HANWA_PLACES = _minus(_stationsOf(HANWA_STATIONS_MAP, KANKU_STATIONS_MAP, HAGOROMO_STATIONS_MAP), "天王寺");
 const YAMATOJI_EAST_PLACES = _minus(_stationsOf(YAMATOJI_STATIONS_MAP), "JR難波", "今宮", "新今宮", "天王寺");
 const HIGASHI_PLACES = _stationsOf(HIGASHI_STATIONS_MAP);
-const SAKURAJIMA_PLACES = _minus(_stationsOf(SAKURAJIMA_STATIONS_MAP), "西九条");
+const SAKURAJIMA_PLACES = _minus(_stationsOf(SAKURAJIMA_STATIONS_MAP), "西九条").concat(["安治川タ"]);   // 安治川口タ (貨物)
 const NARA_PLACES = _minus(_stationsOf(NARA_STATIONS_MAP), "木津");
 const KUSATSU_PLACES = _minus(_stationsOf(KUSATSU_STATIONS_MAP), "草津");
 /* 梅田貨物線を通って本線 (京都方) へ出る行先 (はるか・くろしお) と、北方貨物線へ出る貨物の行先 */
 const HARUKA_MAIN_DESTS = ["新大阪", "京都", "米原", "草津", "野洲", "高槻"];
 const UMEDA_MAIN_DESTS = _minus(["京都", "米原", "草津", "野洲", "高槻"].concat(MAINLINE_EAST_OF_AMAGASAKI), "大阪", "新大阪", "尼崎")
     .filter((n, i, a) => a.indexOf(n) === i);
-const UMEDA_FREIGHT_NORTH = ["吹田タ", "吹田貨"];
+const UMEDA_FREIGHT_NORTH = ["吹田タ", "吹田貨", "大阪タ", "京都タ", "東京タ", "名古屋タ", "富山タ"];
 /* 梅田貨物線から西九条・天王寺方へ出る行先 (はるか・くろしお 関西空港・和歌山方面、ゆめ咲線方面の貨物) */
 const UMEDA_SOUTH_DESTS = HANWA_PLACES.concat(["天王寺", "西九条"], SAKURAJIMA_PLACES);
 const LINE_JUNCTIONS = [
@@ -1162,6 +1166,9 @@ const LINE_JUNCTIONS = [
     // 久宝寺: おおさか東線 ⇔ 大和路線 (直通快速 新大阪〜奈良)
     { at: 63, from: "Higashi_Up", to: "Yamatoji_Up", dests: _minus(YAMATOJI_EAST_PLACES, "東部市場前", "平野", "加美", "久宝寺") },
     { at: 63, from: "Yamatoji_Down", to: "Higashi_Down", dests: _minus(HIGASHI_PLACES, "久宝寺").concat(["大阪"]) },
+    // 放出: 学研都市線 ⇔ おおさか東線 (近畿車輛の甲種輸送と、その機関車。徳庵〜放出〜吹田)
+    { at: 55, from: "Tozai_Down", to: "Higashi_Down", dests: ["吹田貨"] },
+    { at: 55, from: "Higashi_Up", to: "Tozai_Up", dests: ["徳庵"] },
     // 木津: 奈良線 ⇔ 大和路線 (同じ段で一本の線路。みやこ路快速 京都〜奈良)
     { at: 76, from: "Nara_Down", to: "Yamatoji_Down", dests: _minus(_stationsOf(YAMATOJI_STATIONS_MAP), "木津") },
     { at: 76, from: "Yamatoji_Up", to: "Nara_Up", dests: NARA_PLACES },
@@ -1193,7 +1200,7 @@ function lineJunctionTrack(trackId, stIdx, dest) {
      ・天王寺: 外回り (寺田町→天王寺 は画面の左向き) から大和路線・阪和線 (右向き) へ入る列車
      ・大阪 (うめきた): 梅田貨物線は 新大阪[48]→大阪[47] が左向き、大阪[47]→西九条[53] が右向きなので、
        うめきたで UmedaN ⇔ UmedaS に移る (環状線・本線の大阪のホームは通らない)
-     ・新大阪の北方貨物線 → おおさか東線 (百済タの貨物。骨組みだけ)
+     (吹田タ ⇔ おおさか東線 の貨物は駅でない所でつながるので FREIGHT_LINKS に書く)
    半円 (arc) でないものは、尼崎と同じ斜めの線で描く。
    dests のある乗り移りが先。その駅止まり (行先がその駅) の列車は乗り移らずに着く
    (js/12-train-move.js の move)。 */
@@ -1213,8 +1220,7 @@ const LINE_TURNS = [
     { at: 59, from: "LoopW_Down", to: "Yamatoji_Up", dests: YAMATOJI_EAST_PLACES.concat(NARA_PLACES) },   // 天王寺: 外回り (寺田町方から) → 大和路線
     { at: 59, from: "LoopW_Down", to: "Hanwa_Up", dests: HANWA_PLACES },                                 // 天王寺: 外回り (寺田町方から) → 阪和線
     { at: 47, from: "UmedaN_Down", to: "UmedaS_Up" },               // 大阪 (うめきた): 新大阪方から → 西九条方へ
-    { at: 47, from: "UmedaS_Down", to: "UmedaN_Up" },               // 大阪 (うめきた): 西九条方から → 新大阪方へ
-    { at: 48, from: "Down_Hoppo", to: "Higashi_Up", dests: ["百済タ"] }   // 新大阪: 北方貨物線 → おおさか東線 (貨物)
+    { at: 47, from: "UmedaS_Down", to: "UmedaN_Up" }                // 大阪 (うめきた): 西九条方から → 新大阪方へ
 ];
 function HIGASHI_TURN_DESTS() { return _minus(HIGASHI_PLACES, "新大阪").concat(YAMATOJI_EAST_PLACES); }
 /**
@@ -1224,6 +1230,7 @@ function HIGASHI_TURN_DESTS() { return _minus(HIGASHI_PLACES, "新大阪").conca
  * blocks は TrackManager の blocks。新しい線区の列車の「たどり着けるか」(js/27-operations.js の canReach) に使う。
  */
 function lineReachable(blocks, trackId, fromIdx, dest) {
+    if (typeof freightLinkReach === "function" && freightLinkReach(trackId, fromIdx, dest)) return true;   // 百済タ・安治川口タの貨物
     const seen = {};
     const q = [[trackId, fromIdx]];
     while (q.length) {
@@ -1377,7 +1384,50 @@ const FREIGHT_TERMINALS = {
                /* 線路図に描く位置だけのずらし (閉塞の数。負 = 画面の右 = 西大路方)。
                   着発線の閉塞・つながり (pos) は変えない。京都駅の0番のりば・駅名札に
                   重なっていたので、構内の絵を少し西大路方へ寄せる (利用者の指摘)。 */
-               drawShift: -0.55 }
+               drawShift: -0.55 },
+    /* ★2026-12 (利用者の指摘): 百済タ・安治川口タ。帯は新しい線区の段 (line)。
+       百済タ … 着発線6線 (うち荷役線2線)・荷役線6線・コンテナホーム3面 (LOGISTICS TODAY 2013年の開業時の記事)。
+                関西本線の貨物支線で平野の東部市場前方につながる。並び順・上下の割り当ては資料が無く、推定。 */
+    "百済タ": { id: "Kudara", name: "百済貨物ターミナル", plate: "百済(タ)",
+               pos: 60 * UNITS_PER_STATION + 1, band: "line", line: "yamatoji", side: "top", near: "平野",
+               yard: [
+                   { n: 1, dir: 1, kind: "荷役", stub: "R" },
+                   { n: 2, dir: 1, kind: "荷役", stub: "R" },
+                   { dock: "コンテナホーム" },
+                   { n: 3, dir: 1, kind: "荷役", stub: "R" },
+                   { n: 4, dir: 1, kind: "E&S" },
+                   { n: 5, dir: 1, kind: "着発" },
+                   { n: 6, dir: 1, kind: "着発" },
+                   { n: 7, dir: -1, kind: "着発" },
+                   { n: 8, dir: -1, kind: "着発" },
+                   { n: 9, dir: -1, kind: "E&S" },
+                   { dock: "コンテナホーム" },
+                   { n: 10, dir: -1, kind: "荷役", stub: "R" },
+                   { n: 11, dir: -1, kind: "荷役", stub: "R" },
+                   { dock: "コンテナホーム" },
+                   { n: 12, dir: -1, kind: "荷役", stub: "R" }
+               ],
+               links: { up: [], down: ["Yamatoji_Down"] },
+               exits: { up: ["Yamatoji_Up"], down: ["Yamatoji_Down"] },
+               dwell: [2400, 4800], stopSec: 420, cargo: "E&S・荷役ホーム", ref: "資料: 開業時の線数の記事。並びは推定" },
+    /* 安治川口タ … 桜島線 安治川口の北側。線数・並びを確かめられる資料が見つからず、推定の形 (着発4線・荷役4線)。 */
+    "安治川タ": { id: "Ajikawa", name: "安治川口貨物駅", plate: "安治川口(タ)",
+               pos: 53 * UNITS_PER_STATION + 2, band: "line", line: "sakurajima", flipName: true, side: "top", near: "安治川口",
+               yard: [
+                   { n: 1, dir: 1, kind: "荷役", stub: "L" },
+                   { n: 2, dir: 1, kind: "荷役", stub: "L" },
+                   { dock: "コンテナホーム" },
+                   { n: 3, dir: 1, kind: "E&S" },
+                   { n: 4, dir: 1, kind: "着発" },
+                   { n: 5, dir: -1, kind: "着発" },
+                   { n: 6, dir: -1, kind: "E&S" },
+                   { dock: "コンテナホーム" },
+                   { n: 7, dir: -1, kind: "荷役", stub: "L" },
+                   { n: 8, dir: -1, kind: "荷役", stub: "L" }
+               ],
+               links: { up: ["Sakurajima_Up"], down: [] },
+               exits: { up: ["Sakurajima_Up"], down: ["Sakurajima_Down"] },
+               dwell: [2400, 4800], stopSec: 420, cargo: "E&S・荷役ホーム", ref: "線数・並びは推定" }
 };
 /* yard から、向きごとの線の並び (レーン番号の順) と本数を作る */
 for (const k in FREIGHT_TERMINALS) {
@@ -1415,12 +1465,17 @@ function freightTerminalYardRow(trackId, lane) {
     const list = /_Up$/.test(trackId) ? ft.upTracks : ft.downTracks;
     return list[lane] || null;
 }
+/** 着発線の向きの呼び名。桜島線は線路の _Up が下り (桜島方面) なので逆になる */
+function freightTerminalDirName(key, dir) {
+    const flip = FREIGHT_TERMINALS[key] && FREIGHT_TERMINALS[key].flipName;
+    return (dir === 1) !== !!flip ? "上り" : "下り";
+}
 /** 着発線の番線名 (配線略図の並びどおりの番号と、上り・下り・線の種類) */
 function freightTerminalLaneLabel(trackId, lane) {
     const r = freightTerminalYardRow(trackId, lane);
     if (!r) return null;
     const kindName = { "着発": "着発線", "E&S": "着発荷役線", "荷役": "荷役線", "留置": "留置線" }[r.kind] || "着発線";
-    return r.n + "番 " + (r.dir === 1 ? "上り" : "下り") + kindName;
+    return r.n + "番 " + freightTerminalDirName(freightTerminalOfTrack(trackId), r.dir) + kindName;
 }
 /** 貨物列車の行先が線路図の中の貨物ターミナルなら、その名前 (着発線のブロックの名前と同じ) */
 function freightTerminalStation(dest) {
