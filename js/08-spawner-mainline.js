@@ -464,7 +464,7 @@ Spawner.prototype.trySpawn = function (type, dir, forcedStart, plan) {
                     if (!b || b.x === -1000) break;
                     if (b.lanes.some(l => l !== null)) { clear = false; break; }
                 }
-                if (clear) availableCandidates.push(stName);
+                if (clear || FREIGHT_SOUTH.indexOf(stName) >= 0) availableCandidates.push(stName);   // 百済タ・安治川口タ発は、着発線で本線の空きを待つ
                 continue;
             }
             let checkTrackId = trackId;
@@ -591,7 +591,7 @@ Spawner.prototype.trySpawn = function (type, dir, forcedStart, plan) {
                 // ① 昼間の閑散時間帯でも本数を確保するため、普通列車の干渉チェック距離を「2.5駅(約8ブロック)」に短縮
                 let scanDist = (type === "普通") ? Math.ceil(UNITS_PER_STATION * 2.5) : 6;
                 if (type === "特急") scanDist = 12;
-                if (forcedStart) scanDist = 0;       // 新快速の枠: 上の「着発線が空いているか」だけで出す
+                if (forcedStart || FREIGHT_SOUTH.indexOf(startName) >= 0) scanDist = 0;       // 百済タ・安治川口タ発は発車のときに見る。 新快速の枠: 上の「着発線が空いているか」だけで出す
                 
                 // ① 前方列車のチェック（既存の被り防止）
                 for(let k=1; k<=scanDist; k++) {

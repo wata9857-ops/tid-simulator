@@ -1,5 +1,5 @@
 /* 百済タ・安治川口タの貨物が、線路図の中を着発線まで走るか・見合わせのときターミナルで抑止するか。
-   使い方: node tools/harness.js --seed=20260922 tools/check_freight_south.js [--hours=3] [--suspend] [--koshu] [--day] */
+   使い方: node tools/harness.js --seed=20260922 tools/check_freight_south.js [--hours=3] [--suspend] [--koshu] [--day] [--from=11] */
 'use strict';
 const A = (k, d) => { const a = __argv.find(x => x.indexOf('--' + k + '=') === 0); return a ? a.split('=')[1] : d; };
 const has = k => __argv.indexOf('--' + k) >= 0;
@@ -9,6 +9,7 @@ const KO = ['koshu_tobu', 'koshu_iyo', 'koshu_nankai'];
 if (has('koshu')) RV_PATTERNS.forEach(p => { p.p = p.id === 'koshu_nankai' ? 1 : 0; if (p.p) { p.when = null; p.runs.forEach((r, i) => { r.legs[0][6] = 4; r.legs[0][7] = i ? 58 : 6; }); } });
 __boot();
 CONFIG.majorIncidentChance = 0; game.recovery.majorAt = Infinity; game.incidents.nextAt = Infinity; game.nextMinorTroubleTime = Infinity; game.incidents.trigger = () => null; game.incidents.triggerArea = () => null;
+if (A('from', '')) game.currentTime = Number(A('from')) * 3600;   // 途中の時刻から始める (線路は空に近いので、混み具合は実際より軽い)
 const S = /百済タ|安治川タ/, logs = {}, clk = t => String(Math.floor(t / 3600) % 24).padStart(2, '0') + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0');
 const legs = freightTimetableLegs();
 console.log('  時刻表の区間:', legs.filter(l => S.test(l.from + l.dest)).map(l => `${l.no}${l.dir > 0 ? '+' : '-'}${l.from}→${l.dest} ${clk(l.anchor)}`).join(' / '));
@@ -24,6 +25,7 @@ const watch = t => t.type === '貨物' ? (S.test(t.dest + t.startName) || logs[t
 const N = Number(A('hours', 3)) * 240; let held = 0;
 for (let i = 0; i < N; i++) {
     game.update();
+    if (i % 240 === 239) console.log('  …', clk(game.currentTime), JSON.stringify((game.freightStats || {}).arrivals || {}), JSON.stringify((game.freightStats || {}).links || {}), '最長', Math.round(Math.max(0, ...Object.values(logs).map(l => l.max)) / 60) + '分');
     if (sus.length && i === 360) { ck(game.trains.filter(t => /^T[1-4]$/.test(t.trainNo)).every(t => isFreightTerminalTrack(t.trackId)), '見合わせ中は、4本ともターミナルに居る: ' + game.trains.filter(t => /^T/.test(t.trainNo)).map(t => t.trainNo + ' ' + t.trackId + ' ' + t.state + ' ' + (t.freightWaitWhy || '')).join(' / ')); sus.forEach(s => { const k = game.trackMgr.manualSuspensions.indexOf(s); game.trackMgr.manualSuspensions.splice(k, 1); }); }
     game.trains.forEach(t => {
         if (!watch(t)) return;
