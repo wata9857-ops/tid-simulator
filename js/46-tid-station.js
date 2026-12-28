@@ -65,7 +65,17 @@ function stationPlatformPlan(game, stName, opts) {
     const shared = !!STATION_SHARED_LANES[stName];
     const platforms = [];
     const byKey = {};
-    const keyOf = (tid, lane) => {
+    /* 複数の線路が同じ番線 (同じ lanes) を使う駅は、線路が違っても1つの番線にまとめる。
+       大阪の1・2・21〜24番線、新大阪の1〜4番線、草津の1・2番線が線路の数だけ並んでいた (2026-12) */
+    const laneOwner = new Map();
+    const ownerOf = (tid) => {
+        const b = stationBlockOn(game, tid, stName);
+        if (!b) return tid;
+        if (!laneOwner.has(b.lanes)) laneOwner.set(b.lanes, tid);
+        return laneOwner.get(b.lanes);
+    };
+    const keyOf = (tid0, lane) => {
+        const tid = ownerOf(tid0);
         if (!shared) return tid + "|" + lane;
         // 上下すべてで共有する駅 (単線の駅) は番線名だけで1つにまとめる
         if (STATION_SHARED_LANES[stName] === "all") return "all|" + platformLabelOf(stName, tid, lane);
@@ -81,16 +91,20 @@ function stationPlatformPlan(game, stName, opts) {
         sb.lanes.forEach((occ, li) => {
             const key = keyOf(tid, li);
             if (byKey[key]) {
+                const q = byKey[key];
+                if (q.dir !== trackDirOf(tid)) q.bothDir = true;
+                if (q.lines.indexOf(tid) < 0) q.lines.push(tid);
                 if (occ && !byKey[key].occupant) byKey[key].occupant = occ;
                 return;
             }
             const e = stationLaneEntry(stName, tid, li);
             // 番線を共有する駅は、その番線が属する本線の線路名で出す
-            const homeTrack = shared && e ? (stationLaneTracks(stName)[e.index] || tid) : tid;
+            const ownLine = typeof branchLineOfTrack === "function" && (branchLineOfTrack(tid) || {}).isNew;
+            const homeTrack = shared && e && !ownLine ? (stationLaneTracks(stName)[e.index] || tid) : tid;
             const label = isFreightTerminalTrack(tid) ? freightTerminalLaneLabel(tid, li)
                                                       : displayPlatformLabel(stName, tid, li);
             const p = {
-                key: key, trackId: tid, homeTrack: homeTrack, lane: li,
+                key: key, trackId: tid, homeTrack: homeTrack, lane: li, lines: [tid], bothDir: false,
                 dir: trackDirOf(tid), label: label,
                 text: label ? platformText(label) : ("第" + (li + 1) + "線"),
                 platform: isPlatformLane(stName, tid, li),
@@ -298,12 +312,20 @@ TidUI.prototype.renderStation = function (force) {
         html += '<p class="tid-empty">この駅の番線情報はありません。</p>';
     }
     let lastDir = null;
-    plan.platforms.forEach(p => {
-        if (p.dir !== lastDir) {
-            lastDir = p.dir;
-            html += `<div class="tid-station-sub">${p.dir === 1 ? "上り" : "下り"} ` +
+    // 上下どちらの列車も使う番線は「上下共用」として後ろにまとめる
+    const listed = plan.platforms.filter(p => !p.bothDir).concat(plan.platforms.filter(p => p.bothDir));
+    listed.forEach(p => {
+        const group = p.bothDir ? 0 : p.dir;
+        if (group !== lastDir) {
+            lastDir = group;
+            html += group === 0 ? `<div class="tid-station-sub">上下共用</div>`
+                : `<div class="tid-station-sub">${p.dir === 1 ? "上り" : "下り"} ` +
                     `<small>(${esc(tidDirectionLabel(p.homeTrack || p.trackId))})</small></div>`;
         }
+        // 上下で1本ずつの線路なら「大阪環状線」のように線名だけ、違う線の列車も入る番線は並べて出す
+        const lineText = !p.bothDir || p.homeTrack !== p.trackId ? trackLabelOf(p.homeTrack || p.trackId)
+            : p.lines.map(x => trackLabelOf(x).replace(/ (上り|下り|内回り|外回り)$/, ""))
+                .filter((x, i, a) => a.indexOf(x) === i).join("・");
         const occ = p.occupant;
         const occText = occ
             ? `${chip(occ)} ${esc(tl(occ))} ${esc(occ.dest || "")}` +
@@ -318,7 +340,7 @@ TidUI.prototype.renderStation = function (force) {
             .sort((a, b) => a.x.etaSec - b.x.etaSec).map(r => row(r.x, r.k));
         html += `<div class="tid-plat${occ ? " is-busy" : ""}">` +
             `<div class="tid-plat-h"><b class="tid-plat-no">${esc(p.text)}</b>` +
-            `<span class="tid-plat-line">${esc(trackLabelOf(p.homeTrack || p.trackId))}${p.platform ? "" : " (側線・通過線)"}</span>` +
+            `<span class="tid-plat-line">${esc(lineText)}${p.platform ? "" : " (側線・通過線)"}</span>` +
             `<span class="tid-plat-occ">${occText}</span></div>` +
             (merged.length
                 ? `<table class="tid-pl-t"><tbody>${merged.join("")}</tbody></table>`

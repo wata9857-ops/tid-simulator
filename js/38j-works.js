@@ -693,7 +693,7 @@ const WORKS_ROWS_MAX = 5;
 function worksRowText(r) {
     const kind = r.repair ? "臨時入場" : r.kind;
     const prog = (r.state === "検査中" || r.state === "修繕中") ? ` ${r.prog}%` : "";
-    return `${r.code}${r.ids} ${kind} ${r.state}${prog}`;
+    return `${r.ids} ${kind} ${r.state}${prog}`;
 }
 /** 枠を描く (2つの画面で共通。x は枠の中心、y は枠の上端) */
 function worksDrawBox(ctx, key, x, y, pal) {

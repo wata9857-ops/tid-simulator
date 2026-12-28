@@ -532,6 +532,16 @@ body.tid-dock-tall .tid-grow { background: #0E58C8; color: #fff; }
 .rj-tid .rj-table th { background: #3A4560; font-size: 10px; padding: 3px 4px; }
 .rj-tid .rj-table td { padding: 3px 4px; border-bottom-color: #D6DCEA; }
 .rj-tid .rj-group td { background: #DCE4F5; color: #0E2A66; border-top-color: #0E58C8; font-size: 11px; }
+/* 指令卓の欄は狭く、8列の表だと状態と「取消・早発・遅発」のボタンが欄の外に隠れていた。1本を2段に組む */
+.rj-tid .rj-table, .rj-tid .rj-table tbody { display: block; }
+.rj-tid .rj-table thead { display: none; }
+.rj-tid .rj-group, .rj-tid .rj-group td { display: block; }
+.rj-tid .rj-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid #D6DCEA; padding: 2px 0; }
+.rj-tid .rj-row td { border-bottom: 0; padding: 2px 4px; min-width: 0; }
+.rj-tid .rj-row td:nth-child(5) { grid-column: 1 / 5; max-width: none; }
+.rj-tid .rj-row td:nth-child(6) { grid-column: 1 / 5; min-width: 0; }
+.rj-tid .rj-row td:nth-child(7) { grid-column: 1 / 3; }
+.rj-tid .rj-row td:nth-child(8) { grid-column: 3 / 5; text-align: right; }
 
 /* ------------------------------------------------------------------ 編成検索の強化 (js/44-tid-duty.js) */
 .tid-duty-search select { font-size: 12px; }

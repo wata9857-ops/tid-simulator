@@ -332,7 +332,7 @@ const CONFIG_TICK = 30;
                     const stOpen = await page.evaluate(() =>
                         document.getElementById('tid-station').classList.contains('is-on') &&
                         document.querySelectorAll('#tid-station .tid-plat').length);
-                    ok('駅の番線別の発着予定が開く (大阪は9番線)', stOpen === 9, String(stOpen));
+                    ok('駅の番線別の発着予定が開く (大阪は1〜11番・21〜24番と引上線)', stOpen === 16, String(stOpen));
                     await page.evaluate(() => { game.tidUI.stationName = null; game.tidUI.renderStation(); });
                     // 留置場の構内図
                     await page.evaluate(() => showDepotModal('放出'));

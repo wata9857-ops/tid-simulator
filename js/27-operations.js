@@ -1659,7 +1659,7 @@ OperationsManager.prototype.fixIllegalStock = function (train) {
     train.isFinalStop = false;
     train.updateKoseiRoute();
     this.stats.stockFix = (this.stats.stockFix || 0) + 1;
-    if (Math.random() < 0.1) {
+    if (Math.random() < 0.1 && train.trainNo) {
         this.game.ui.updateBanner(
             `【運転整理】${train.trainNo} は編成の運用範囲から外れるため、` +
             `行先を ${oldDest} から ${here} に短縮します。`, "banner-orange");

@@ -350,7 +350,7 @@ function rinjiTableHtml(rows, now) {
     rows.forEach(r => { count[r.kind] = (count[r.kind] || 0) + 1; });
     const legend = Object.keys(RINJI_KINDS).filter(k => count[k])
         .map(k => rinjiChipHtml(k) + `<span class="rj-legend-n">${count[k]}</span>`).join(" ");
-    const head = `<div class="rj-head"><b>臨時の予定</b> <small>工臨・単機・検測・除雪・甲種・配給・試運転・団臨・業務回送・保守用車・臨時列車 (現在 ${esc(rinjiClock(now))})</small>` +
+    const head = `<div class="rj-head"><b>臨時の予定</b> <small>(現在 ${esc(rinjiClock(now))})</small>` +
                  `<span class="rj-legend">${legend}</span></div>`;
     if (!rows.length) return head + '<p class="rj-empty">いま予定されている臨時の列車はありません。</p>';
     let html = head + '<table class="rj-table"><thead><tr><th class="rj-c-kind">種別</th><th class="rj-c-no">列車番号</th>' +
