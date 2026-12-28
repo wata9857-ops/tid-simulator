@@ -447,7 +447,7 @@ Train.prototype.checkCongestionAndAdjust = function (stationName) {
                     let oldDest = this.dest;
                     this.dest = stationName;
                     this.nextAction = "turnback"; 
-                    this.game.ui.updateBanner(`【運転整理】下り線の混雑蔓延を防ぐため、${this.trainNo}の行先を${oldDest}から${this.dest}に変更し、間引き(折り返し)を行います。`, "banner-orange");
+                    this.game.ui.updateBanner(`【運転整理】下り線の混雑蔓延を防ぐため、${this.trainNo}の行先を${oldDest}から${this.dest}に変更し、手前で折り返します。`, "banner-orange");
                 }
             }
         }
@@ -527,7 +527,7 @@ Train.prototype.checkCongestionAndAdjust = function (stationName) {
                         let oldDest = this.dest;
                         this.dest = "高槻";
                         this.nextAction = "turnback"; 
-                        this.game.ui.updateBanner(`【運転整理】高槻〜新大阪間の下り線混雑のため、${this.trainNo}の行先を${oldDest}から高槻に変更し、間引き(折り返し)を行います。`, "banner-orange");
+                        this.game.ui.updateBanner(`【運転整理】高槻〜新大阪間の下り線混雑のため、${this.trainNo}の行先を${oldDest}から高槻に変更し、手前で折り返します。`, "banner-orange");
                     }
                 }
             }

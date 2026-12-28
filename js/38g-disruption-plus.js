@@ -223,7 +223,7 @@ class DisruptionPlus {
         const sec = incidentTriSec([10, 15, 30]);
         g.setRadioZone(null, 0, sec);         // 全線の一斉停止
         this.stats.quake++;
-        g.ui.updateBanner(`🚨【地震】緊急地震速報を受信しました。全列車停止。各線区で線路・設備の点検を行います。` +
+        g.ui.updateBanner(`🚨【地震】緊急地震速報を受信しました。全列車停止。各線区で線路・設備を点検します。` +
                           ` (再開見込:約${Math.round(incidentAnnounceSec(sec) / 60)}分)`, "banner-red");
         return sec;
     }

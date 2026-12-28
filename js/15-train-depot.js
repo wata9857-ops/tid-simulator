@@ -319,7 +319,7 @@ Train.prototype.tryDepotOut = function (depotName, force = false, prepSec = 0) {
                     this.depotOutWait = outWait + 30;
                     if (this.depotStuckTime >= 180 && !isForced) { 
                         // 強引に出区せず、長期待機モードに移行する
-                        this.game.ui.updateBanner(`【運転整理】本線混雑予測のため、${depotName}留置場の ${this.depotOutConfig.trainNo} は出区を見合わせ、長期待機を行います。`, "banner-orange");
+                        this.game.ui.updateBanner(`【運転整理】本線混雑予測のため、${depotName}留置場の ${this.depotOutConfig.trainNo} は出区を見合わせ、しばらく待機します。`, "banner-orange");
                         this.depotStuckTime = 0;
                         this.timer = 300; // 5分待機
                         return; // 処理を抜ける
@@ -391,7 +391,7 @@ Train.prototype.tryDepotOut = function (depotName, force = false, prepSec = 0) {
                 this.depotStuckTime += 30;
                 // 本線満線の場合、消滅させずに長期待機させる
                 if (this.depotStuckTime >= 300) { // 5分待っても満線なら
-                    this.game.ui.updateBanner(`【運転整理】本線満線のため、${depotName}留置場の ${this.depotOutConfig.trainNo} は出区を延期し、長期待機を行います。`, "banner-orange");
+                    this.game.ui.updateBanner(`【運転整理】本線満線のため、${depotName}留置場の ${this.depotOutConfig.trainNo} は出区を延期し、しばらく待機します。`, "banner-orange");
                     this.depotStuckTime = 0;
                     this.timer = 300; // 5分待機
                 } else {

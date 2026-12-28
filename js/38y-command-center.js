@@ -51,8 +51,14 @@ const CC_TICK = 10;                    // 見回りの間隔 [秒]
 const CC_FEED_MAX = 1500;              // 覚えておく通信の件数
 const CC_ROUTINE_MERGE = 900;          // 通常申告を1件にまとめる間隔 [秒]
 const CC_CONN_SCAN = 30;               // 乗換接続を見る間隔 [秒]
-const CC_CONN_MAX_WAIT = 180;          // ふだんの接続待ちの上限 [秒]
-const CC_CONN_LAST_WAIT = 600;         // 最終の接続 (終電) の接続待ちの上限 [秒]
+const CC_CONN_MAX_WAIT = 90;           // ふだんの接続待ちの上限 [秒] (利用者の指示 2026-12: 最大1分半)
+const CC_CONN_LAST_WAIT = 300;         // 最終の接続 (終電) の接続待ちの上限 [秒]。下の条件をすべて満たすときだけ
+/** 接続待ちをさせない列車 (大阪環状線の列車は、どの駅でも・終電でも待たない。環状線へ直通する列車も待たせない) */
+const CC_LOOP_ST = ["天王寺", "新今宮", "西九条", "大阪", "京橋"];
+function ccNeverWaits(t, trackId, st) {
+    if (!t || t.loopSvc || t.loopSlot || /^Loop[EW]_/.test(trackId || "")) return true;
+    return CC_LOOP_ST.indexOf(st) >= 0 && /^Loop[EW]_/.test(t.trackId || "");
+}
 const CC_FREIGHT_AFTER = 300;          // 運転再開から貨物を出し始めるまで [秒] (旅客列車を先に通す)
 const CC_FREIGHT_GAP = 150;            // 抑止していた貨物を出す間隔 [秒]
 const CC_HELD_MIN = 600;               // 長時間抑止として扱い始める停止時間 [秒]
@@ -174,7 +180,7 @@ const CC_DEPT_STEPS = {
     police:   [[0.02, "出動の要請を受けました。所轄から向かいます。"], [0.15, "現着しました。現場の検証を始めます。"], [0.55, "検証はまもなく終わります。"], [0.8, "検証を終了しました。線路内から退避します。"]],
     fire:     [[0.02, "救急隊が出動しました。"], [0.12, "現着しました。負傷者の救護にあたります。"], [0.45, "負傷者を搬送しました。"]],
     facility: [[0.03, "保線区員が出動します。到着まで約20分。"], [0.25, "現着しました。線路の状態を確認しています。"], [0.6, "軌道に異常はありません (または応急処置を終えました)。"], [0.85, "線路の確認を終えました。列車の運転に支障ありません。"]],
-    power:    [[0.03, "電力区員が出動します。き電の状態を監視しています。"], [0.25, "現着しました。架線の状態を確認しています。"], [0.6, "応急の処置にかかっています。"], [0.85, "き電を再開できます。試験送電を行います。"]],
+    power:    [[0.03, "電力区員が出動します。き電の状態を監視しています。"], [0.25, "現着しました。架線の状態を確認しています。"], [0.6, "応急の処置にかかっています。"], [0.85, "き電を再開できます。試験送電をします。"]],
     signal:   [[0.03, "信号通信区員が出動します。"], [0.25, "現着しました。機器室で故障箇所を調べています。"], [0.6, "故障した部品を交換しています。"], [0.85, "動作試験を終えました。正常に現示します。"]],
     rolling:  [[0.04, "車両所の検修係を手配しました。"], [0.3, "現着しました。当該編成を点検しています。"], [0.7, "点検を終えました。自力で回送できます (または救援が必要か判断中)。"]]
 };
@@ -367,6 +373,7 @@ class CommandCenter {
         this.dseq = 0;
         this.talks = [];         // 時間をかけて続く交信 (関係箇所・列車)
         this.liaisons = [];      // 回答待ちの照会
+        this.connHeld = {};      // 接続待ちをした列車 (列車@駅)
         this.conns = [];         // 決めた接続 (実行中・済み)
         this.connSeen = {};
         this.stopWatch = {};     // 列車の id → { since, idx, reported:{} }
@@ -1522,12 +1529,18 @@ class CommandCenter {
             if (h.kind === "conn") {
                 const c = this.conns.find(x => x.bId === t.id && x.state === "wait");
                 if (!c) { ccReleaseTrain(g, t); return; }
+                // 環状線の線路を通って着いた列車は、着いてからも待たせない
+                if (ccHere(g, t) === c.st && ccNeverWaits(t, null, c.st)) { c.state = "skipped"; c.doneAt = now; ccReleaseTrain(g, t); return; }
                 const a = g.getTrain(c.aId);
                 const aHere = a && ccHere(g, a) === c.st;
                 if (aHere && !c.aArr) c.aArr = now;
+                // 本来の発車時刻からの待ちが上限に達したら、乗換の途中でも出す
+                if (!c.bAt && ccHere(g, t) === c.st) c.bAt = now;
+                const due = c.bAt ? Math.max(c.bLeave || 0, c.bAt + 45) : Infinity;
+                const over = now >= due + (c.cap || CC_CONN_MAX_WAIT);
                 const aGone = !a || a.state === "finished" || (a.dest !== c.aDest && !aHere);
                 const ready = c.aArr && now - c.aArr >= Math.min(c.walk, 150);
-                if (ready || aGone || now >= c.until) {
+                if (ready || aGone || over || now >= c.until) {
                     c.state = ready ? "done" : (aGone ? "lost" : "timeout");
                     c.doneAt = now;
                     ccReleaseTrain(g, t);
@@ -1572,6 +1585,8 @@ class CommandCenter {
                         const B = x.plan.train;
                         if (B === A || !ccCarries(B) || x.e.term || !x.e.stops) return false;
                         if (ccLineKey(x.e.trackId) !== p[1]) return false;
+                        if (ccNeverWaits(B, x.e.trackId, st) || (CC_LOOP_ST.indexOf(st) >= 0 && (x.plan.stops || []).some(e => /^Loop[EW]_/.test(e.trackId || "")))) return false;      // 大阪環状線は接続待ちをしない
+                        if (this.connHeld[B.id + "@" + st]) return false;        // 同じ駅で2回は待たせない (何本も続けて待つと際限なく遅れる)
                         if (B.ccHold || B.commIncident || B.recoveryHold || B.isManuallySuspended) return false;
                         return x.e.leave >= now + 20 && x.e.leave < xa.e.arr + hub.walk && x.e.leave + CC_CONN_LAST_WAIT >= xa.e.arr + hub.walk;
                     }).sort((a, b) => a.e.leave - b.e.leave);
@@ -1585,11 +1600,13 @@ class CommandCenter {
                                                   x.e.stops && !x.e.term && x.e.leave > xb.e.leave).sort((a, b) => a.e.leave - b.e.leave)[0];
                     const gap = next ? next.e.leave - xb.e.leave : Infinity;
                     const need = Math.ceil(xa.e.arr + hub.walk - xb.e.leave);
-                    const last = (h >= 22.5 || h < 1.2) && (gap === Infinity || gap >= 1800);
+                    const last = (h >= 23 || h < 1.2) && (gap === Infinity || gap >= 2400);
                     const maxWait = last ? CC_CONN_LAST_WAIT : CC_CONN_MAX_WAIT;
                     if (need > maxWait || need < 30) return;
                     // 後続がすぐ来るなら接続はとらない (当務の判断にもしない)
                     if (!last && gap < 600) return;
+                    // 終電は慎重に: 1分半を超えて待たせるかは、到着の見込みが固まる (10分前を切る) まで決めない
+                    if (last && need > CC_CONN_MAX_WAIT && xa.e.arr - now > 600) return;
                     this.connSeen[key] = now;
                     const pax = Math.round(p[2] * ccLoad(g, A) * (CC_HUB_TIME(h)) * (0.8 + ccH(key) * 0.4));
                     const bLate = Math.round((B.delayTime || 0) / 60);
@@ -1598,6 +1615,7 @@ class CommandCenter {
                     // 推奨: 最終の接続は待つ。後続まで間が空く・乗換客が多い・待ち時間が短いなら待つ。後続がすぐなら見送る
                     let rec, reason;
                     if (otherEv) { rec = "skip"; reason = `${CC_LINE_NAMES[la] || la}は${otherEv.name}で運転が乱れ、到着の見込みが不確か`; }
+                    else if (last && down && down.margin < need) { rec = "skip"; reason = `最終の接続だが、待つと${B.trainNo}が${down.st}で${down.what}への接続を落とす`; }
                     else if (last) { rec = "wait"; reason = `最終の接続 (後続${gap === Infinity ? "なし" : "まで" + ccMin(gap) + "分"})。乗り継げないと帰れないお客様が出る`; }
                     else if (gap <= 480) { rec = "skip"; reason = `後続 ${next ? next.plan.train.trainNo : ""} が${ccMin(gap)}分後に発車。待つと${B.trainNo}の遅れが広がる`; }
                     else if (down && down.margin < need) { rec = "skip"; reason = `${B.trainNo}は${down.st}で${down.what}への接続があり、待つと余裕 ${ccMin(down.margin)}分を使い切る`; }
@@ -1612,7 +1630,7 @@ class CommandCenter {
                         ["他駅の接続", down ? `${down.st}で${down.what} (余裕 ${ccMin(down.margin)}分)` : "影響なし"],
                         ["最終の接続", last ? "はい (終電付近)" : "いいえ"]
                     ];
-                    const c = { id: "C" + (++this.dseq), st: st, aId: A.id, aNo: A.trainNo, aDest: A.dest, bId: B.id, bNo: B.trainNo, from: la, to: p[1],
+                    const c = { id: "C" + (++this.dseq), st: st, aId: A.id, aNo: A.trainNo, aDest: A.dest, bId: B.id, bNo: B.trainNo, from: la, to: p[1], bLeave: xb.e.leave,
                                 walk: hub.walk, need: need, pax: pax, last: last, gap: gap, at: now, state: "asked", facts: facts, reason: reason, rec: rec };
                     // ★利用者の指示 (2026-12): 接続はすべて自動で決める (判断待ちとして画面に上げない)
                     const ask = false;
@@ -1628,6 +1646,7 @@ class CommandCenter {
             });
         });
         // 古い印を捨てる
+        Object.keys(this.connHeld).forEach(k => { if (now - this.connHeld[k] > 7200) delete this.connHeld[k]; });
         Object.keys(this.connSeen).forEach(k => { if (now - this.connSeen[k] > 3600) delete this.connSeen[k]; });
         this.conns = this.conns.filter(c => c.state === "wait" || now - (c.doneAt || c.at) < 3 * 3600);
     }
@@ -1665,12 +1684,14 @@ class CommandCenter {
             }
             return `${c.st}: ${c.bNo} は接続を見送ります。`;
         }
-        const wait = Math.min(c.last ? CC_CONN_LAST_WAIT : CC_CONN_MAX_WAIT, c.need) + 60;
+        c.cap = c.last ? CC_CONN_LAST_WAIT : CC_CONN_MAX_WAIT;
+        const wait = Math.min(c.cap, c.need + (c.last ? 60 : 0));
         if (!ccHoldTrain(g, B, c.st, "conn", { until: now + 1500 })) {
             c.state = "skipped"; c.doneAt = now;
             return `${c.bNo} はすでに別の抑止が掛かっているため、接続待ちを掛けられませんでした。`;
         }
         c.state = "wait";
+        this.connHeld[c.bId + "@" + c.st] = now;
         c.until = now + Math.max(0, (B.ccHold.planned ? 600 : 0)) + wait + 60;
         this.stats.connWait++;
         const crew = (typeof radioCrewName === "function") ? radioCrewName(B) : B.trainNo + " 運転士";
@@ -1678,7 +1699,7 @@ class CommandCenter {
             steps: [
                 { s: 0, role: "cmd", who: "指令", text: `${RADIO_CENTER}から ${B.trainNo} 運転士、応答願います。どうぞ。` },
                 { s: 5, role: "crew", who: crew, text: `${crew}です。どうぞ。` },
-                { s: 10, role: "cmd", who: "指令", text: ccP("connCmd", c.id, { no: B.trainNo, st: c.st, from: CC_LINE_NAMES[c.from] || "", ano: c.aNo, wait: Math.ceil(wait / 60), late: Math.round(((A && A.delayTime) || 0) / 60) }) + " どうぞ。" },
+                { s: 10, role: "cmd", who: "指令", text: ccP("connCmd", c.id, { no: B.trainNo, st: c.st, from: CC_LINE_NAMES[c.from] || "", ano: c.aNo, wait: wait <= 60 ? "1分" : wait <= 90 ? "1分半" : Math.ceil(wait / 60) + "分", late: Math.round(((A && A.delayTime) || 0) / 60) }) + " どうぞ。" },
                 { s: 20, role: "crew", who: crew, text: `${crew}、${c.st}駅で ${c.aNo} 接続待ち、了解しました。` },
                 { s: 25, role: "cmd", who: "指令", text: "復唱よし。車掌には接続待ちの車内放送を依頼します。以上。" }
             ] });

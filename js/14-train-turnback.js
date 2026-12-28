@@ -540,7 +540,7 @@ Train.prototype.executeTurnBack = function () {
                     this.game.ui.updateBanner(`【運転整理】西明石駅 混雑予測のため、${this.trainNo}を${this.dest}行きとして延長運転します。`, "banner-orange");
                     return;
                 }else if (action === "wait") {
-                    this.game.ui.updateBanner(`【運転整理】西明石駅 上り線混雑予測のため、${this.trainNo}は当駅で折り返し長期待機を行います。`, "banner-orange");
+                    this.game.ui.updateBanner(`【運転整理】西明石駅 上り線混雑予測のため、${this.trainNo}は当駅で折り返し、しばらく待機します。`, "banner-orange");
                     this.timer = 240; 
                     this.delayTime += 240;
                     return; 
@@ -951,7 +951,7 @@ Train.prototype.triggerMinorTrouble = function () {
                 this.minorTroubleTimer = 120 + Math.floor(Math.random() * 180);
                 if (Math.random() < 0.5) {
                     this.troubleInfo = { active: true, cause: "踏切安全確認", status: "確認中", timer: this.minorTroubleTimer, location: location };
-                    this.game.ui.updateBanner(`【乗務員連絡】${location}の踏切で非常ボタンの動作を受信したため、機外停車しました。安全確認を行います。（${this.trainNo}）`, "banner-blue");
+                    this.game.ui.updateBanner(`【乗務員連絡】${location}の踏切で非常ボタンの動作を受信したため、機外停車しました。安全を確認します。（${this.trainNo}）`, "banner-blue");
                 } else {
                     this.troubleInfo = { active: true, cause: "踏切直前横断", status: "確認中", timer: this.minorTroubleTimer, location: location };
                     this.game.ui.updateBanner(`【乗務員連絡】${location}の踏切で直前横断があったため非常停車しました。接触の有無を確認します。（${this.trainNo}）`, "banner-blue");
@@ -963,10 +963,10 @@ Train.prototype.triggerMinorTrouble = function () {
                 if (subR >= 0.33 && subR < 0.66 && !trainCarriesPassengers(this)) subR = 0;
                 if (subR < 0.33) {
                     this.troubleInfo = { active: true, cause: "異音感知", status: "床下点検中", timer: this.minorTroubleTimer, location: location };
-                    this.game.ui.updateBanner(`【乗務員連絡】${location}走行中、床下から異音を感知しました。走行に支障はありませんが、念のため床下点検を行います。（${this.trainNo}）`, "banner-blue");
+                    this.game.ui.updateBanner(`【乗務員連絡】${location}走行中、床下から異音を感知しました。走行に支障はありませんが、念のため床下を点検します。（${this.trainNo}）`, "banner-blue");
                 } else if (subR < 0.66) {
                     this.troubleInfo = { active: true, cause: "ドア点検", status: "動作確認中", timer: this.minorTroubleTimer, location: location };
-                    this.game.ui.updateBanner(`【乗務員連絡】${location}にて、一部ドアの開閉ランプに異常表示が出ました。係員による動作確認を行います。（${this.trainNo}）`, "banner-blue");
+                    this.game.ui.updateBanner(`【乗務員連絡】${location}にて、一部ドアの開閉ランプに異常表示が出ました。係員が動作を確かめます。（${this.trainNo}）`, "banner-blue");
                 } else {
                     this.troubleInfo = { active: true, cause: "窓ガラス破損", status: "被害確認中", timer: this.minorTroubleTimer, location: location };
                     this.game.ui.updateBanner(`【乗務員連絡】${location}にて、飛来物により窓ガラスがヒビ割れしたとの申告あり。状況を確認します。（${this.trainNo}）`, "banner-blue");
@@ -975,11 +975,11 @@ Train.prototype.triggerMinorTrouble = function () {
                 this.minorTroubleTimer = 300 + Math.floor(Math.random() * 1500);
                 /* pax … 車内のお客様の事象。貨物・回送・事業用列車には起こさない (trainCarriesPassengers) */
                 const causes = [
-                    { c: "急病人救護", pax: true, m: "車内で急病人が発生しました。救急隊の手配と救護活動を行います。" },
+                    { c: "急病人救護", pax: true, m: "車内で急病人が発生しました。救急隊の手配と救護します。" },
                     { c: "車内トラブル", pax: true, m: "車内でお客様同士のトラブルが発生しています。警察の到着を待ちます。" },
-                    { c: "不審物発見", pax: true, m: "車内に不審な荷物が放置されているのを発見しました。安全確認を行います。" },
+                    { c: "不審物発見", pax: true, m: "車内に不審な荷物が放置されているのを発見しました。安全を確認します。" },
                     { c: "線路内立入", m: "付近の線路内に人が立ち入ったとの情報があり、安全確認のため停車しています。" },
-                    { c: "動物と接触", m: "走行中に小動物と接触したため、車両および線路の点検を行います。" },
+                    { c: "動物と接触", m: "走行中に小動物と接触したため、車両および線路を点検します。" },
                     { c: "架線付着物", m: "前方の架線に飛来物（ビニール等）が付着しているのを発見しました。撤去手配をお願いします。" },
                     { c: "信号トラブル", m: "前方の信号機が赤のまま切り替わらないため、指令の指示を待っています。" }
                 ].filter(x => !x.pax || trainCarriesPassengers(this));

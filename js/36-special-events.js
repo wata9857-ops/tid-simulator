@@ -161,7 +161,7 @@ class SpecialEventSystem {
         const hm = (s) => tidLikeClock(s);
         this.game.ui.updateBanner(
             `【臨時輸送】${d.name} (${d.at}) … 開演 ${hm(ev.showFrom)}・終演 ${hm(ev.showTo)}。` +
-            `${d.at}駅とその周辺で混雑が予想されるため、臨時列車の運転・増結・駅の誘導強化を行います。`, "banner-blue");
+            `${d.at}駅とその周辺で混雑が予想されるため、臨時列車と増結を用意し、駅の誘導員も増やします。`, "banner-blue");
         return ev;
     }
 

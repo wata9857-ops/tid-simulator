@@ -108,7 +108,7 @@ UIManager.prototype.updateStaffLog = function (game) {
             logs.push({ cat: "jomuin", name: "管轄車掌区", msg: `【車内トラブル】${loc}停車中の${t.trainNo}にて車内迷惑行為の申告。警察官の手配を要請中。` });
             logs.push({ cat: "eki", name: "駅係員", msg: `【旅客対応】${loc}にてお客様同士のトラブル対応中。（当該:${t.trainNo}）` });
         } else {
-            logs.push({ cat: "eki", name: "駅係員", msg: `【安全確認】${loc}にて安全確認を行っています。（当該:${t.trainNo}）` });
+            logs.push({ cat: "eki", name: "駅係員", msg: `【安全確認】${loc}にて安全を確認しています。（当該:${t.trainNo}）` });
         }
     }
 

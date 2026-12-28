@@ -773,7 +773,7 @@ class Train {
                                         this.timer = 60;
                                         this.stuckTime = 0;
                                         this.hasDeparted = false;
-                                        this.game.ui.updateBanner(`【運転整理】見合わせ区間手前の列車詰まり緩和のため、${this.trainNo} は ${this.dest}駅 で折り返し運転を行います。`, "banner-orange");
+                                        this.game.ui.updateBanner(`【運転整理】見合わせ区間手前の列車詰まり緩和のため、${this.trainNo} は ${this.dest}駅 で折り返し運転をします。`, "banner-orange");
                                     }
                                 }
                             }

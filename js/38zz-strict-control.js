@@ -188,7 +188,7 @@ class StrictControl {
         p.stage = "turn";
         this.setRange(p, this.turnRange(p), null);
         this.stats.turn++;
-        g.ui.updateBanner(`【折り返し運転】${p.inc.type.name} (${p.inc.place}) の影響で、${this.rangeText(p)}は引き続き運転を見合わせ、その外側で折り返し運転を行います。`, "banner-orange");
+        g.ui.updateBanner(`【折り返し運転】${p.inc.type.name} (${p.inc.place}) の影響で、${this.rangeText(p)}は引き続き運転を見合わせ、その外側で折り返し運転をします。`, "banner-orange");
     }
 
     // -------------------------------------------------------------- 3. 最寄りの駅まで

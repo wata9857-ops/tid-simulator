@@ -367,7 +367,7 @@ class RadioDesk {
                          "濃霧": "現在、琵琶湖線の一部で霧が出ています。信号の確認を確実に行ってください。" }[p.wx];
         if (wxText) notes.push(wxText);
         const ev = g.specialEvents && g.specialEvents.active ? g.specialEvents.active.filter(e => e.showFrom > now && e.showFrom - now < 20 * 3600) : [];
-        ev.forEach(e => notes.push(`${e.def.name} の開催に伴い、${e.def.at}駅を中心に臨時列車の運転と増結を行います。`));
+        ev.forEach(e => notes.push(`${e.def.name} の開催に伴い、${e.def.at}駅を中心に臨時列車を走らせ、増結もします。`));
         const slow = (g.trackMgr.slowZones || []).length;
         if (slow) notes.push(`線区内に徐行区間が ${slow}か所あります。運転通告券の内容を確認してください。`);
         notes.push(deskPick("mor:" + this.day, [
@@ -449,10 +449,10 @@ class RadioDesk {
                      eta: now + dur, group: "ext" + slot };
         this.stats.ext++;
         this.bc({ kind: "振替輸送", title: `振替輸送の実施 (${o.line} ${cz.c})`, level: "important", scope: "全体", group: this.ext.group,
-            banner: `${o.line}で${cz.c}のため、${deskJp(from)}から ${o.jr}で振替輸送を実施します`,
+            banner: `${o.line}で${cz.c}のため、${deskJp(from)}から ${o.jr}で振替輸送を始めます`,
             lines: this.allCall(`${o.co}から振替輸送の依頼がありました。${deskJp(happened)}ごろ、${o.line} ${sec}で発生した${cz.c}のため、${o.line}は${o.range}の上下線で運転を見合わせています。` +
-                `${deskJp(from)}から、${o.jr}で振替輸送を実施します。各駅は振替乗車票による乗車の取り扱いと、ホームの混雑に注意してください。乗務員は車内放送でのご案内をお願いします。`,
-                { repeat: `${o.line} 運転見合わせ。${deskJp(from)}から、${o.jr}で振替輸送を実施します。`,
+                `${deskJp(from)}から、${o.jr}で振替輸送を始めます。各駅は振替乗車票による乗車の取り扱いと、ホームの混雑に注意してください。乗務員は車内放送でのご案内をお願いします。`,
+                { repeat: `${o.line} 運転見合わせ。${deskJp(from)}から、${o.jr}で振替輸送を始めます。`,
                   acks: [{ role: "station", who: st1 + "駅", text: `${st1}駅、了解しました。振替乗車票の取り扱いを始めます。改札口に案内を掲出します。` },
                          { role: "station", who: st2 + "駅", text: `${st2}駅、了解。${o.line}からの乗り換えのお客様の誘導に、駅員を1名増やします。` }] }) });
     }
@@ -520,15 +520,15 @@ class RadioDesk {
                 const sts = (pos.prev && pos.next) ? [pos.prev, pos.next] : [pos.next || pos.atSt || "大阪"];
                 if (!cos.length) {
                     this.bc({ kind: "振替輸送", title: `${lineShort} 迂回乗車の案内 (振替輸送なし)`, level: "important", scope: "全体", group: inc.id, line: line,
-                        lines: this.allCall(`${lineShort} ${section}の運転見合わせについて。この区間には振替輸送を行う他社線がありません。` +
+                        lines: this.allCall(`${lineShort} ${section}の運転見合わせについて。この区間には振替輸送をする他社線がありません。` +
                             `湖西線・琵琶湖線などJR線の迂回ルートでの乗車を案内してください。代行バスの手配は、見合わせが長引く場合に検討します。`) });
                     return;
                 }
                 this.bc({ kind: "振替輸送", title: `振替輸送の依頼 (${lineShort} ${inc.type.name})`, level: "important", scope: "全体", group: inc.id, line: line,
-                    banner: `${lineShort} ${section}の運転見合わせのため、${deskJp(from)}から ${cos.join("・")}で振替輸送を実施します`,
-                    lines: this.allCall(`${lineShort}の運転見合わせに伴い、${cos.join("・")}に振替輸送を依頼しました。${deskJp(from)}から振替輸送を実施します。` +
+                    banner: `${lineShort} ${section}の運転見合わせのため、${deskJp(from)}から ${cos.join("・")}で振替輸送を始めます`,
+                    lines: this.allCall(`${lineShort}の運転見合わせに伴い、${cos.join("・")}に振替輸送を依頼しました。${deskJp(from)}から振替輸送を始めます。` +
                         `各駅は振替乗車票の発行と、他社線への乗り換え経路のご案内をお願いします。見合わせ区間内の駅では、放送と案内表示で運転見合わせと振替輸送をお知らせしてください。`,
-                        { repeat: `${deskJp(from)}から、${cos.join("・")}で振替輸送を実施します。`,
+                        { repeat: `${deskJp(from)}から、${cos.join("・")}で振替輸送を始めます。`,
                           acks: [{ role: "other", who: cos[0].replace(/ \(.*\)$/, "") + " 運輸指令", text: `${cos[0].replace(/ \(.*\)$/, "")}運輸指令です。振替輸送の受託、了解しました。各駅に通知します。` },
                                  { role: "station", who: sts[0] + "駅", text: `${sts[0]}駅、了解しました。振替乗車票の発行を始めます。` }] }) });
             } });

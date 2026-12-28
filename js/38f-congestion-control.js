@@ -65,7 +65,7 @@ class CongestionControl {
         if (this.wide) this.stats.wideMin++;
         if (this.wide && !wasWide) {
             g.ui.updateBanner(`【広域運転整理】動けない列車が ${Math.round(ratio * 100)}% に達したため、上位の運転整理に入ります ` +
-                              `(詰まりの上流で早めに抑止・折り返しを行います)。`, "banner-red");
+                              `(詰まりの上流で早めに抑止と折り返しをかけます)。`, "banner-red");
         } else if (!this.wide && wasWide) {
             g.ui.updateBanner("【広域運転整理】詰まりが減ったため、ふだんの運転整理に戻します。", "banner-blue");
         }
@@ -178,7 +178,7 @@ class CongestionControl {
         z.level = lv;
         if (lv > this.stats.maxLevel) this.stats.maxLevel = lv;
         if (lv > old && lv >= 2) {
-            const what = ["", "徐行で流入をならします", "上流の駅で抑止します", "上流の駅で折り返し運転を行います", "上流の始発駅で発車を見合わせます"][lv];
+            const what = ["", "徐行で流入をならします", "上流の駅で抑止します", "上流の駅で折り返し運転をします", "上流の始発駅で発車を見合わせます"][lv];
             g.ui.updateBanner(`【運転整理】${z.label} で列車が ${z.n}本 つながって動けません (圧力 ${Math.round(z.pe)})。` +
                               `段階${lv}: ${what}。`, lv >= 3 ? "banner-red" : "banner-orange");
             if (g.records && g.records.noteDisposition && z.trains[0]) {
